@@ -1,0 +1,279 @@
+import React from 'react';
+import { BarChart3, FileText, Printer, Receipt, TrendingDown } from 'lucide-react';
+import type { CompanyProfile, CurrencyCode, Language, QuoteCalculationResult, QuoteDraft } from '@/types';
+import type { TranslatorFn } from '@/i18n';
+import type { ToastType } from '@/hooks/useToast';
+import { openPrintReport } from '@/utils/printReport';
+
+interface SummaryProps {
+  draft: QuoteDraft;
+  result: QuoteCalculationResult;
+  companyProfile: CompanyProfile;
+  lang: Language;
+  currency: CurrencyCode;
+  formatCurrency: (val: number) => string;
+  t: TranslatorFn;
+  showToast: (message: string, type?: ToastType) => void;
+}
+
+const StatRow: React.FC<{ label: string; value: string; isTotal?: boolean; color?: string }> = ({
+  label,
+  value,
+  isTotal,
+  color,
+}) => (
+  <div
+    className={`flex justify-between items-center py-2 ${
+      isTotal
+        ? 'border-t border-[var(--border-color)] mt-2 pt-3'
+        : 'border-b border-dashed border-[var(--border-color)] last:border-0'
+    }`}
+  >
+    <span className={isTotal ? 'font-bold text-sm' : 'text-xs sm:text-sm text-[var(--text-secondary)]'}>
+      {label}
+    </span>
+    <span
+      className={`tabular-nums ${isTotal ? 'font-extrabold text-lg' : 'font-semibold text-sm'} ${
+        color || 'text-[var(--text-primary)]'
+      }`}
+    >
+      {value}
+    </span>
+  </div>
+);
+
+export const Summary: React.FC<SummaryProps> = ({
+  draft,
+  result,
+  companyProfile,
+  lang,
+  currency,
+  formatCurrency,
+  t,
+  showToast,
+}) => {
+  const profitPositive = result.totalProfit >= 0;
+
+  const handlePrint = (reportType: 'client' | 'internal') => {
+    const res = openPrintReport({
+      reportType,
+      draft,
+      result,
+      companyProfile,
+      lang,
+      currency,
+      t,
+    });
+    if (!res.ok) {
+      showToast(t('pdf_popup_blocked'), 'error');
+    }
+  };
+
+  interface TableRow {
+    itemLabel: string;
+    description: string;
+    consumption: string;
+    total: number;
+  }
+
+  const rows: TableRow[] = [];
+  result.items.forEach((item, idx) => {
+    const itemTag = item.name.trim() || `${t('item_default_name')} #${idx + 1}`;
+    const b = item.costs.breakdown;
+
+    if (b.vinil && item.costs.vinil > 0) {
+      const extraInfo = b.vinil.nesting?.fitsOnRoll
+        ? ` • ${b.vinil.nesting.linearMeters.toFixed(2)}m (${t('nesting_waste')} ${b.vinil.nesting.wastePercent.toFixed(1)}%)`
+        : '';
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('vinyl')}: ${b.vinil.name}`,
+        consumption: `${b.vinil.billedAreaM2.toFixed(2)} m²${extraInfo}`,
+        total: item.costs.vinil,
+      });
+    }
+    if (b.lamination && item.costs.lamination > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('lamination')}: ${b.lamination.name}`,
+        consumption: `${b.lamination.billedAreaM2.toFixed(2)} m²`,
+        total: item.costs.lamination,
+      });
+    }
+    if (b.ink && item.costs.ink > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('ink')}: ${b.ink.name}`,
+        consumption: `${b.ink.totalMl.toFixed(1)} ml`,
+        total: item.costs.ink,
+      });
+    }
+    b.extras.forEach((ex) => {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('extra')}: ${ex.name}`,
+        consumption: `${ex.totalQty} (${ex.mode === 'per_job' ? t('billing_per_job') : t('billing_per_unit')})`,
+        total: ex.totalCost,
+      });
+    });
+    if (b.labor && item.costs.labor > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: t('labor_label'),
+        consumption: `${b.labor.totalMinutes} min (${
+          b.labor.mode === 'per_job' ? t('billing_per_job') : t('billing_per_unit')
+        })`,
+        total: item.costs.labor,
+      });
+    }
+    if (b.shipping && item.costs.shipping > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('shipping_label')}: ${b.shipping.name}`,
+        consumption: `${b.shipping.multiplier}x (${
+          b.shipping.mode === 'per_job' ? t('billing_per_job') : t('billing_per_unit')
+        })`,
+        total: item.costs.shipping,
+      });
+    }
+    if (b.packaging && item.costs.packaging > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('packaging_label')}: ${b.packaging.name}`,
+        consumption: `${b.packaging.totalQty} (${
+          b.packaging.mode === 'per_job' ? t('billing_per_job') : t('billing_per_unit')
+        })`,
+        total: item.costs.packaging,
+      });
+    }
+  });
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6" id="resumo">
+      {/* Cost Breakdown Table */}
+      <div className="xl:col-span-2 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+            <span className="p-1.5 bg-red-500/10 text-red-500 rounded-lg">
+              <TrendingDown className="w-4 h-4" />
+            </span>
+            <span>{t('cost_structure')}</span>
+          </h3>
+          <div className="text-xs text-[var(--text-secondary)] bg-[var(--bg-tertiary)] px-3 py-1 rounded-full">
+            {t('total_printed_area')}:{' '}
+            <strong className="text-[var(--text-primary)]">{result.totalPrintedAreaM2.toFixed(2)} m²</strong>
+          </div>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] card-shadow">
+          {rows.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[var(--bg-tertiary)] text-[var(--text-secondary)] font-semibold text-xs uppercase tracking-wider">
+                  <tr>
+                    <th className="px-4 py-3">{t('material_column')}</th>
+                    <th className="px-4 py-3 text-right hidden sm:table-cell">{t('consumption_column')}</th>
+                    <th className="px-4 py-3 text-right">{t('total_column')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-color)]">
+                  {rows.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-[var(--bg-tertiary)]/40 transition-colors">
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium text-[var(--text-primary)]">{row.description}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {result.items.length > 1 ? `${row.itemLabel} • ` : ''}
+                          <span className="sm:hidden">{row.consumption}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-xs text-[var(--text-secondary)] hidden sm:table-cell">
+                        {row.consumption}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
+                        {formatCurrency(row.total)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-[var(--bg-tertiary)]/60">
+                  <tr>
+                    <td colSpan={2} className="px-4 py-3 text-right font-bold text-[var(--text-primary)]">
+                      {t('total_cost')}
+                    </td>
+                    <td className="px-4 py-3 text-right font-extrabold text-red-500 tabular-nums text-base">
+                      {formatCurrency(result.totalCost)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8 text-center text-sm text-[var(--text-muted)] italic">
+              {t('add_materials_prompt')}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Right Summary Cards + PDF Actions */}
+      <div className="xl:col-span-1 space-y-5">
+        <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl p-5 card-shadow">
+          <h3 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-3 border-b border-[var(--border-color)] pb-2 flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-emerald-500" />
+            <span>{t('financial_analysis')}</span>
+          </h3>
+          <div>
+            <StatRow label={t('total_sale')} value={formatCurrency(result.totalSalePrice)} />
+            <StatRow label={t('total_cost')} value={`-${formatCurrency(result.totalCost)}`} color="text-red-500" />
+            <StatRow
+              label={t('net_profit')}
+              value={`${result.totalProfit > 0 ? '+' : ''}${formatCurrency(result.totalProfit)}`}
+              isTotal
+              color={profitPositive ? 'text-emerald-500' : 'text-red-500'}
+            />
+          </div>
+        </div>
+
+        <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl p-5 card-shadow">
+          <h3 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-3 border-b border-[var(--border-color)] pb-2 flex items-center gap-2">
+            <Receipt className="w-4 h-4 text-[var(--accent-primary)]" />
+            <span>{t('billing_summary')}</span>
+          </h3>
+          <div>
+            <StatRow label={t('subtotal_ex_tax')} value={formatCurrency(result.totalSalePrice)} />
+            <StatRow
+              label={`${t('tax_amount')} (${result.taxRate.toFixed(1)}%)`}
+              value={formatCurrency(result.taxAmount)}
+              color="text-[var(--text-secondary)]"
+            />
+            <StatRow
+              label={t('final_price_inc_tax')}
+              value={formatCurrency(result.totalPriceWithTax)}
+              isTotal
+              color="text-[var(--accent-primary)]"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          <button
+            type="button"
+            onClick={() => handlePrint('client')}
+            className="btn-primary btn-lg w-full flex items-center justify-center gap-2 font-bold shadow-md"
+          >
+            <FileText className="w-4 h-4" />
+            <span>{t('client_quote_pdf')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePrint('internal')}
+            className="btn-outline w-full py-2.5 flex items-center justify-center gap-2 text-sm font-semibold"
+          >
+            <Printer className="w-4 h-4" />
+            <span>{t('internal_report_pdf')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

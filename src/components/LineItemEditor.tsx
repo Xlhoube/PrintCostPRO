@@ -1,0 +1,822 @@
+import React from 'react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  DollarSign,
+  Package,
+  Plus,
+  Ruler,
+  Settings,
+  Trash2,
+  Truck,
+} from 'lucide-react';
+import type {
+  BillingMode,
+  InkMode,
+  Language,
+  LineItemCalculation,
+  LineItemInput,
+  LogisticsCatalog,
+  MaterialsCatalog,
+  RollMode,
+  UnitKey,
+} from '@/types';
+import type { TranslatorFn } from '@/i18n';
+import { UNITS } from '@/i18n';
+import { parseNonNegative, parsePositiveInt } from '@/engine/numbers';
+import { Card } from './Card';
+import { RollNestingPreview } from './RollNestingPreview';
+
+interface LineItemEditorProps {
+  item: LineItemInput;
+  itemIndex: number;
+  calc: LineItemCalculation;
+  materials: MaterialsCatalog;
+  logistics: LogisticsCatalog;
+  onChange: (updater: (prev: LineItemInput) => LineItemInput) => void;
+  onOpenMaterialsModal: () => void;
+  onOpenShippingModal: () => void;
+  currencySymbol: string;
+  formatCurrency: (val: number) => string;
+  t: TranslatorFn;
+  lang: Language;
+}
+
+const BillingModeToggle: React.FC<{
+  value: BillingMode;
+  onChange: (mode: BillingMode) => void;
+  t: TranslatorFn;
+}> = ({ value, onChange, t }) => (
+  <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-[11px] shrink-0">
+    <button
+      type="button"
+      onClick={() => onChange('per_job')}
+      className={`px-2 py-1 rounded-md font-semibold transition-all ${
+        value === 'per_job'
+          ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+      }`}
+    >
+      {t('billing_per_job')}
+    </button>
+    <button
+      type="button"
+      onClick={() => onChange('per_unit')}
+      className={`px-2 py-1 rounded-md font-semibold transition-all ${
+        value === 'per_unit'
+          ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+      }`}
+    >
+      {t('billing_per_unit')}
+    </button>
+  </div>
+);
+
+interface SelectByIdProps {
+  id: string;
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ id: string; nome: string }>;
+  emptyLabel: string;
+}
+
+const SelectById: React.FC<SelectByIdProps> = ({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+  emptyLabel,
+}) => (
+  <div className="w-full">
+    {label && (
+      <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor={id}>
+        {label}
+      </label>
+    )}
+    <div className="relative">
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full h-10 pl-3 pr-9 text-sm bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg appearance-none cursor-pointer"
+      >
+        <option value="">{emptyLabel}</option>
+        {options.map((opt) => (
+          <option key={opt.id} value={opt.id}>
+            {opt.nome}
+          </option>
+        ))}
+      </select>
+      <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-[var(--text-secondary)]">
+        <ChevronDown className="w-4 h-4" />
+      </div>
+    </div>
+  </div>
+);
+
+export const LineItemEditor: React.FC<LineItemEditorProps> = ({
+  item,
+  itemIndex,
+  calc,
+  materials,
+  logistics,
+  onChange,
+  onOpenMaterialsModal,
+  onOpenShippingModal,
+  currencySymbol,
+  formatCurrency,
+  t,
+  lang,
+}) => {
+  const unitMeta = UNITS[item.unit] ?? UNITS.metric;
+  const piecesSold = parsePositiveInt(item.piecesSold, 1);
+
+  const handleField = <K extends keyof LineItemInput>(field: K, value: LineItemInput[K]) => {
+    onChange((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handlePiecesChange = (rawQty: string) => {
+    const nextPieces = parsePositiveInt(rawQty, 1);
+    onChange((prev) => {
+      if (prev.priceSource === 'unit') {
+        const unitVal = parseNonNegative(prev.unitSalePrice);
+        return {
+          ...prev,
+          piecesSold: rawQty,
+          salePrice: prev.unitSalePrice.trim() === '' ? '' : (unitVal * nextPieces).toFixed(2),
+        };
+      }
+      const totalVal = parseNonNegative(prev.salePrice);
+      return {
+        ...prev,
+        piecesSold: rawQty,
+        unitSalePrice: prev.salePrice.trim() === '' ? '' : (totalVal / nextPieces).toFixed(2),
+      };
+    });
+  };
+
+  const handleUnitPriceChange = (rawUnit: string) => {
+    const unitVal = parseNonNegative(rawUnit);
+    onChange((prev) => ({
+      ...prev,
+      priceSource: 'unit',
+      unitSalePrice: rawUnit,
+      salePrice: rawUnit.trim() === '' ? '' : (unitVal * piecesSold).toFixed(2),
+    }));
+  };
+
+  const handleTotalPriceChange = (rawTotal: string) => {
+    const totalVal = parseNonNegative(rawTotal);
+    onChange((prev) => ({
+      ...prev,
+      priceSource: 'total',
+      salePrice: rawTotal,
+      unitSalePrice: rawTotal.trim() === '' ? '' : (totalVal / piecesSold).toFixed(2),
+    }));
+  };
+
+  const handleApplySuggestedPrice = () => {
+    if (calc.pricing.suggestedTotalPrice <= 0) return;
+    const totalStr = calc.pricing.suggestedTotalPrice.toFixed(2);
+    const unitStr = calc.pricing.suggestedUnitPrice.toFixed(2);
+    onChange((prev) => ({
+      ...prev,
+      priceSource: 'total',
+      salePrice: totalStr,
+      unitSalePrice: unitStr,
+    }));
+  };
+
+  const unitOptions: { value: UnitKey; label: string }[] = [
+    { value: 'metric', label: t('unit_metric') },
+    { value: 'cm', label: t('unit_cm') },
+    { value: 'mm', label: t('unit_mm') },
+    { value: 'inch', label: t('unit_inch') },
+    { value: 'feet', label: t('unit_feet') },
+  ];
+
+  const activeNesting = calc.costs.breakdown.vinil?.nesting ?? calc.costs.breakdown.lamination?.nesting ?? null;
+  const activeNestingMaterialName =
+    calc.costs.breakdown.vinil?.nesting
+      ? calc.costs.breakdown.vinil.name
+      : calc.costs.breakdown.lamination?.name ?? '';
+
+  return (
+    <div className="space-y-6">
+      {/* 1. Item Specs */}
+      <Card
+        title={`${t('job_specs_title')} — #${itemIndex + 1}`}
+        icon={<Ruler className="w-4 h-4" />}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-5">
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_name">
+              {t('item_name')}
+            </label>
+            <input
+              id="item_name"
+              type="text"
+              value={item.name}
+              onChange={(e) => handleField('name', e.target.value)}
+              placeholder={t('item_name_placeholder')}
+              className="w-full h-10 px-3 text-sm"
+            />
+          </div>
+
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_width">
+                {unitMeta.label[lang]}
+              </label>
+              <input
+                id="item_width"
+                type="text"
+                inputMode="decimal"
+                value={item.width}
+                onChange={(e) => handleField('width', e.target.value)}
+                placeholder="0.00"
+                className="w-full h-10 px-3 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_height">
+                {unitMeta.labelHeight[lang]}
+              </label>
+              <input
+                id="item_height"
+                type="text"
+                inputMode="decimal"
+                value={item.height}
+                onChange={(e) => handleField('height', e.target.value)}
+                placeholder="0.00"
+                className="w-full h-10 px-3 text-sm"
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-4">
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_unit">
+                {t('measurement_unit')}
+              </label>
+              <div className="relative">
+                <select
+                  id="item_unit"
+                  value={item.unit}
+                  onChange={(e) => handleField('unit', e.target.value as UnitKey)}
+                  className="w-full h-10 pl-3 pr-8 text-sm appearance-none cursor-pointer"
+                >
+                  {unitOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-[var(--text-secondary)]">
+                  <ChevronDown className="w-4 h-4" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4 items-end">
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_pieces">
+              {t('pieces_qty')}
+            </label>
+            <input
+              id="item_pieces"
+              type="number"
+              min={1}
+              step={1}
+              value={item.piecesSold}
+              onChange={(e) => handlePiecesChange(e.target.value)}
+              className="w-full h-10 px-3 text-sm font-semibold"
+            />
+          </div>
+
+          <div className="sm:col-span-2 flex flex-wrap gap-3">
+            <div className="flex-1 min-w-[140px] px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
+              <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                {t('total_printed_area')}
+              </div>
+              <div className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+                {calc.printedAreaM2.toFixed(3)} m²
+              </div>
+            </div>
+            <div className="flex-1 min-w-[140px] px-3.5 py-2 rounded-lg bg-blue-500/5 border border-blue-500/20">
+              <div className="text-[10px] font-bold uppercase text-[var(--accent-primary)]">
+                {t('billed_roll_area')}
+              </div>
+              <div className="text-sm font-bold text-[var(--accent-primary)] tabular-nums">
+                {calc.billedAreaM2.toFixed(3)} m²
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* 2. Materials & Nesting */}
+      <Card
+        title={t('materials_title')}
+        icon={<Package className="w-4 h-4" />}
+        action={
+          <button
+            type="button"
+            onClick={onOpenMaterialsModal}
+            className="text-xs text-[var(--accent-primary)] hover:underline font-semibold flex items-center gap-1"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>{t('manage_inventory')}</span>
+          </button>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <SelectById
+            id="selected_vinil"
+            label={t('vinyl')}
+            value={item.vinilId}
+            onChange={(val) => handleField('vinilId', val)}
+            options={materials.vinil}
+            emptyLabel={t('select_none')}
+          />
+          <SelectById
+            id="selected_lamination"
+            label={t('lamination')}
+            value={item.laminationId}
+            onChange={(val) => handleField('laminationId', val)}
+            options={materials.laminacao}
+            emptyLabel={t('select_none')}
+          />
+          <SelectById
+            id="selected_ink"
+            label={t('ink')}
+            value={item.inkId}
+            onChange={(val) => handleField('inkId', val)}
+            options={materials.tinta}
+            emptyLabel={t('select_none')}
+          />
+        </div>
+
+        {/* Roll Mode & Nesting Controls */}
+        <div className="mt-5 pt-4 border-t border-[var(--border-color)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              {t('roll_mode_label')}
+            </span>
+            <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => handleField('rollMode', 'roll_nesting' as RollMode)}
+                className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
+                  item.rollMode === 'roll_nesting'
+                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('roll_mode_nesting')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleField('rollMode', 'net_area' as RollMode)}
+                className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
+                  item.rollMode === 'net_area'
+                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('roll_mode_net')}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+            {item.rollMode === 'roll_nesting' && (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                    {t('roll_gap_mm')}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={item.rollGapMm}
+                    onChange={(e) => handleField('rollGapMm', e.target.value)}
+                    placeholder="5"
+                    className="w-full h-9 px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                    {t('roll_margin_mm')}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={item.rollMarginMm}
+                    onChange={(e) => handleField('rollMarginMm', e.target.value)}
+                    placeholder="10"
+                    className="w-full h-9 px-3 text-sm"
+                  />
+                </div>
+              </>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                {t('extra_waste_pct')}
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={item.extraWastePct}
+                onChange={(e) => handleField('extraWastePct', e.target.value)}
+                placeholder="0"
+                className="w-full h-9 px-3 text-sm"
+              />
+            </div>
+            {item.rollMode === 'roll_nesting' && (
+              <label className="h-9 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={item.allowRotation}
+                  onChange={(e) => handleField('allowRotation', e.target.checked)}
+                  className="w-4 h-4 accent-[var(--accent-primary)] rounded"
+                />
+                <span>{t('allow_rotation')}</span>
+              </label>
+            )}
+          </div>
+
+          {item.rollMode === 'roll_nesting' && activeNesting && (
+            <RollNestingPreview
+              nesting={activeNesting}
+              piecesSold={piecesSold}
+              materialName={activeNestingMaterialName}
+              t={t}
+            />
+          )}
+        </div>
+
+        {/* Ink Consumption Controls */}
+        <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              {t('ink_consumption')}
+            </span>
+            <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => handleField('inkMode', 'ml_per_m2' as InkMode)}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                  item.inkMode === 'ml_per_m2'
+                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('ink_mode_ml_m2')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleField('inkMode', 'total_ml' as InkMode)}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                  item.inkMode === 'total_ml'
+                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('ink_mode_total_ml')}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={item.inkValue}
+              onChange={(e) => handleField('inkValue', e.target.value)}
+              placeholder={item.inkMode === 'ml_per_m2' ? '12 ml/m²' : '0 ml'}
+              className="w-full h-10 px-3 text-sm"
+            />
+            <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex justify-between items-center text-xs">
+              <span className="text-[var(--text-secondary)] font-medium">{t('ink_total_computed')}:</span>
+              <span className="font-bold text-[var(--text-primary)] tabular-nums">
+                {calc.totalInkMl.toFixed(1)} ml
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Extras */}
+        <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
+          <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-3 tracking-wider">
+            {t('extras')}
+          </label>
+          <div className="space-y-2.5">
+            {item.extras.map((extra, idx) => (
+              <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2.5 items-center">
+                <div className="flex-1 min-w-[160px]">
+                  <SelectById
+                    id={`extra_mat_${idx}`}
+                    value={extra.materialId}
+                    onChange={(val) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        extras: prev.extras.map((ex, i) => (i === idx ? { ...ex, materialId: val } : ex)),
+                      }))
+                    }
+                    options={materials.extras}
+                    emptyLabel={t('select_none')}
+                  />
+                </div>
+                <div className="w-20">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={extra.qty}
+                    placeholder={t('qty_short')}
+                    onChange={(e) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        extras: prev.extras.map((ex, i) => (i === idx ? { ...ex, qty: e.target.value } : ex)),
+                      }))
+                    }
+                    className="w-full h-10 px-2.5 text-sm text-center"
+                  />
+                </div>
+                <BillingModeToggle
+                  value={extra.mode}
+                  onChange={(mode) =>
+                    onChange((prev) => ({
+                      ...prev,
+                      extras: prev.extras.map((ex, i) => (i === idx ? { ...ex, mode } : ex)),
+                    }))
+                  }
+                  t={t}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChange((prev) => {
+                      const nextExtras = prev.extras.filter((_, i) => i !== idx);
+                      return {
+                        ...prev,
+                        extras:
+                          nextExtras.length > 0
+                            ? nextExtras
+                            : [{ materialId: '', qty: '1', mode: 'per_unit' }],
+                      };
+                    })
+                  }
+                  className="p-2 text-[var(--text-muted)] hover:text-red-500 rounded-lg hover:bg-red-500/10"
+                  aria-label={t('delete_action')}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onChange((prev) => ({
+                ...prev,
+                extras: [...prev.extras, { materialId: '', qty: '1', mode: 'per_unit' }],
+              }))
+            }
+            className="mt-3 text-xs font-semibold text-[var(--accent-primary)] hover:underline flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{t('add_extra')}</span>
+          </button>
+        </div>
+      </Card>
+
+      {/* 3. Labor & Logistics */}
+      <Card
+        title={t('labor_logistics_title')}
+        icon={<Truck className="w-4 h-4" />}
+        action={
+          <button
+            type="button"
+            onClick={onOpenShippingModal}
+            className="text-xs text-[var(--accent-primary)] hover:underline font-semibold flex items-center gap-1"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>{t('manage_shipping')}</span>
+          </button>
+        }
+      >
+        <div className="space-y-4">
+          {/* Labor */}
+          <div className="p-3.5 rounded-xl bg-[var(--bg-tertiary)]/40 border border-[var(--border-color)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                {t('labor_label')}
+              </span>
+              <BillingModeToggle
+                value={item.laborMode}
+                onChange={(mode) => handleField('laborMode', mode)}
+                t={t}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                  {t('labor_time_min')}
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={item.laborTime}
+                  onChange={(e) => handleField('laborTime', e.target.value)}
+                  placeholder="0"
+                  className="w-full h-10 px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                  {t('labor_rate_hour')} ({currencySymbol})
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={item.laborRate}
+                  onChange={(e) => handleField('laborRate', e.target.value)}
+                  placeholder="0.00"
+                  className="w-full h-10 px-3 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Shipping & Packaging */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-3.5 rounded-xl bg-[var(--bg-tertiary)]/40 border border-[var(--border-color)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {t('shipping_method')}
+                </span>
+                <BillingModeToggle
+                  value={item.shippingMode}
+                  onChange={(mode) => handleField('shippingMode', mode)}
+                  t={t}
+                />
+              </div>
+              <SelectById
+                id="selected_shipping"
+                value={item.shippingId}
+                onChange={(val) => handleField('shippingId', val)}
+                options={logistics.shipping}
+                emptyLabel={t('select_none')}
+              />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[var(--bg-tertiary)]/40 border border-[var(--border-color)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {t('packaging_type')}
+                </span>
+                <BillingModeToggle
+                  value={item.packagingMode}
+                  onChange={(mode) => handleField('packagingMode', mode)}
+                  t={t}
+                />
+              </div>
+              <div className="flex gap-2 items-center">
+                <div className="flex-1">
+                  <SelectById
+                    id="selected_packaging"
+                    value={item.packagingId}
+                    onChange={(val) => handleField('packagingId', val)}
+                    options={logistics.packaging}
+                    emptyLabel={t('select_none')}
+                  />
+                </div>
+                <div className="w-20">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={item.packagingQty}
+                    onChange={(e) => handleField('packagingQty', e.target.value)}
+                    placeholder={t('qty_short')}
+                    aria-label={t('packaging_qty')}
+                    className="w-full h-10 px-2.5 text-sm text-center"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* 4. Item Pricing */}
+      <Card title={t('item_pricing_title')} icon={<DollarSign className="w-4 h-4" />}>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="unit_sale_price">
+              {t('unit_price')} ({currencySymbol})
+            </label>
+            <input
+              id="unit_sale_price"
+              type="text"
+              inputMode="decimal"
+              value={item.unitSalePrice}
+              onChange={(e) => handleUnitPriceChange(e.target.value)}
+              placeholder="0.00"
+              className="w-full h-10 px-3 text-sm font-bold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="total_sale_price">
+              {t('total_price_for')} {piecesSold} {t('units_word')} ({currencySymbol})
+            </label>
+            <input
+              id="total_sale_price"
+              type="text"
+              inputMode="decimal"
+              value={item.salePrice}
+              onChange={(e) => handleTotalPriceChange(e.target.value)}
+              placeholder="0.00"
+              className="w-full h-10 px-3 text-sm font-bold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="desired_margin">
+              {t('target_margin_pct')}
+            </label>
+            <input
+              id="desired_margin"
+              type="text"
+              inputMode="decimal"
+              value={item.desiredMargin}
+              onChange={(e) => handleField('desiredMargin', e.target.value)}
+              placeholder="40"
+              className="w-full h-10 px-3 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            <span>
+              <span className="text-[var(--text-muted)]">{t('unit_cost')}: </span>
+              <strong className="text-[var(--text-primary)] tabular-nums">
+                {formatCurrency(calc.costs.costPerPiece)}
+              </strong>
+            </span>
+            <span>
+              <span className="text-[var(--text-muted)]">{t('total_cost')}: </span>
+              <strong className="text-red-500 tabular-nums">{formatCurrency(calc.costs.total)}</strong>
+            </span>
+            <span>
+              <span className="text-[var(--text-muted)]">{t('real_margin')}: </span>
+              <strong
+                className={`tabular-nums ${
+                  calc.pricing.margin < 0
+                    ? 'text-red-500'
+                    : calc.pricing.margin < 25
+                    ? 'text-amber-500'
+                    : 'text-emerald-500'
+                }`}
+              >
+                {calc.pricing.margin.toFixed(1)}%
+              </strong>
+            </span>
+          </div>
+
+          {calc.pricing.marginError === 'margin_under_100' ? (
+            <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{t('margin_under_100_error')}</span>
+            </div>
+          ) : (
+            calc.pricing.suggestedTotalPrice > 0 && (
+              <div className="flex items-center gap-2.5">
+                <span className="text-[var(--text-secondary)]">
+                  {t('suggested_pvp')} ({calc.pricing.desiredMargin}%):{' '}
+                  <strong className="text-[var(--text-primary)] tabular-nums">
+                    {formatCurrency(calc.pricing.suggestedTotalPrice)}
+                  </strong>{' '}
+                  ({formatCurrency(calc.pricing.suggestedUnitPrice)}/{t('pieces_short')})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleApplySuggestedPrice}
+                  className="btn-success btn-sm text-xs flex items-center gap-1 py-1 px-2.5"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{t('apply_suggested_price')}</span>
+                </button>
+              </div>
+            )
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+};

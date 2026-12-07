@@ -59,8 +59,18 @@ O script `scripts/setup-appwrite.mjs` cria automaticamente de forma idempotente:
 
 ---
 
-## 4. Deploy do Frontend (Vercel / Cloudflare Pages / Appwrite Sites)
+## 4. Portal Público de Aprovação Online (`v4.0`)
+
+1. O comando `npm run appwrite:setup` já cria a coleção `public_quotes` (com índice único em `token`).
+2. Faz deploy da função em `functions/public-quote-approval/` no Appwrite (**Runtime: Node.js 22**, **Execute: `any`**) com as variáveis de ambiente:
+   - `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY` (permissões `documents.read` e `documents.write` nas coleções `public_quotes` e `quotes`).
+3. Copia o URL público da Function para `VITE_APPWRITE_PUBLIC_QUOTE_FUNCTION_URL`.
+4. Os clientes podem aceder diretamente a `/q/<token>` para rever e aprovar ou solicitar revisão do orçamento sem autenticação, atualizando automaticamente o estado no teu Histórico.
+
+---
+
+## 5. Deploy do Frontend (Vercel / Cloudflare Pages / Appwrite Sites)
 
 1. Configura as variáveis `VITE_APPWRITE_*` e `VITE_LEMONSQUEEZY_*` no teu provedor.
 2. Build command: `npm run build` | Output directory: `dist`.
-3. Os ficheiros `vercel.json` e `public/_redirects` já garantem o fallback SPA para todas as rotas (`/`, `/app`, `/login`, `/register`, `/pricing`, `/privacy`, `/terms`).
+3. Os ficheiros `vercel.json` e `public/_redirects` já garantem o fallback SPA para todas as rotas (`/`, `/app`, `/login`, `/register`, `/reset-password`, `/pricing`, `/privacy`, `/terms`, `/q/*`).

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#020617" />
+      <stop offset="55%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <rect x="64" y="64" width="1072" height="502" rx="28" fill="#0f172a" fill-opacity="0.78" stroke="#10b981" stroke-opacity="0.35" stroke-width="2" />
+  <rect x="116" y="122" width="76" height="76" rx="18" fill="#059669" />
+  <path d="M138 148h32v14h-32zm-6 14h44a6 6 0 0 1 6 6v14h-10v10H136v-10h-10v-14a6 6 0 0 1 6-6z" fill="#ffffff" />
+  <text x="216" y="162" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="800">PrintCost Pro</text>
+  <text x="216" y="196" fill="#34d399" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">v4.0 SaaS • Grande Formato &amp; Gráfica</text>
+  <text x="116" y="292" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="800">Nesting 2D, Custos Reais &amp;</text>
+  <text x="116" y="356" fill="#10b981" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="800">Orçamentos White-Label</text>
+  <text x="116" y="424" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="24">Rolos, chapas rígidas, ilhoses, máquinas, folha de obra e aprovação online do cliente.</text>
+  <rect x="116" y="472" width="230" height="44" rx="10" fill="#1e293b" />
+  <text x="142" y="501" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="18" font-weight="600">✓ Roll &amp; Sheet Nesting</text>
+  <rect x="366" y="472" width="240" height="44" rx="10" fill="#1e293b" />
+  <text x="392" y="501" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="18" font-weight="600">✓ Aprovação Online /q</text>
+  <rect x="626" y="472" width="230" height="44" rx="10" fill="#1e293b" />
+  <text x="652" y="501" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="18" font-weight="600">✓ PT • EN • FR • ES</text>
+</svg>

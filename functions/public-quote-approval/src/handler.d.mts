@@ -1,0 +1,33 @@
+import type { PublicQuoteDecision, PublicQuoteRecord } from '@/types';
+
+export type ValidatedDecisionResult =
+  | {
+      ok: true;
+      value: {
+        token: string;
+        decision: 'approved' | 'rejected';
+        approvedByName: string;
+        clientComment: string | null;
+      };
+    }
+  | { ok: false; error: string };
+
+export type AppliedDecisionResult =
+  | {
+      ok: true;
+      updatedPublicRecord: PublicQuoteRecord;
+      quoteStatus: 'approved' | 'rejected';
+    }
+  | { ok: false; error: string; existingDecision?: PublicQuoteDecision };
+
+export function validateDecisionPayload(body: unknown): ValidatedDecisionResult;
+
+export function applyDecisionToPublicQuote(
+  record: PublicQuoteRecord,
+  input: {
+    decision: 'approved' | 'rejected';
+    approvedByName: string;
+    clientComment: string | null;
+  },
+  nowIso?: string
+): AppliedDecisionResult;

@@ -207,7 +207,7 @@ export const Header: React.FC<HeaderProps> = ({
                 {t('app_name')}
               </h1>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                v3.0
+                v4.0
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">

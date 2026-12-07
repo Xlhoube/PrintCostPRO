@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BarChart3,
   ClipboardCheck,
   Copy,
+  ExternalLink,
   FileText,
+  Globe,
   Lock,
   Mail,
   MessageCircle,
@@ -33,6 +35,8 @@ interface SummaryProps {
   formatCurrency: (val: number) => string;
   entitlements?: PlanEntitlements;
   onOpenBilling?: () => void;
+  onPublishPublicQuote?: () => Promise<string | null>;
+  onOpenPublicUrl?: (path: string) => void;
   t: TranslatorFn;
   showToast: (message: string, type?: ToastType) => void;
 }
@@ -72,17 +76,40 @@ export const Summary: React.FC<SummaryProps> = ({
   formatCurrency,
   entitlements,
   onOpenBilling,
+  onPublishPublicQuote,
+  onOpenPublicUrl,
   t,
   showToast,
 }) => {
+  const [publishedPath, setPublishedPath] = useState<string | null>(null);
+  const [publishingPublic, setPublishingPublic] = useState(false);
+
   const profitPositive = result.totalProfit >= 0;
   const whiteLabelAllowed = entitlements ? entitlements.whiteLabelPdf : true;
   const productionPdfAllowed = entitlements ? entitlements.productionOrderPdf : true;
   const shareAllowed = entitlements ? entitlements.csvAndShare : true;
+  const publicPortalAllowed = entitlements ? entitlements.publicPortal : true;
 
   const handleLockedFeature = () => {
     showToast(t('paywall_feature_locked'), 'info');
     onOpenBilling?.();
+  };
+
+  const handlePublishPublic = async () => {
+    if (!publicPortalAllowed) {
+      handleLockedFeature();
+      return;
+    }
+    if (!onPublishPublicQuote) return;
+    setPublishingPublic(true);
+    try {
+      const path = await onPublishPublicQuote();
+      if (path) {
+        setPublishedPath(path);
+      }
+    } finally {
+      setPublishingPublic(false);
+    }
   };
 
   const handlePrint = (reportType: ReportType) => {
@@ -426,6 +453,37 @@ export const Summary: React.FC<SummaryProps> = ({
               <span>{t('copy_summary')}</span>
             </button>
           </div>
+
+          {onPublishPublicQuote && (
+            <button
+              type="button"
+              disabled={publishingPublic}
+              onClick={handlePublishPublic}
+              className="btn-outline w-full py-2.5 flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+            >
+              {publicPortalAllowed ? <Globe className="w-4 h-4" /> : <Lock className="w-4 h-4 text-amber-500" />}
+              <span>{t('public_portal_btn')}</span>
+              {!publicPortalAllowed && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                  {t('pro_lock_badge')}
+                </span>
+              )}
+            </button>
+          )}
+
+          {publishedPath && onOpenPublicUrl && (
+            <button
+              type="button"
+              onClick={() => onOpenPublicUrl(publishedPath)}
+              className="w-full px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2 hover:bg-emerald-500/20 transition-colors"
+            >
+              <span className="truncate font-mono">{publishedPath}</span>
+              <span className="inline-flex items-center gap-1 shrink-0">
+                <span>{t('public_portal_open')}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

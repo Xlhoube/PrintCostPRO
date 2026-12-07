@@ -4,7 +4,16 @@ export type CurrencyCode = 'EUR' | 'USD' | 'BRL' | 'GBP';
 export type ThemeMode = 'light' | 'dark';
 
 export type AppTab = 'quote' | 'history' | 'clients' | 'analytics';
-export type AppRoute = '/' | '/app' | '/login' | '/register' | '/pricing' | '/privacy' | '/terms';
+export type AppRoute =
+  | '/'
+  | '/app'
+  | '/login'
+  | '/register'
+  | '/reset-password'
+  | '/pricing'
+  | '/privacy'
+  | '/terms'
+  | '/q';
 export type SyncStatus = 'local' | 'idle' | 'syncing' | 'synced' | 'error';
 
 export type PlanTier = 'free' | 'solo' | 'pro' | 'founding';
@@ -54,6 +63,57 @@ export interface PlanEntitlements {
   machinesAndOverhead: boolean;
   analyticsDashboard: boolean;
   csvAndShare: boolean;
+  publicPortal: boolean;
+}
+
+export type PublicQuoteDecision = 'pending' | 'approved' | 'rejected';
+
+export interface PublicQuoteLineItem {
+  name: string;
+  dimensionsLabel: string;
+  piecesSold: number;
+  doubleSided: boolean;
+  substrateSummary: string;
+  finishingsSummary: string[];
+  unitSalePrice: number;
+  totalSalePrice: number;
+}
+
+export interface PublicQuoteRecord {
+  token: string;
+  workspaceId: string;
+  quoteId: string;
+  quoteNumber: string;
+  currency: CurrencyCode;
+  lang: Language;
+  issuedAt: string;
+  validUntil: string;
+  company: {
+    name: string;
+    taxId: string;
+    email: string;
+    phone: string;
+    address: string;
+    iban: string;
+    terms: string;
+    logoDataUrl: string;
+  };
+  whiteLabelAllowed: boolean;
+  clientName: string;
+  clientTaxId: string;
+  clientNotes: string;
+  items: PublicQuoteLineItem[];
+  grossSalePrice: number;
+  clientDiscountPct: number;
+  clientDiscountAmount: number;
+  subtotalExTax: number;
+  taxRate: number;
+  taxAmount: number;
+  totalPriceWithTax: number;
+  decision: PublicQuoteDecision;
+  decidedAt: string | null;
+  approvedByName: string | null;
+  clientComment: string | null;
 }
 
 export type BillingMode = 'per_job' | 'per_unit';
@@ -477,6 +537,9 @@ export interface SavedQuote {
   currency: CurrencyCode;
   draft: QuoteDraft;
   snapshot: QuoteCalculationResult;
+  publicToken?: string | null;
+  approvedAt?: string | null;
+  approvedByName?: string | null;
 }
 
 export interface UserPreferences {

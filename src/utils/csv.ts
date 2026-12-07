@@ -90,3 +90,81 @@ export function downloadQuotesCsv(quotes: SavedQuote[], t: TranslatorFn): void {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+const BILLABLE_STATUSES = new Set(['approved', 'production', 'completed']);
+
+export function buildAccountingInvoiceCsv(quotes: SavedQuote[], t: TranslatorFn): string {
+  const billable = quotes.filter((q) => BILLABLE_STATUSES.has(q.status));
+
+  const headers = [
+    t('quote_number'),
+    t('date_col'),
+    t('quote_status'),
+    t('client_name'),
+    t('client_tax_id'),
+    t('item_name'),
+    t('pieces_qty'),
+    t('unit_price'),
+    t('client_discount_label'),
+    t('subtotal_ex_tax'),
+    t('tax_rate_pct'),
+    t('tax_amount'),
+    t('final_price_inc_tax'),
+    'Currency',
+  ].map((h) => formatCsvTextCell(h));
+
+  const lines = [headers.join(',')];
+
+  for (const quote of billable) {
+    const discountPct = Number.isFinite(quote.snapshot.clientDiscountPct)
+      ? quote.snapshot.clientDiscountPct
+      : 0;
+    const taxRate = Number.isFinite(quote.snapshot.taxRate) ? quote.snapshot.taxRate : 0;
+
+    quote.snapshot.items.forEach((itemCalc, idx) => {
+      const rawItem = quote.draft.items[idx];
+      const lineNet = itemCalc.pricing.totalSalePrice * (1 - discountPct / 100);
+      const lineTax = lineNet * (taxRate / 100);
+      const lineGross = lineNet + lineTax;
+      const effectiveUnitNet = itemCalc.piecesSold > 0 ? lineNet / itemCalc.piecesSold : 0;
+
+      const row = [
+        formatCsvTextCell(quote.quoteNumber),
+        formatCsvTextCell(quote.createdAt),
+        formatCsvTextCell(t(`status_${quote.status}`)),
+        formatCsvTextCell(quote.draft.clientName || '-'),
+        formatCsvTextCell(quote.draft.clientTaxId || '-'),
+        formatCsvTextCell(itemCalc.name || rawItem?.name || `${t('item_default_name')} #${idx + 1}`),
+        String(itemCalc.piecesSold),
+        formatCsvNumberCell(effectiveUnitNet, 2),
+        formatCsvNumberCell(discountPct, 1),
+        formatCsvNumberCell(lineNet, 2),
+        formatCsvNumberCell(taxRate, 1),
+        formatCsvNumberCell(lineTax, 2),
+        formatCsvNumberCell(lineGross, 2),
+        formatCsvTextCell(quote.currency),
+      ];
+
+      lines.push(row.join(','));
+    });
+  }
+
+  return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+export function downloadAccountingInvoiceCsv(quotes: SavedQuote[], t: TranslatorFn): number {
+  const billable = quotes.filter((q) => BILLABLE_STATUSES.has(q.status));
+  if (billable.length === 0) return 0;
+
+  const csv = buildAccountingInvoiceCsv(billable, t);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `printcost_pro_erp_billing_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  return billable.length;
+}

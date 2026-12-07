@@ -6,27 +6,38 @@ const VALID_ROUTES: readonly AppRoute[] = [
   '/app',
   '/login',
   '/register',
+  '/reset-password',
   '/pricing',
   '/privacy',
   '/terms',
+  '/q',
 ];
 
 const NAV_EVENT = 'printcost:navigate';
 
-export function parseRoute(pathOrUrl: string): AppRoute {
+export function parseRouteWithParam(pathOrUrl: string): { route: AppRoute; param: string | null } {
   const pathOnly = pathOrUrl.split('?')[0].split('#')[0];
   const normalized =
     pathOnly.length > 1 && pathOnly.endsWith('/') ? pathOnly.slice(0, -1) : pathOnly;
 
   if (normalized === '' || normalized === '/index.html') {
-    return '/';
+    return { route: '/', param: null };
+  }
+
+  if (normalized.startsWith('/q/')) {
+    const rawToken = normalized.slice(3).split('/')[0]?.trim() || '';
+    return { route: '/q', param: rawToken || null };
   }
 
   if ((VALID_ROUTES as readonly string[]).includes(normalized)) {
-    return normalized as AppRoute;
+    return { route: normalized as AppRoute, param: null };
   }
 
-  return '/';
+  return { route: '/', param: null };
+}
+
+export function parseRoute(pathOrUrl: string): AppRoute {
+  return parseRouteWithParam(pathOrUrl).route;
 }
 
 export function navigate(to: AppRoute | string): void {
@@ -38,16 +49,22 @@ export function navigate(to: AppRoute | string): void {
   window.dispatchEvent(new CustomEvent(NAV_EVENT));
 }
 
-export function useRoute(): { route: AppRoute; navigate: (to: AppRoute | string) => void } {
-  const [route, setRoute] = useState<AppRoute>(() =>
-    typeof window === 'undefined' ? '/' : parseRoute(window.location.pathname)
+export function useRoute(): {
+  route: AppRoute;
+  routeParam: string | null;
+  navigate: (to: AppRoute | string) => void;
+} {
+  const [state, setState] = useState<{ route: AppRoute; param: string | null }>(() =>
+    typeof window === 'undefined'
+      ? { route: '/', param: null }
+      : parseRouteWithParam(window.location.pathname)
   );
 
   useEffect(() => {
     const sync = () => {
-      const next = parseRoute(window.location.pathname);
-      setRoute(next);
-      if (next !== '/pricing') {
+      const next = parseRouteWithParam(window.location.pathname);
+      setState(next);
+      if (next.route !== '/pricing') {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     };
@@ -64,5 +81,5 @@ export function useRoute(): { route: AppRoute; navigate: (to: AppRoute | string)
     navigate(to);
   }, []);
 
-  return { route, navigate: go };
+  return { route: state.route, routeParam: state.param, navigate: go };
 }

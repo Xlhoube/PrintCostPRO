@@ -81,6 +81,7 @@ export function getEntitlementsForTier(
         machinesAndOverhead: true,
         analyticsDashboard: true,
         csvAndShare: true,
+        publicPortal: true,
       };
     case 'solo':
       return {
@@ -97,6 +98,7 @@ export function getEntitlementsForTier(
         machinesAndOverhead: false,
         analyticsDashboard: false,
         csvAndShare: true,
+        publicPortal: true,
       };
     case 'free':
     default:
@@ -114,6 +116,7 @@ export function getEntitlementsForTier(
         machinesAndOverhead: false,
         analyticsDashboard: false,
         csvAndShare: false,
+        publicPortal: false,
       };
   }
 }

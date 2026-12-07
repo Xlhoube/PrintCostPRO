@@ -84,3 +84,20 @@ export async function requestPasswordRecovery(email: string, redirectUrl: string
     url: redirectUrl,
   });
 }
+
+export async function completePasswordRecovery(
+  userId: string,
+  secret: string,
+  password: string
+): Promise<void> {
+  const services = getAppwriteServices();
+  if (!services) {
+    throw new Error('Appwrite is not configured.');
+  }
+
+  await services.account.updateRecovery({
+    userId: userId.trim(),
+    secret: secret.trim(),
+    password,
+  });
+}

@@ -498,4 +498,35 @@ export const en: Record<TranslationKey, string> = {
   legal_last_updated: 'Last updated: December 2026',
   legal_privacy_body: '1. Data Controller: PrintCost Pro (Silvio Moreira).\n\n2. Data Collected: In Local Demo Mode, all data remains exclusively in your browser local storage. When using Cloud Sync (Appwrite EU), we store your authentication email, name, and workspace business records (materials, clients, quotes).\n\n3. Purpose: Delivering the quoting and cost-management SaaS, subscription billing (via Lemon Squeezy), and account security.\n\n4. No Ads or Data Selling: PrintCost Pro contains zero third-party ads or ad trackers and never sells or shares your customer or pricing data.\n\n5. Your Rights (GDPR): You may export all records in JSON/CSV at any time or request full deletion of your account and workspace.',
   legal_terms_body: '1. Scope: PrintCost Pro provides industrial print cost estimation, nesting, and quoting tools.\n\n2. Calculation Responsibility: Users are responsible for verifying material specifications, waste factors, VAT rates, and final prices before issuing binding quotes.\n\n3. Billing & Cancellation: Paid plans bill monthly or annually via Lemon Squeezy and can be canceled anytime through the customer portal while retaining access through the end of the paid cycle.\n\n4. Portability: Full JSON backup and CSV export are provided so you always retain ownership of your data.',
+
+  // Password Reset (Phase 4A)
+  auth_reset_title: 'Set New Password',
+  auth_new_password: 'New password (min. 8 characters)',
+  auth_confirm_password: 'Confirm new password',
+  auth_reset_btn: 'Update Password',
+  auth_reset_success: 'Password updated successfully! You can now sign in.',
+  auth_reset_mismatch: 'Passwords do not match or are shorter than 8 characters.',
+  auth_reset_invalid_link: 'Invalid or expired recovery link. Please request a new link from login.',
+
+  // Public Quote Approval Portal (Phase 4B)
+  public_portal_btn: 'Client Approval Link',
+  public_portal_copied: 'Public client approval link copied to clipboard!',
+  public_portal_open: 'Open Client Portal',
+  public_portal_not_found: 'Quote not found or link has expired.',
+  public_portal_approve_btn: 'Approve Quote',
+  public_portal_reject_btn: 'Request Revision / Decline',
+  public_portal_approver_name: 'Full name / Approver signature',
+  public_portal_comment_placeholder: 'Optional note, PO reference, or delivery instruction...',
+  public_portal_approved_banner: 'Quote Approved by Client',
+  public_portal_rejected_banner: 'Revision Requested / Declined by Client',
+  public_portal_print_btn: 'Print / Save PDF',
+  public_portal_back_app: 'Back to App',
+
+  // Supplier CSV Importer & ERP Export (Phase 4B)
+  csv_import_btn: 'Import CSV',
+  csv_template_btn: 'CSV Template',
+  csv_import_success: '{n} materials imported/updated successfully.',
+  csv_import_empty: 'No valid material rows found in CSV file. Check column names with the CSV Template.',
+  export_erp_csv: 'Export Billing (ERP)',
+  toast_erp_csv_empty: 'No approved or production quotes available to export for invoicing.',
 };

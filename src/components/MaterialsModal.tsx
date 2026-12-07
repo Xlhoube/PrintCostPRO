@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Package, Pencil, Sparkles, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { FileSpreadsheet, Package, Pencil, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type {
   CurrencyCode,
   FinishingCalcMode,
@@ -16,6 +16,7 @@ import type { TranslatorFn } from '@/i18n';
 import { CURRENCIES, UNITS } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { createId, parseNum } from '@/engine/numbers';
+import { downloadSupplierCsvTemplate, parseSupplierCatalogCsv } from '@/utils/catalogImport';
 
 interface MaterialsModalProps {
   isOpen: boolean;
@@ -92,6 +93,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
   const [activeTab, setActiveTab] = useState<MaterialType>('vinil');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState<FormState>(INITIAL_FORM_STATE);
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -292,6 +294,41 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
     );
   };
 
+  const handleCsvFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onerror = () => showToast(t('csv_import_empty'), 'error');
+    reader.onload = (e) => {
+      const text = typeof e.target?.result === 'string' ? e.target.result : '';
+      const result = parseSupplierCatalogCsv(text, activeTab);
+      if (result.items.length === 0) {
+        showToast(t('csv_import_empty'), 'error');
+        return;
+      }
+
+      const existing = materials[activeTab] ?? [];
+      const mergedMap = new Map<string, (typeof existing)[number]>();
+      for (const item of existing) {
+        mergedMap.set(item.nome.trim().toLowerCase(), item);
+      }
+      for (const imported of result.items) {
+        const key = imported.nome.trim().toLowerCase();
+        const prev = mergedMap.get(key);
+        mergedMap.set(key, prev ? { ...imported, id: prev.id } : imported);
+      }
+
+      setMaterials(
+        activeTab,
+        Array.from(mergedMap.values()) as MaterialsCatalog[typeof activeTab]
+      );
+      showToast(t('csv_import_success', { n: result.items.length }), 'success');
+    };
+    reader.readAsText(file);
+  };
+
   const itemsList = materials[activeTab] ?? [];
 
   return (
@@ -301,16 +338,39 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
       aria-modal="true"
       onClick={onClose}
     >
+      <input
+        ref={csvInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        onChange={handleCsvFileChange}
+        className="hidden"
+      />
       <div
         className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[var(--border-color)] flex items-center justify-between bg-blue-500/5">
+        <div className="px-6 py-4 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 bg-blue-500/5">
           <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
             <Package className="w-5 h-5 text-[var(--accent-primary)]" />
             <span>{t('materials_modal_title')}</span>
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadSupplierCsvTemplate(activeTab)}
+              className="btn-outline btn-sm text-xs flex items-center gap-1.5"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{t('csv_template_btn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => csvInputRef.current?.click()}
+              className="btn-outline btn-sm text-xs flex items-center gap-1.5"
+            >
+              <Upload className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <span>{t('csv_import_btn')}</span>
+            </button>
             <button
               type="button"
               onClick={onRequestLoadDemo}

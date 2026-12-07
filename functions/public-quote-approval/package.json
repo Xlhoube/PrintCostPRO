@@ -1,0 +1,7 @@
+{
+  "name": "public-quote-approval",
+  "version": "1.0.0",
+  "description": "Appwrite Cloud Function serving public quotes and recording client approvals",
+  "type": "module",
+  "main": "src/main.mjs"
+}

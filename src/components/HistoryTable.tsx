@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, FolderOpen, History, Lock, Search, Trash2 } from 'lucide-react';
+import { Copy, Download, FileSpreadsheet, FolderOpen, History, Lock, Search, Trash2 } from 'lucide-react';
 import type { Language, QuoteStatus, SavedQuote } from '@/types';
 import type { TranslatorFn } from '@/i18n';
+import type { ToastType } from '@/hooks/useToast';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
-import { downloadQuotesCsv } from '@/utils/csv';
+import { downloadAccountingInvoiceCsv, downloadQuotesCsv } from '@/utils/csv';
 import { Card } from './Card';
 
 interface HistoryTableProps {
@@ -15,6 +16,7 @@ interface HistoryTableProps {
   onClearHistory: () => void;
   canExportCsv?: boolean;
   onUpgradeRequest?: () => void;
+  onShowToast?: (message: string, type?: ToastType) => void;
   lang: Language;
   t: TranslatorFn;
 }
@@ -48,6 +50,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
   onClearHistory,
   canExportCsv = true,
   onUpgradeRequest,
+  onShowToast,
   lang,
   t,
 }) => {
@@ -85,6 +88,17 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
     }
     if (filteredQuotes.length === 0) return;
     downloadQuotesCsv(filteredQuotes, t);
+  };
+
+  const handleExportERP = () => {
+    if (!canExportCsv) {
+      onUpgradeRequest?.();
+      return;
+    }
+    const exportedCount = downloadAccountingInvoiceCsv(filteredQuotes, t);
+    if (exportedCount === 0) {
+      onShowToast?.(t('toast_erp_csv_empty'), 'info');
+    }
   };
 
   const formatQuoteDate = (isoOrStr: string) => {
@@ -130,7 +144,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
           </select>
         </div>
 
-        <div className="flex items-center gap-2 justify-end">
+        <div className="flex flex-wrap items-center gap-2 justify-end">
           <button
             type="button"
             onClick={handleExportCSV}
@@ -144,6 +158,15 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                 {t('pro_lock_badge')}
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportERP}
+            disabled={canExportCsv && filteredQuotes.length === 0}
+            className="btn-outline btn-sm flex items-center gap-1.5"
+          >
+            {canExportCsv ? <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> : <Lock className="w-3.5 h-3.5 text-amber-500" />}
+            <span>{t('export_erp_csv')}</span>
           </button>
           <button
             type="button"

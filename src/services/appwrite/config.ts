@@ -7,10 +7,12 @@ export const APPWRITE_CONFIG = {
     catalogItems: (import.meta.env.VITE_APPWRITE_COLLECTION_CATALOG ?? 'catalog_items').trim(),
     clients: (import.meta.env.VITE_APPWRITE_COLLECTION_CLIENTS ?? 'clients').trim(),
     quotes: (import.meta.env.VITE_APPWRITE_COLLECTION_QUOTES ?? 'quotes').trim(),
+    publicQuotes: (import.meta.env.VITE_APPWRITE_COLLECTION_PUBLIC_QUOTES ?? 'public_quotes').trim(),
   },
   buckets: {
     companyLogos: (import.meta.env.VITE_APPWRITE_BUCKET_LOGOS ?? 'company_logos').trim(),
   },
+  publicQuoteFunctionUrl: (import.meta.env.VITE_APPWRITE_PUBLIC_QUOTE_FUNCTION_URL ?? '').trim(),
 };
 
 export const BILLING_CONFIG = {

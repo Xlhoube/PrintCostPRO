@@ -42,6 +42,7 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
     expect(free.machinesAndOverhead).toBe(false);
     expect(free.analyticsDashboard).toBe(false);
     expect(free.csvAndShare).toBe(false);
+    expect(free.publicPortal).toBe(false);
 
     const solo = getEntitlementsForTier('solo');
     expect(solo.maxQuotesPerMonth).toBeNull();
@@ -51,6 +52,7 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
     expect(solo.whiteLabelPdf).toBe(true);
     expect(solo.quantityTiers).toBe(true);
     expect(solo.csvAndShare).toBe(true);
+    expect(solo.publicPortal).toBe(true);
     expect(solo.productionOrderPdf).toBe(false);
     expect(solo.machinesAndOverhead).toBe(false);
     expect(solo.analyticsDashboard).toBe(false);
@@ -60,10 +62,12 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
     expect(pro.productionOrderPdf).toBe(true);
     expect(pro.machinesAndOverhead).toBe(true);
     expect(pro.analyticsDashboard).toBe(true);
+    expect(pro.publicPortal).toBe(true);
 
     const founding = getEntitlementsForTier('founding');
     expect(founding.maxTeamMembers).toBe(5);
     expect(founding.productionOrderPdf).toBe(true);
+    expect(founding.publicPortal).toBe(true);
   });
 
   it('resolves active 14-day trial to pro, expired trial to free, and honors canceled validUntil', () => {

@@ -82,6 +82,27 @@
       "indexes": [
         { "key": "idx_ws_updated", "type": "key", "attributes": ["workspaceId", "updatedAt"] }
       ]
+    },
+    {
+      "$id": "public_quotes",
+      "databaseId": "printcost_pro",
+      "name": "Public Client Quotes",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "token", "type": "string", "size": 64, "required": true },
+        { "key": "workspaceId", "type": "string", "size": 64, "required": true },
+        { "key": "quoteId", "type": "string", "size": 96, "required": true },
+        { "key": "quoteNumber", "type": "string", "size": 64, "required": true },
+        { "key": "decision", "type": "string", "size": 24, "required": true },
+        { "key": "decidedAt", "type": "string", "size": 64, "required": false },
+        { "key": "approvedByName", "type": "string", "size": 160, "required": false },
+        { "key": "clientComment", "type": "string", "size": 512, "required": false },
+        { "key": "payloadJson", "type": "string", "size": 500000, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_public_token", "type": "unique", "attributes": ["token"] },
+        { "key": "idx_public_ws", "type": "key", "attributes": ["workspaceId"] }
+      ]
     }
   ],
   "buckets": [
@@ -101,6 +122,15 @@
       "runtime": "node-22",
       "execute": ["any"],
       "path": "functions/billing-webhook",
+      "entrypoint": "src/main.mjs",
+      "commands": "npm install"
+    },
+    {
+      "$id": "public-quote-approval",
+      "name": "Public Quote Approval Portal",
+      "runtime": "node-22",
+      "execute": ["any"],
+      "path": "functions/public-quote-approval",
       "entrypoint": "src/main.mjs",
       "commands": "npm install"
     }

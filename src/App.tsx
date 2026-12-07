@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CloudUpload } from 'lucide-react';
 import type {
   AppTab,
@@ -15,6 +15,7 @@ import type {
   MaterialsCatalog,
   MaterialType,
   PlanTier,
+  PublicQuoteRecord,
   QuoteDraft,
   QuoteStatus,
   SavedQuote,
@@ -45,11 +46,13 @@ import {
   createDefaultMaterials,
 } from '@/data/defaultCatalog';
 import { normalizeQuoteDraft, parseAndMigrateBackup } from '@/utils/migration';
+import { buildPublicQuoteRecord, generatePublicToken } from '@/utils/publicQuote';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useToast } from '@/hooks/useToast';
 import { useRoute } from '@/router';
 import { isAppwriteConfigured } from '@/services/appwrite/config';
 import { getCurrentUser, logout } from '@/services/appwrite/authService';
+import { publishPublicQuote } from '@/services/appwrite/publicQuoteService';
 import {
   clearAllQuotesInCloud,
   deleteClientInCloud,
@@ -70,20 +73,48 @@ import { QuoteItemsBar } from '@/components/QuoteItemsBar';
 import { LineItemEditor } from '@/components/LineItemEditor';
 import { FinancialSidebar } from '@/components/FinancialSidebar';
 import { Summary } from '@/components/Summary';
-import { HistoryTable } from '@/components/HistoryTable';
-import { ClientsView } from '@/components/ClientsView';
-import { AnalyticsDashboard } from '@/components/AnalyticsDashboard';
-import { MaterialsModal } from '@/components/MaterialsModal';
-import { ShippingModal } from '@/components/ShippingModal';
-import { MachinesSettingsModal } from '@/components/MachinesSettingsModal';
-import { CompanyProfileModal } from '@/components/CompanyProfileModal';
-import { LandingPage } from '@/components/LandingPage';
-import { AuthView } from '@/components/AuthView';
-import { BillingModal } from '@/components/BillingModal';
-import { TeamModal } from '@/components/TeamModal';
-import { LegalPages } from '@/components/LegalPages';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ToastContainer } from '@/components/ToastContainer';
+
+const HistoryTable = lazy(() =>
+  import('@/components/HistoryTable').then((m) => ({ default: m.HistoryTable }))
+);
+const ClientsView = lazy(() =>
+  import('@/components/ClientsView').then((m) => ({ default: m.ClientsView }))
+);
+const AnalyticsDashboard = lazy(() =>
+  import('@/components/AnalyticsDashboard').then((m) => ({ default: m.AnalyticsDashboard }))
+);
+const MaterialsModal = lazy(() =>
+  import('@/components/MaterialsModal').then((m) => ({ default: m.MaterialsModal }))
+);
+const ShippingModal = lazy(() =>
+  import('@/components/ShippingModal').then((m) => ({ default: m.ShippingModal }))
+);
+const MachinesSettingsModal = lazy(() =>
+  import('@/components/MachinesSettingsModal').then((m) => ({ default: m.MachinesSettingsModal }))
+);
+const CompanyProfileModal = lazy(() =>
+  import('@/components/CompanyProfileModal').then((m) => ({ default: m.CompanyProfileModal }))
+);
+const LandingPage = lazy(() =>
+  import('@/components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const AuthView = lazy(() =>
+  import('@/components/AuthView').then((m) => ({ default: m.AuthView }))
+);
+const BillingModal = lazy(() =>
+  import('@/components/BillingModal').then((m) => ({ default: m.BillingModal }))
+);
+const TeamModal = lazy(() =>
+  import('@/components/TeamModal').then((m) => ({ default: m.TeamModal }))
+);
+const LegalPages = lazy(() =>
+  import('@/components/LegalPages').then((m) => ({ default: m.LegalPages }))
+);
+const PublicQuoteView = lazy(() =>
+  import('@/components/PublicQuoteView').then((m) => ({ default: m.PublicQuoteView }))
+);
 
 const STORAGE_KEYS = {
   initialized: 'pcp_v1_initialized',
@@ -328,10 +359,37 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  const { route, routeParam, navigate } = useRoute();
+
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = t('page_title');
-  }, [lang, t]);
+    switch (route) {
+      case '/':
+        document.title = `${t('app_name')} — ${t('app_subtitle')}`;
+        break;
+      case '/pricing':
+        document.title = `${t('landing_nav_pricing')} | ${t('app_name')}`;
+        break;
+      case '/privacy':
+        document.title = `${t('legal_privacy_title')} | ${t('app_name')}`;
+        break;
+      case '/terms':
+        document.title = `${t('legal_terms_title')} | ${t('app_name')}`;
+        break;
+      case '/q':
+        document.title = `${t('pdf_quote_title')} | ${t('app_name')}`;
+        break;
+      case '/login':
+      case '/register':
+      case '/reset-password':
+        document.title = `${t('auth_account_btn')} | ${t('app_name')}`;
+        break;
+      case '/app':
+      default:
+        document.title = t('page_title');
+        break;
+    }
+  }, [lang, route, t]);
 
   const [isMaterialsModalOpen, setIsMaterialsModalOpen] = useState(false);
   const [isShippingModalOpen, setIsShippingModalOpen] = useState(false);
@@ -346,7 +404,6 @@ export const App: React.FC = () => {
     onConfirm: () => {},
   });
 
-  const { route, navigate } = useRoute();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [demoSimulatedPlan, setDemoSimulatedPlan] = useLocalStorage<PlanTier>(
     STORAGE_KEYS.demoPlan,
@@ -763,55 +820,201 @@ export const App: React.FC = () => {
       return;
     }
 
-    const now = new Date().toISOString();
-    const isUpdatingExisting = Boolean(draft.id) && !asNew;
-    if (!isUpdatingExisting && !canCreateQuote(entitlements, quotes)) {
-      showToast(t('paywall_quotes_limit'), 'info');
+    const saveQuoteRecord = (forceNew: boolean): SavedQuote | null => {
+      const now = new Date().toISOString();
+      const isUpdatingExisting = Boolean(draft.id) && !forceNew;
+      if (!isUpdatingExisting && !canCreateQuote(entitlements, quotes)) {
+        showToast(t('paywall_quotes_limit'), 'info');
+        setIsBillingModalOpen(true);
+        return null;
+      }
+
+      const targetId = isUpdatingExisting ? (draft.id as string) : createId('quote');
+      const quoteNumber = forceNew
+        ? getNextQuoteNumber(quotes)
+        : draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
+
+      const savedDraft: QuoteDraft = {
+        ...draft,
+        id: targetId,
+        quoteNumber,
+        items: draft.items.map((item) => ({
+          ...item,
+          finishings: (item.finishings ?? []).map((f) => ({ ...f })),
+          extras: item.extras.map((ex) => ({ ...ex })),
+        })),
+      };
+
+      const existing = isUpdatingExisting ? quotes.find((q) => q.id === targetId) : undefined;
+      const savedQuote: SavedQuote = {
+        id: targetId,
+        quoteNumber,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        validUntil: savedDraft.validUntil,
+        status: savedDraft.status,
+        currency,
+        draft: savedDraft,
+        snapshot: quoteResult,
+        publicToken: existing?.publicToken ?? null,
+        approvedAt: existing?.approvedAt ?? null,
+        approvedByName: existing?.approvedByName ?? null,
+      };
+
+      if (isUpdatingExisting) {
+        setQuotes((prev) => prev.map((q) => (q.id === targetId ? savedQuote : q)));
+        setDraft(savedDraft);
+      } else {
+        setQuotes((prev) => [savedQuote, ...prev]);
+        setDraft(savedDraft);
+      }
+
+      if (user && cloudWorkspace) {
+        void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, savedQuote));
+      }
+
+      return savedQuote;
+    };
+
+    const isUpdating = Boolean(draft.id) && !asNew;
+    const saved = saveQuoteRecord(asNew);
+    if (!saved) return;
+
+    showToast(isUpdating ? t('toast_quote_updated') : t('toast_quote_saved'), 'success');
+  };
+
+  const handlePublishPublicQuote = async (): Promise<string | null> => {
+    if (!entitlements.publicPortal) {
+      showToast(t('paywall_feature_locked'), 'info');
       setIsBillingModalOpen(true);
-      return;
+      return null;
     }
 
-    const targetId = isUpdatingExisting ? (draft.id as string) : createId('quote');
-    const quoteNumber = asNew
-      ? getNextQuoteNumber(quotes)
-      : draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
+    let targetQuote = draft.id ? quotes.find((q) => q.id === draft.id) : undefined;
+    if (!targetQuote) {
+      const hasNameOrClient =
+        Boolean(draft.clientName.trim()) || draft.items.some((item) => Boolean(item.name.trim()));
+      const hasValue = quoteResult.totalCost > 0 || quoteResult.totalSalePrice > 0;
+      if (!hasNameOrClient || !hasValue) {
+        showToast(t('toast_validation_quote'), 'error');
+        return null;
+      }
+      const now = new Date().toISOString();
+      const targetId = createId('quote');
+      const quoteNumber = draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
+      const savedDraft: QuoteDraft = {
+        ...draft,
+        id: targetId,
+        quoteNumber,
+        items: draft.items.map((item) => ({
+          ...item,
+          finishings: (item.finishings ?? []).map((f) => ({ ...f })),
+          extras: item.extras.map((ex) => ({ ...ex })),
+        })),
+      };
+      const newQuote: SavedQuote = {
+        id: targetId,
+        quoteNumber,
+        createdAt: now,
+        updatedAt: now,
+        validUntil: savedDraft.validUntil,
+        status: savedDraft.status,
+        currency,
+        draft: savedDraft,
+        snapshot: quoteResult,
+        publicToken: generatePublicToken(),
+        approvedAt: null,
+        approvedByName: null,
+      };
+      if (!canCreateQuote(entitlements, quotes)) {
+        showToast(t('paywall_quotes_limit'), 'info');
+        setIsBillingModalOpen(true);
+        return null;
+      }
+      setQuotes((prev) => [newQuote, ...prev]);
+      setDraft(savedDraft);
+      targetQuote = newQuote;
+    }
 
-    const savedDraft: QuoteDraft = {
-      ...draft,
-      id: targetId,
-      quoteNumber,
-      items: draft.items.map((item) => ({
-        ...item,
-        finishings: (item.finishings ?? []).map((f) => ({ ...f })),
-        extras: item.extras.map((ex) => ({ ...ex })),
-      })),
-    };
-
-    const existing = isUpdatingExisting ? quotes.find((q) => q.id === targetId) : undefined;
-    const savedQuote: SavedQuote = {
-      id: targetId,
-      quoteNumber,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-      validUntil: savedDraft.validUntil,
-      status: savedDraft.status,
+    const token = targetQuote.publicToken || generatePublicToken();
+    const record = buildPublicQuoteRecord({
+      token,
+      workspaceId: effectiveWorkspace.id,
+      quoteId: targetQuote.id,
+      draft: draft.id === targetQuote.id ? draft : targetQuote.draft,
+      result: draft.id === targetQuote.id ? quoteResult : targetQuote.snapshot,
+      companyProfile,
       currency,
-      draft: savedDraft,
-      snapshot: quoteResult,
-    };
+      lang,
+      whiteLabelAllowed: entitlements.whiteLabelPdf,
+      existingDecision:
+        targetQuote.status === 'approved'
+          ? 'approved'
+          : targetQuote.status === 'rejected'
+          ? 'rejected'
+          : 'pending',
+      existingDecidedAt: targetQuote.approvedAt ?? null,
+      existingApprovedByName: targetQuote.approvedByName ?? null,
+    });
 
-    if (isUpdatingExisting) {
-      setQuotes((prev) => prev.map((q) => (q.id === targetId ? savedQuote : q)));
-      setDraft(savedDraft);
-      showToast(t('toast_quote_updated'), 'success');
-    } else {
-      setQuotes((prev) => [savedQuote, ...prev]);
-      setDraft(savedDraft);
-      showToast(t('toast_quote_saved'), 'success');
-    }
+    await publishPublicQuote(record, user && cloudWorkspace ? cloudWorkspace.teamId : undefined);
+
+    const updatedSavedQuote: SavedQuote = {
+      ...targetQuote,
+      publicToken: record.token,
+      draft: { ...(draft.id === targetQuote.id ? draft : targetQuote.draft), id: targetQuote.id },
+      snapshot: draft.id === targetQuote.id ? quoteResult : targetQuote.snapshot,
+    };
+    setQuotes((prev) => prev.map((q) => (q.id === updatedSavedQuote.id ? updatedSavedQuote : q)));
 
     if (user && cloudWorkspace) {
-      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, savedQuote));
+      void runCloudSync(() =>
+        upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, updatedSavedQuote)
+      );
+    }
+
+    const path = `/q/${record.token}`;
+    const fullUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
+    try {
+      await navigator.clipboard?.writeText(fullUrl);
+    } catch {
+      // Clipboard may be blocked in non-HTTPS contexts
+    }
+    showToast(t('public_portal_copied'), 'success');
+    return path;
+  };
+
+  const handlePublicQuoteDecisionSync = (updated: PublicQuoteRecord) => {
+    const nextStatus: QuoteStatus =
+      updated.decision === 'approved' ? 'approved' : updated.decision === 'rejected' ? 'rejected' : 'sent';
+    let syncedQuote: SavedQuote | null = null;
+
+    setQuotes((prev) =>
+      prev.map((q) => {
+        if (q.id === updated.quoteId || q.publicToken === updated.token) {
+          syncedQuote = {
+            ...q,
+            status: nextStatus,
+            updatedAt: updated.decidedAt ?? new Date().toISOString(),
+            publicToken: updated.token,
+            approvedAt: updated.decidedAt,
+            approvedByName: updated.approvedByName,
+            draft: { ...q.draft, status: nextStatus },
+          };
+          return syncedQuote;
+        }
+        return q;
+      })
+    );
+
+    if (draft.id === updated.quoteId) {
+      setDraft((prev) => ({ ...prev, status: nextStatus }));
+    }
+
+    if (user && cloudWorkspace && syncedQuote) {
+      const target = syncedQuote;
+      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
     }
   };
 
@@ -1059,44 +1262,60 @@ export const App: React.FC = () => {
     companyProfile.name.trim() || companyProfile.logoDataUrl.trim() || companyProfile.taxId.trim()
   );
 
+  const pageFallback = (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-500">
+      PrintCost Pro...
+    </div>
+  );
+
   if (route === '/' || route === '/pricing') {
     return (
       <ErrorBoundary t={t}>
-        <LandingPage
-          lang={lang}
-          setLang={setLang}
-          currency={currency}
-          onCurrencyChange={handleCurrencyChange}
-          theme={theme}
-          toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-          t={t}
-          navigate={navigate}
-          isAuthenticated={Boolean(user)}
-          initialSection={route === '/pricing' ? 'pricing' : null}
-        />
+        <Suspense fallback={pageFallback}>
+          <LandingPage
+            lang={lang}
+            setLang={setLang}
+            currency={currency}
+            onCurrencyChange={handleCurrencyChange}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+            isAuthenticated={Boolean(user)}
+            initialSection={route === '/pricing' ? 'pricing' : null}
+          />
+        </Suspense>
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </ErrorBoundary>
     );
   }
 
-  if (route === '/login' || route === '/register') {
+  if (route === '/login' || route === '/register' || route === '/reset-password') {
     return (
       <ErrorBoundary t={t}>
-        <AuthView
-          mode={route === '/register' ? 'register' : 'login'}
-          lang={lang}
-          setLang={setLang}
-          theme={theme}
-          toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-          t={t}
-          navigate={navigate}
-          onAuthSuccess={hydrateCloudSession}
-          onContinueLocalDemo={() => {
-            setSyncStatus('local');
-            navigate('/app');
-          }}
-          showToast={showToast}
-        />
+        <Suspense fallback={pageFallback}>
+          <AuthView
+            mode={
+              route === '/register'
+                ? 'register'
+                : route === '/reset-password'
+                ? 'reset'
+                : 'login'
+            }
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+            onAuthSuccess={hydrateCloudSession}
+            onContinueLocalDemo={() => {
+              setSyncStatus('local');
+              navigate('/app');
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </ErrorBoundary>
     );
@@ -1105,15 +1324,38 @@ export const App: React.FC = () => {
   if (route === '/privacy' || route === '/terms') {
     return (
       <ErrorBoundary t={t}>
-        <LegalPages
-          page={route === '/terms' ? 'terms' : 'privacy'}
-          lang={lang}
-          setLang={setLang}
-          theme={theme}
-          toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-          t={t}
-          navigate={navigate}
-        />
+        <Suspense fallback={pageFallback}>
+          <LegalPages
+            page={route === '/terms' ? 'terms' : 'privacy'}
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+          />
+        </Suspense>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (route === '/q') {
+    return (
+      <ErrorBoundary t={t}>
+        <Suspense fallback={pageFallback}>
+          <PublicQuoteView
+            token={routeParam}
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+            onDecisionApplied={handlePublicQuoteDecisionSync}
+            showToast={showToast}
+          />
+        </Suspense>
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </ErrorBoundary>
     );
@@ -1247,6 +1489,8 @@ export const App: React.FC = () => {
                   formatCurrency={formatCurrency}
                   entitlements={entitlements}
                   onOpenBilling={() => setIsBillingModalOpen(true)}
+                  onPublishPublicQuote={handlePublishPublicQuote}
+                  onOpenPublicUrl={(path) => navigate(path)}
                   t={t}
                   showToast={showToast}
                 />
@@ -1254,57 +1498,60 @@ export const App: React.FC = () => {
             </>
           )}
 
-          {activeTab === 'history' && (
-            <HistoryTable
-              quotes={quotes}
-              onLoadQuote={handleLoadQuote}
-              onDuplicateQuote={handleDuplicateQuote}
-              onDeleteQuote={handleDeleteQuote}
-              onStatusChange={handleQuoteStatusChange}
-              onClearHistory={handleClearHistory}
-              canExportCsv={entitlements.csvAndShare}
-              onUpgradeRequest={() => setIsBillingModalOpen(true)}
-              lang={lang}
-              t={t}
-            />
-          )}
+          <Suspense fallback={<div className="py-12 text-center text-sm text-[var(--text-muted)]">...</div>}>
+            {activeTab === 'history' && (
+              <HistoryTable
+                quotes={quotes}
+                onLoadQuote={handleLoadQuote}
+                onDuplicateQuote={handleDuplicateQuote}
+                onDeleteQuote={handleDeleteQuote}
+                onStatusChange={handleQuoteStatusChange}
+                onClearHistory={handleClearHistory}
+                canExportCsv={entitlements.csvAndShare}
+                onUpgradeRequest={() => setIsBillingModalOpen(true)}
+                onShowToast={showToast}
+                lang={lang}
+                t={t}
+              />
+            )}
 
-          {activeTab === 'clients' && (
-            <ClientsView
-              clients={clients}
-              setClients={setClients}
-              quotes={quotes}
-              onCreateQuoteForClient={handleCreateQuoteForClient}
-              onRequestConfirm={requestConfirm}
-              maxClients={entitlements.maxClients}
-              onUpgradeRequest={() => setIsBillingModalOpen(true)}
-              onClientSaved={(client) => {
-                if (user && cloudWorkspace) {
-                  void runCloudSync(() =>
-                    upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, client)
-                  );
-                }
-              }}
-              onClientDeleted={(clientId) => {
-                if (user && cloudWorkspace) {
-                  void runCloudSync(() => deleteClientInCloud(cloudWorkspace.id, clientId));
-                }
-              }}
-              lang={lang}
-              currency={currency}
-              t={t}
-              showToast={showToast}
-            />
-          )}
+            {activeTab === 'clients' && (
+              <ClientsView
+                clients={clients}
+                setClients={setClients}
+                quotes={quotes}
+                onCreateQuoteForClient={handleCreateQuoteForClient}
+                onRequestConfirm={requestConfirm}
+                maxClients={entitlements.maxClients}
+                onUpgradeRequest={() => setIsBillingModalOpen(true)}
+                onClientSaved={(client) => {
+                  if (user && cloudWorkspace) {
+                    void runCloudSync(() =>
+                      upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, client)
+                    );
+                  }
+                }}
+                onClientDeleted={(clientId) => {
+                  if (user && cloudWorkspace) {
+                    void runCloudSync(() => deleteClientInCloud(cloudWorkspace.id, clientId));
+                  }
+                }}
+                lang={lang}
+                currency={currency}
+                t={t}
+                showToast={showToast}
+              />
+            )}
 
-          {activeTab === 'analytics' && (
-            <AnalyticsDashboard quotes={quotes} currency={currency} lang={lang} t={t} />
-          )}
+            {activeTab === 'analytics' && (
+              <AnalyticsDashboard quotes={quotes} currency={currency} lang={lang} t={t} />
+            )}
+          </Suspense>
         </div>
 
         <footer className="text-center px-6 py-6 text-[var(--text-muted)] text-xs border-t border-[var(--border-color)] bg-[var(--bg-tertiary)]/30">
           <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>© {new Date().getFullYear()} PrintCost Pro v3.0.0 • {t('footer_rights')}</span>
+            <span>© {new Date().getFullYear()} PrintCost Pro v4.0.0 • {t('footer_rights')}</span>
             <div className="flex items-center gap-4">
               <button type="button" onClick={() => navigate('/pricing')} className="hover:underline">
                 {t('landing_nav_pricing')}
@@ -1319,87 +1566,101 @@ export const App: React.FC = () => {
           </div>
         </footer>
 
-        <MaterialsModal
-          isOpen={isMaterialsModalOpen}
-          onClose={() => setIsMaterialsModalOpen(false)}
-          materials={materials}
-          setMaterials={handleUpdateMaterialCategory}
-          onRequestLoadDemo={handleRequestLoadDemo}
-          onRequestConfirm={requestConfirm}
-          t={t}
-          unit={unit}
-          currency={currency}
-          showToast={showToast}
-        />
+        <Suspense fallback={null}>
+          {isMaterialsModalOpen && (
+            <MaterialsModal
+              isOpen={isMaterialsModalOpen}
+              onClose={() => setIsMaterialsModalOpen(false)}
+              materials={materials}
+              setMaterials={handleUpdateMaterialCategory}
+              onRequestLoadDemo={handleRequestLoadDemo}
+              onRequestConfirm={requestConfirm}
+              t={t}
+              unit={unit}
+              currency={currency}
+              showToast={showToast}
+            />
+          )}
 
-        <ShippingModal
-          isOpen={isShippingModalOpen}
-          onClose={() => setIsShippingModalOpen(false)}
-          logistics={logistics}
-          setLogistics={handleUpdateLogisticsCategory}
-          onRequestConfirm={requestConfirm}
-          t={t}
-          currency={currency}
-          showToast={showToast}
-        />
+          {isShippingModalOpen && (
+            <ShippingModal
+              isOpen={isShippingModalOpen}
+              onClose={() => setIsShippingModalOpen(false)}
+              logistics={logistics}
+              setLogistics={handleUpdateLogisticsCategory}
+              onRequestConfirm={requestConfirm}
+              t={t}
+              currency={currency}
+              showToast={showToast}
+            />
+          )}
 
-        <MachinesSettingsModal
-          isOpen={isMachinesModalOpen}
-          onClose={() => setIsMachinesModalOpen(false)}
-          machines={machines}
-          setMachines={setMachines}
-          businessSettings={businessSettings}
-          setBusinessSettings={setBusinessSettings}
-          onRequestConfirm={requestConfirm}
-          t={t}
-          currency={currency}
-          showToast={showToast}
-        />
+          {isMachinesModalOpen && (
+            <MachinesSettingsModal
+              isOpen={isMachinesModalOpen}
+              onClose={() => setIsMachinesModalOpen(false)}
+              machines={machines}
+              setMachines={setMachines}
+              businessSettings={businessSettings}
+              setBusinessSettings={setBusinessSettings}
+              onRequestConfirm={requestConfirm}
+              t={t}
+              currency={currency}
+              showToast={showToast}
+            />
+          )}
 
-        <CompanyProfileModal
-          isOpen={isCompanyModalOpen}
-          onClose={() => setIsCompanyModalOpen(false)}
-          profile={companyProfile}
-          onSave={setCompanyProfile}
-          onUploadLogoFile={
-            user && cloudWorkspace
-              ? async (file) => {
-                  const uploaded = await uploadLogoToAppwriteStorage(file, cloudWorkspace.teamId);
-                  return uploaded?.viewUrl ?? null;
-                }
-              : undefined
-          }
-          t={t}
-          showToast={showToast}
-        />
+          {isCompanyModalOpen && (
+            <CompanyProfileModal
+              isOpen={isCompanyModalOpen}
+              onClose={() => setIsCompanyModalOpen(false)}
+              profile={companyProfile}
+              onSave={setCompanyProfile}
+              onUploadLogoFile={
+                user && cloudWorkspace
+                  ? async (file) => {
+                      const uploaded = await uploadLogoToAppwriteStorage(file, cloudWorkspace.teamId);
+                      return uploaded?.viewUrl ?? null;
+                    }
+                  : undefined
+              }
+              t={t}
+              showToast={showToast}
+            />
+          )}
 
-        <BillingModal
-          isOpen={isBillingModalOpen}
-          onClose={() => setIsBillingModalOpen(false)}
-          workspace={effectiveWorkspace}
-          entitlements={entitlements}
-          quotesThisMonth={quotesThisMonth}
-          clientsCount={clients.length}
-          currency={currency}
-          userEmail={user?.email}
-          userName={user?.name}
-          isLocalDemo={!user}
-          demoSimulatedPlan={demoSimulatedPlan}
-          onChangeDemoPlan={setDemoSimulatedPlan}
-          t={t}
-          showToast={showToast}
-        />
+          {isBillingModalOpen && (
+            <BillingModal
+              isOpen={isBillingModalOpen}
+              onClose={() => setIsBillingModalOpen(false)}
+              workspace={effectiveWorkspace}
+              entitlements={entitlements}
+              quotesThisMonth={quotesThisMonth}
+              clientsCount={clients.length}
+              currency={currency}
+              userEmail={user?.email}
+              userName={user?.name}
+              isLocalDemo={!user}
+              demoSimulatedPlan={demoSimulatedPlan}
+              onChangeDemoPlan={setDemoSimulatedPlan}
+              t={t}
+              showToast={showToast}
+            />
+          )}
 
-        <TeamModal
-          isOpen={isTeamModalOpen}
-          onClose={() => setIsTeamModalOpen(false)}
-          workspace={effectiveWorkspace}
-          entitlements={entitlements}
-          isLocalDemo={!user}
-          t={t}
-          showToast={showToast}
-          onOpenBilling={() => setIsBillingModalOpen(true)}
-        />
+          {isTeamModalOpen && (
+            <TeamModal
+              isOpen={isTeamModalOpen}
+              onClose={() => setIsTeamModalOpen(false)}
+              workspace={effectiveWorkspace}
+              entitlements={entitlements}
+              isLocalDemo={!user}
+              t={t}
+              showToast={showToast}
+              onOpenBilling={() => setIsBillingModalOpen(true)}
+            />
+          )}
+        </Suspense>
 
         <ConfirmDialog
           isOpen={confirmState.isOpen}

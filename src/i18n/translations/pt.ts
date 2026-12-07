@@ -523,6 +523,37 @@ export const pt = {
   legal_last_updated: 'Última atualização: Dezembro de 2026',
   legal_privacy_body: '1. Responsável pelo Tratamento: PrintCost Pro (Silvio Moreira).\n\n2. Dados Recolhidos: Em Modo Demo Local, todos os dados permanecem exclusivamente no armazenamento local do seu navegador. Quando cria uma conta Cloud (Appwrite EU), armazenamos o seu nome, email de autenticação e os registos comerciais do seu workspace (materiais, clientes e orçamentos).\n\n3. Finalidade e Base Legal: Prestação do serviço SaaS de cálculo e orçamentação, gestão de subscrição (via Lemon Squeezy) e segurança da conta.\n\n4. Sem Publicidade nem Venda de Dados: O PrintCost Pro não utiliza Google AdSense, rastreadores publicitários nem partilha ou vende dados dos seus clientes ou orçamentos a terceiros.\n\n5. Direitos do Titular (RGPD): Pode exportar todos os seus dados em JSON/CSV a qualquer momento ou solicitar a eliminação definitiva da conta e workspace.',
   legal_terms_body: '1. Objeto: O PrintCost Pro fornece ferramentas de estimativa de custos industriais, nesting e emissão de orçamentos para empresas de impressão.\n\n2. Responsabilidade pelos Cálculos: O utilizador é responsável por validar os parâmetros de material, desperdício, taxas de IVA e preços finais antes de enviar orçamentos vinculativos aos seus clientes.\n\n3. Subscrições e Cancelamento: Os planos pagos são faturados mensal ou anualmente através da Lemon Squeezy e podem ser cancelados a qualquer momento no portal do cliente, mantendo o acesso até ao fim do período pago.\n\n4. Disponibilidade: Esforçamo-nos por manter disponibilidade contínua e disponibilizamos exportação completa de backup JSON e CSV para portabilidade total.',
+
+  // Password Reset (Phase 4A)
+  auth_reset_title: 'Definir Nova Palavra-passe',
+  auth_new_password: 'Nova palavra-passe (mín. 8 caracteres)',
+  auth_confirm_password: 'Confirmar nova palavra-passe',
+  auth_reset_btn: 'Atualizar Palavra-passe',
+  auth_reset_success: 'Palavra-passe atualizada com sucesso! Já pode iniciar sessão.',
+  auth_reset_mismatch: 'As palavras-passe não coincidem ou têm menos de 8 caracteres.',
+  auth_reset_invalid_link: 'Link de recuperação inválido ou expirado. Solicite um novo link no ecrã de login.',
+
+  // Public Quote Approval Portal (Phase 4B)
+  public_portal_btn: 'Link Aprovação Cliente',
+  public_portal_copied: 'Link público de aprovação copiado para a área de transferência!',
+  public_portal_open: 'Abrir Página do Cliente',
+  public_portal_not_found: 'Orçamento não encontrado ou link expirado.',
+  public_portal_approve_btn: 'Aprovar Orçamento',
+  public_portal_reject_btn: 'Solicitar Revisão / Recusar',
+  public_portal_approver_name: 'Nome completo / Responsável pela aprovação',
+  public_portal_comment_placeholder: 'Comentário opcional, referência interna ou instrução de entrega...',
+  public_portal_approved_banner: 'Orçamento Aprovado pelo Cliente',
+  public_portal_rejected_banner: 'Revisão Solicitada / Orçamento Recusado pelo Cliente',
+  public_portal_print_btn: 'Imprimir / Guardar PDF',
+  public_portal_back_app: 'Voltar à Aplicação',
+
+  // Supplier CSV Importer & ERP Export (Phase 4B)
+  csv_import_btn: 'Importar CSV',
+  csv_template_btn: 'Modelo CSV',
+  csv_import_success: '{n} materiais importados/atualizados com sucesso.',
+  csv_import_empty: 'Nenhum registo válido encontrado no ficheiro CSV. Verifique as colunas usando o Modelo CSV.',
+  export_erp_csv: 'Exportar Faturação (ERP)',
+  toast_erp_csv_empty: 'Não há orçamentos aprovados ou em produção para exportar para faturação.',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

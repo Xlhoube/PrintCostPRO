@@ -498,4 +498,35 @@ export const es: Record<TranslationKey, string> = {
   legal_last_updated: 'Última actualización: Diciembre 2026',
   legal_privacy_body: '1. Responsable: PrintCost Pro (Silvio Moreira).\n\n2. Datos Recopilados: En Modo Demo Local los datos permanecen en su navegador. Con cuenta Cloud (Appwrite UE) guardamos su email, nombre y registros comerciales de su workspace.\n\n3. Finalidad: Prestar el servicio SaaS de cálculo y presupuestos, gestión de suscripción (Lemon Squeezy) y seguridad.\n\n4. Sin Publicidad ni Venta de Datos: PrintCost Pro no incluye anuncios ni rastreadores publicitarios ni vende sus datos.\n\n5. Derechos RGPD: Puede exportar sus datos en JSON/CSV en cualquier momento o solicitar la eliminación de su cuenta.',
   legal_terms_body: '1. Objeto: PrintCost Pro ofrece herramientas de estimación de costes de impresión, nesting y presupuestos.\n\n2. Responsabilidad: El usuario es responsable de validar materiales, mermas, IVA y precios finales antes de emitir presupuestos.\n\n3. Suscripciones: Planes mensuales o anuales vía Lemon Squeezy cancelables en cualquier momento desde el portal de cliente.\n\n4. Portabilidad: La exportación completa en JSON y CSV garantiza el control total de sus datos.',
+
+  // Restablecer Contraseña (Fase 4A)
+  auth_reset_title: 'Definir Nueva Contraseña',
+  auth_new_password: 'Nueva contraseña (mín. 8 caracteres)',
+  auth_confirm_password: 'Confirmar nueva contraseña',
+  auth_reset_btn: 'Actualizar Contraseña',
+  auth_reset_success: '¡Contraseña actualizada! Ya puede iniciar sesión.',
+  auth_reset_mismatch: 'Las contraseñas no coinciden o tienen menos de 8 caracteres.',
+  auth_reset_invalid_link: 'Enlace de recuperación inválido o caducado. Solicite uno nuevo al iniciar sesión.',
+
+  // Portal Público de Aprobación (Fase 4B)
+  public_portal_btn: 'Enlace Aprobación Cliente',
+  public_portal_copied: '¡Enlace público de aprobación copiado al portapapeles!',
+  public_portal_open: 'Abrir Página del Cliente',
+  public_portal_not_found: 'Presupuesto no encontrado o enlace caducado.',
+  public_portal_approve_btn: 'Aprobar Presupuesto',
+  public_portal_reject_btn: 'Solicitar Revisión / Rechazar',
+  public_portal_approver_name: 'Nombre completo / Responsable',
+  public_portal_comment_placeholder: 'Comentario opcional, referencia o instrucción de entrega...',
+  public_portal_approved_banner: 'Presupuesto Aprobado por el Cliente',
+  public_portal_rejected_banner: 'Revisión Solicitada / Rechazado por el Cliente',
+  public_portal_print_btn: 'Imprimir / Guardar PDF',
+  public_portal_back_app: 'Volver a la App',
+
+  // Importador CSV Proveedor & Exportación ERP (Fase 4B)
+  csv_import_btn: 'Importar CSV',
+  csv_template_btn: 'Plantilla CSV',
+  csv_import_success: '{n} materiales importados/actualizados con éxito.',
+  csv_import_empty: 'No se encontraron filas válidas en el CSV. Verifique columnas con la Plantilla CSV.',
+  export_erp_csv: 'Exportar Facturación (ERP)',
+  toast_erp_csv_empty: 'No hay presupuestos aprobados o en producción para exportar a facturación.',
 };

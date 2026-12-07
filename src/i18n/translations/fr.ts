@@ -498,4 +498,35 @@ export const fr: Record<TranslationKey, string> = {
   legal_last_updated: 'Dernière mise à jour : Décembre 2026',
   legal_privacy_body: '1. Responsable : PrintCost Pro (Silvio Moreira).\n\n2. Données Collectées : En Mode Démo Local, toutes les données restent dans le stockage local de votre navigateur. Avec un compte Cloud (Appwrite UE), nous conservons votre email, nom et données commerciales d\'espace de travail.\n\n3. Finalité : Fourniture du service SaaS de chiffrage et devis, facturation (via Lemon Squeezy) et sécurité du compte.\n\n4. Zéro Publicité ni Revente : PrintCost Pro ne contient aucune publicité ni traceur tiers et ne vend jamais vos données.\n\n5. Droits RGPD : Vous pouvez exporter vos données en JSON/CSV à tout moment ou demander la suppression complète de votre compte.',
   legal_terms_body: '1. Objet : PrintCost Pro fournit des outils d\'estimation des coûts d\'impression, d\'imposition et de devis.\n\n2. Responsabilité : L\'utilisateur reste responsable de la vérification des matériaux, pertes, taux de TVA et prix finaux avant envoi au client.\n\n3. Abonnements : Facturation mensuelle ou annuelle via Lemon Squeezy, résiliable à tout moment depuis le portail client.\n\n4. Portabilité : L\'export complet JSON et CSV garantit la pleine maîtrise de vos données.',
+
+  // Réinitialisation du mot de passe (Phase 4A)
+  auth_reset_title: 'Définir un Nouveau Mot de Passe',
+  auth_new_password: 'Nouveau mot de passe (8 car. min.)',
+  auth_confirm_password: 'Confirmer le mot de passe',
+  auth_reset_btn: 'Mettre à Jour',
+  auth_reset_success: 'Mot de passe mis à jour avec succès ! Vous pouvez vous connecter.',
+  auth_reset_mismatch: 'Les mots de passe ne correspondent pas ou font moins de 8 caractères.',
+  auth_reset_invalid_link: 'Lien de récupération invalide ou expiré. Veuillez demander un nouveau lien.',
+
+  // Portail Public d'Approbation Client (Phase 4B)
+  public_portal_btn: 'Lien Approbation Client',
+  public_portal_copied: 'Lien public d\'approbation copié dans le presse-papiers !',
+  public_portal_open: 'Ouvrir la Page Client',
+  public_portal_not_found: 'Devis introuvable ou lien expiré.',
+  public_portal_approve_btn: 'Approuver le Devis',
+  public_portal_reject_btn: 'Demander Révision / Refuser',
+  public_portal_approver_name: 'Nom complet / Signataire',
+  public_portal_comment_placeholder: 'Commentaire optionnel, n° bon de commande ou consigne...',
+  public_portal_approved_banner: 'Devis Approuvé par le Client',
+  public_portal_rejected_banner: 'Révision Demandée / Devis Refusé par le Client',
+  public_portal_print_btn: 'Imprimer / Enregistrer PDF',
+  public_portal_back_app: 'Retour à l\'Application',
+
+  // Import CSV Fournisseur & Export ERP (Phase 4B)
+  csv_import_btn: 'Importer CSV',
+  csv_template_btn: 'Modèle CSV',
+  csv_import_success: '{n} matériaux importés/mis à jour avec succès.',
+  csv_import_empty: 'Aucune ligne valide trouvée dans le CSV. Vérifiez les colonnes via le Modèle CSV.',
+  export_erp_csv: 'Export Facturation (ERP)',
+  toast_erp_csv_empty: 'Aucun devis approuvé ou en production à exporter pour facturation.',
 };

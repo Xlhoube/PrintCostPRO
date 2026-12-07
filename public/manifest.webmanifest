@@ -1,0 +1,18 @@
+{
+  "name": "PrintCost Pro",
+  "short_name": "PrintCost",
+  "description": "Software profissional de gestão de custos e orçamentos para impressão digital, chapas rígidas e grande formato.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Cpu,
   DollarSign,
+  Lock,
   Package,
   Plus,
   Ruler,
@@ -47,6 +48,8 @@ interface LineItemEditorProps {
   onApplyTierToast: (qty: number) => void;
   onOpenMaterialsModal: () => void;
   onOpenShippingModal: () => void;
+  quantityTiersAllowed?: boolean;
+  onUpgradeRequest?: () => void;
   currencySymbol: string;
   formatCurrency: (val: number) => string;
   t: TranslatorFn;
@@ -140,6 +143,8 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   onApplyTierToast,
   onOpenMaterialsModal,
   onOpenShippingModal,
+  quantityTiersAllowed = true,
+  onUpgradeRequest,
   currencySymbol,
   formatCurrency,
   t,
@@ -1064,16 +1069,37 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           )}
         </div>
 
-        <QuantityTiersCard
-          item={item}
-          materials={materials}
-          logistics={logistics}
-          machines={machines}
-          businessSettings={businessSettings}
-          onApplyTier={handleApplyTier}
-          formatCurrency={formatCurrency}
-          t={t}
-        />
+        {quantityTiersAllowed ? (
+          <QuantityTiersCard
+            item={item}
+            materials={materials}
+            logistics={logistics}
+            machines={machines}
+            businessSettings={businessSettings}
+            onApplyTier={handleApplyTier}
+            formatCurrency={formatCurrency}
+            t={t}
+          />
+        ) : (
+          <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs">
+              <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="font-bold text-[var(--text-primary)]">{t('landing_feat4_title')}</div>
+                <div className="text-[var(--text-secondary)]">{t('paywall_feature_locked')}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onUpgradeRequest?.()}
+              className="btn-outline btn-sm text-xs font-bold flex items-center gap-1.5"
+            >
+              <span>{t('upgrade_btn')}</span>
+            </button>
+          </div>
+        )}
       </Card>
     </div>
   );

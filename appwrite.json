@@ -1,0 +1,108 @@
+{
+  "projectId": "printcost-pro",
+  "projectName": "PrintCost Pro",
+  "databases": [
+    {
+      "$id": "printcost_pro",
+      "name": "PrintCost Pro DB",
+      "enabled": true
+    }
+  ],
+  "collections": [
+    {
+      "$id": "workspaces",
+      "databaseId": "printcost_pro",
+      "name": "Workspaces",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "name", "type": "string", "size": 160, "required": true },
+        { "key": "ownerId", "type": "string", "size": 64, "required": true },
+        { "key": "teamId", "type": "string", "size": 64, "required": true },
+        { "key": "plan", "type": "string", "size": 32, "required": true },
+        { "key": "planStatus", "type": "string", "size": 32, "required": true },
+        { "key": "trialEndsAt", "type": "string", "size": 64, "required": false },
+        { "key": "validUntil", "type": "string", "size": 64, "required": false },
+        { "key": "subscriptionId", "type": "string", "size": 128, "required": false },
+        { "key": "customerPortalUrl", "type": "string", "size": 512, "required": false },
+        { "key": "companyProfileJson", "type": "string", "size": 1000000, "required": false },
+        { "key": "businessSettingsJson", "type": "string", "size": 8000, "required": false },
+        { "key": "preferencesJson", "type": "string", "size": 4000, "required": false }
+      ],
+      "indexes": [
+        { "key": "idx_owner", "type": "key", "attributes": ["ownerId"] },
+        { "key": "idx_team", "type": "key", "attributes": ["teamId"] }
+      ]
+    },
+    {
+      "$id": "catalog_items",
+      "databaseId": "printcost_pro",
+      "name": "Catalog Items",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "workspaceId", "type": "string", "size": 64, "required": true },
+        { "key": "itemId", "type": "string", "size": 96, "required": true },
+        { "key": "category", "type": "string", "size": 32, "required": true },
+        { "key": "payloadJson", "type": "string", "size": 65535, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_ws_cat", "type": "key", "attributes": ["workspaceId", "category"] }
+      ]
+    },
+    {
+      "$id": "clients",
+      "databaseId": "printcost_pro",
+      "name": "Clients CRM",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "workspaceId", "type": "string", "size": 64, "required": true },
+        { "key": "clientId", "type": "string", "size": 96, "required": true },
+        { "key": "name", "type": "string", "size": 160, "required": true },
+        { "key": "company", "type": "string", "size": 160, "required": false },
+        { "key": "tier", "type": "string", "size": 32, "required": false },
+        { "key": "payloadJson", "type": "string", "size": 65535, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_ws_clients", "type": "key", "attributes": ["workspaceId"] }
+      ]
+    },
+    {
+      "$id": "quotes",
+      "databaseId": "printcost_pro",
+      "name": "Quotes",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "workspaceId", "type": "string", "size": 64, "required": true },
+        { "key": "quoteId", "type": "string", "size": 96, "required": true },
+        { "key": "quoteNumber", "type": "string", "size": 64, "required": true },
+        { "key": "status", "type": "string", "size": 32, "required": true },
+        { "key": "createdAt", "type": "string", "size": 64, "required": true },
+        { "key": "updatedAt", "type": "string", "size": 64, "required": true },
+        { "key": "payloadJson", "type": "string", "size": 1000000, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_ws_updated", "type": "key", "attributes": ["workspaceId", "updatedAt"] }
+      ]
+    }
+  ],
+  "buckets": [
+    {
+      "$id": "company_logos",
+      "name": "Company Logos",
+      "fileSecurity": true,
+      "enabled": true,
+      "maximumFileSize": 2097152,
+      "allowedFileExtensions": ["png", "jpg", "jpeg", "webp"]
+    }
+  ],
+  "functions": [
+    {
+      "$id": "billing-webhook",
+      "name": "Lemon Squeezy Billing Webhook",
+      "runtime": "node-22",
+      "execute": ["any"],
+      "path": "functions/billing-webhook",
+      "entrypoint": "src/main.mjs",
+      "commands": "npm install"
+    }
+  ]
+}

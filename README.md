@@ -1,32 +1,45 @@
-# PrintCost Pro
+# PrintCost Pro v3.0
 
-Software profissional de orçamentação e gestão de custos para impressão digital, comunicação visual e grande formato.
+Software B2B profissional (Micro-SaaS) de orçamentação industrial, cálculo de aproveitamento 2D/rolo e gestão de produção para gráficas, comunicação visual e impressão digital de grande formato.
 
-## Funcionalidades Principais (v1.0.0)
+## Funcionalidades Principais (v3.0.0)
 
-- **Motor de Cálculo com Separação Fixo vs. Unitário**: Controle se mão de obra, transporte, embalagem e extras incidem por trabalho (`per_job`) ou por unidade (`per_unit`).
-- **Nesting & Desperdício Real de Rolo**: Otimização automática de orientação (`0°` vs. `90°`), margens laterais, espaçamento entre peças, metros lineares consumidos, percentagem de desperdício, alerta de largura excedida e diagrama SVG em tempo real.
-- **Orçamentos Multi-Artigo**: Crie orçamentos completos com vários itens, numeração automática, validade e estados (`Rascunho`, `Enviado`, `Aprovado`, `Em Produção`, `Concluído`, `Recusado`).
-- **Orçamentos White-Label & Relatório Interno**: Separação rigorosa entre *Notas para o Cliente* e *Notas Internas*, perfil de empresa configurável (NIF, IBAN, morada, logotipo comprimido localmente) e impressão A4 offline sem dependências externas.
-- **Multi-idioma, Multi-unidade e Multi-moeda**: Português (`PT`), Inglês (`EN`), Francês (`FR`) e Espanhol (`ES`), com persistência local, exportação CSV compatível com Excel (UTF-8 BOM e proteção contra injeção de fórmulas) e backup/migração JSON v0.0.41 → v1.
+- **Motor Industrial & Separação Fixo vs. Unitário**: Calcule aproveitamento de rolos e chapas rígidas (`0°` vs `90°`), custos de tinta, ilhoses/bainhas, máquinas/equipamentos (`€/hora`), overhead da empresa, mão de obra, envios, embalagens e extras.
+- **Orçamentos Multi-Artigo & Simulador de Escalas**: Adicione vários artigos por orçamento e calcule escalas automáticas (`1`, `10`, `25`, `50`, `100 un.`) com diluição de custos fixos.
+- **3 Documentos PDF + Partilha Direta**:
+  - **Orçamento Cliente (PDF A4)** White-Label (ou com assinatura gratuita no plano Free);
+  - **Folha de Obra / Ordem de Produção (PDF)** 100% técnica sem exposição de preços/margens;
+  - **Relatório Técnico Interno (PDF)** com decomposição de custos e lucros;
+  - Partilha direta por **WhatsApp**, **Email** e exportação **CSV** segura.
+- **Mini-CRM & Dashboard de Rentabilidade**: Gestão de clientes (`Cliente Final`, `Revendedor`, `Agência`, `VIP`), métricas de faturação aprovada, lucro realizado, taxa de conversão e gráficos mensais.
+- **Cloud Multi-Tenant com Appwrite + Billing Lemon Squeezy**:
+  - Autenticação (`Auth`), sincronização na cloud (`Databases`), upload de logotipos (`Storage`), gestão de equipa até 5 utilizadores (`Teams`), planos (`Free`, `Solo`, `Oficina Pro`, `Fundador`) com Trial Pro de 14 dias, preços localizados (PPP em `EUR`, `USD`, `BRL`, `GBP`) e webhook Lemon Squeezy (`functions/billing-webhook`).
+  - **Modo Demo Local Automático**: Funciona integralmente offline/local no navegador caso as variáveis `VITE_APPWRITE_*` não estejam configuradas, com migração em 1 clique para a cloud após criar conta.
+- **Landing Page Comercial, Auth & Páginas Legais (RGPD)**: Rotas SPA dedicadas (`/`, `/pricing`, `/login`, `/register`, `/app`, `/privacy`, `/terms`) em `PT`, `EN`, `FR` e `ES`.
 
 ## Arquitetura
 
 - `src/types/` — Tipos TypeScript estritos (`strict: true`).
-- `src/engine/` — Motor de cálculo puro (`numbers.ts`, `nesting.ts`, `calculator.ts`).
+- `src/engine/` — Motor de cálculo puro (`numbers.ts`, `nesting.ts`, `calculator.ts`, `tiers.ts`, `plans.ts`).
+- `src/services/appwrite/` — Cliente Appwrite Web SDK, autenticação (`authService.ts`) e sync multi-tenant (`workspaceService.ts`).
+- `src/router.ts` — Router SPA History API leve.
 - `src/i18n/` — Traduções completas (`pt`, `en`, `fr`, `es`), unidades e moedas.
-- `src/data/` — Catálogo inicial de demonstração para onboarding imediato.
-- `src/utils/` — Exportação CSV, relatórios HTML/PDF A4 self-contained, compressão de logotipo e migração de backups.
-- `src/components/` & `src/hooks/` — Interface React 19 + Tailwind CSS v4.
-- `src/__tests__/` — Suítes de testes unitários com Vitest.
+- `src/components/` — UI React 19 + Tailwind CSS v4 (Calculadora, Landing Page, Auth, BillingModal, TeamModal, LegalPages, CRM, Analytics).
+- `functions/billing-webhook/` — Cloud Function Appwrite para verificação HMAC-SHA256 e processamento de eventos Lemon Squeezy.
+- `scripts/setup-appwrite.mjs` — Script idempotente de provisionamento da base de dados, coleções, índices e bucket no Appwrite.
+- `docs/APPWRITE_SETUP.md` — Guia completo de deployment e configuração Appwrite + Lemon Squeezy.
 
-## Scripts
+## Configuração & Scripts
+
+1. Copie `.env.example` para `.env` e preencha as credenciais Appwrite & Lemon Squeezy (opcional — sem `.env` a app inicia em **Modo Demo Local**).
+2. Provisione o schema no Appwrite seguindo [`docs/APPWRITE_SETUP.md`](docs/APPWRITE_SETUP.md).
 
 ```bash
 npm install
-npm run dev        # Servidor de desenvolvimento (porta 3000)
-npm run typecheck  # Verificação estrita de tipos TypeScript
-npm test           # Execução dos testes unitários (Vitest)
-npm run build      # Typecheck + build de produção
-npm run preview    # Pré-visualização da build de produção
+npm run appwrite:setup  # Provisiona base de dados, coleções e bucket no Appwrite
+npm run dev             # Servidor de desenvolvimento (porta 3000)
+npm run typecheck       # Verificação estrita de tipos TypeScript
+npm test                # Execução dos testes unitários (Vitest)
+npm run build           # Typecheck + build de produção
+npm run preview         # Pré-visualização da build de produção
 ```

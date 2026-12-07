@@ -4,13 +4,21 @@ import {
   ClipboardCheck,
   Copy,
   FileText,
+  Lock,
   Mail,
   MessageCircle,
   Printer,
   Receipt,
   TrendingDown,
 } from 'lucide-react';
-import type { CompanyProfile, CurrencyCode, Language, QuoteCalculationResult, QuoteDraft } from '@/types';
+import type {
+  CompanyProfile,
+  CurrencyCode,
+  Language,
+  PlanEntitlements,
+  QuoteCalculationResult,
+  QuoteDraft,
+} from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { openPrintReport, type ReportType } from '@/utils/printReport';
@@ -23,6 +31,8 @@ interface SummaryProps {
   lang: Language;
   currency: CurrencyCode;
   formatCurrency: (val: number) => string;
+  entitlements?: PlanEntitlements;
+  onOpenBilling?: () => void;
   t: TranslatorFn;
   showToast: (message: string, type?: ToastType) => void;
 }
@@ -60,12 +70,27 @@ export const Summary: React.FC<SummaryProps> = ({
   lang,
   currency,
   formatCurrency,
+  entitlements,
+  onOpenBilling,
   t,
   showToast,
 }) => {
   const profitPositive = result.totalProfit >= 0;
+  const whiteLabelAllowed = entitlements ? entitlements.whiteLabelPdf : true;
+  const productionPdfAllowed = entitlements ? entitlements.productionOrderPdf : true;
+  const shareAllowed = entitlements ? entitlements.csvAndShare : true;
+
+  const handleLockedFeature = () => {
+    showToast(t('paywall_feature_locked'), 'info');
+    onOpenBilling?.();
+  };
 
   const handlePrint = (reportType: ReportType) => {
+    if (reportType === 'production' && !productionPdfAllowed) {
+      handleLockedFeature();
+      return;
+    }
+
     const res = openPrintReport({
       reportType,
       draft,
@@ -73,6 +98,7 @@ export const Summary: React.FC<SummaryProps> = ({
       companyProfile,
       lang,
       currency,
+      whiteLabelAllowed,
       t,
     });
     if (!res.ok) {
@@ -90,6 +116,10 @@ export const Summary: React.FC<SummaryProps> = ({
   });
 
   const handleCopySummary = async () => {
+    if (!shareAllowed) {
+      handleLockedFeature();
+      return;
+    }
     try {
       await navigator.clipboard.writeText(shareText);
       showToast(t('toast_summary_copied'), 'success');
@@ -99,11 +129,19 @@ export const Summary: React.FC<SummaryProps> = ({
   };
 
   const handleWhatsAppShare = () => {
+    if (!shareAllowed) {
+      handleLockedFeature();
+      return;
+    }
     const url = buildWhatsAppUrl(draft.clientPhone, shareText);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleEmailShare = () => {
+    if (!shareAllowed) {
+      handleLockedFeature();
+      return;
+    }
     const subject = `${t('pdf_quote_title')} ${draft.quoteNumber} - ${companyProfile.name.trim() || 'PrintCost Pro'}`;
     const url = buildMailtoUrl(draft.clientEmail, subject, shareText);
     window.location.href = url;
@@ -344,8 +382,13 @@ export const Summary: React.FC<SummaryProps> = ({
             onClick={() => handlePrint('production')}
             className="btn-success w-full py-2.5 flex items-center justify-center gap-2 text-sm font-semibold"
           >
-            <ClipboardCheck className="w-4 h-4" />
+            {productionPdfAllowed ? <ClipboardCheck className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
             <span>{t('production_order_pdf')}</span>
+            {!productionPdfAllowed && (
+              <span className="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-bold">
+                {t('pro_lock_badge')}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -363,7 +406,7 @@ export const Summary: React.FC<SummaryProps> = ({
               onClick={handleWhatsAppShare}
               className="btn-outline btn-sm text-xs flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400"
             >
-              <MessageCircle className="w-3.5 h-3.5" />
+              {shareAllowed ? <MessageCircle className="w-3.5 h-3.5" /> : <Lock className="w-3 h-3 text-amber-500" />}
               <span>{t('share_whatsapp')}</span>
             </button>
             <button
@@ -371,7 +414,7 @@ export const Summary: React.FC<SummaryProps> = ({
               onClick={handleEmailShare}
               className="btn-outline btn-sm text-xs flex items-center justify-center gap-1"
             >
-              <Mail className="w-3.5 h-3.5" />
+              {shareAllowed ? <Mail className="w-3.5 h-3.5" /> : <Lock className="w-3 h-3 text-amber-500" />}
               <span>{t('share_email')}</span>
             </button>
             <button
@@ -379,7 +422,7 @@ export const Summary: React.FC<SummaryProps> = ({
               onClick={handleCopySummary}
               className="btn-outline btn-sm text-xs flex items-center justify-center gap-1"
             >
-              <Copy className="w-3.5 h-3.5" />
+              {shareAllowed ? <Copy className="w-3.5 h-3.5" /> : <Lock className="w-3 h-3 text-amber-500" />}
               <span>{t('copy_summary')}</span>
             </button>
           </div>

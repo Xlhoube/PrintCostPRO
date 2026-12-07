@@ -4,6 +4,57 @@ export type CurrencyCode = 'EUR' | 'USD' | 'BRL' | 'GBP';
 export type ThemeMode = 'light' | 'dark';
 
 export type AppTab = 'quote' | 'history' | 'clients' | 'analytics';
+export type AppRoute = '/' | '/app' | '/login' | '/register' | '/pricing' | '/privacy' | '/terms';
+export type SyncStatus = 'local' | 'idle' | 'syncing' | 'synced' | 'error';
+
+export type PlanTier = 'free' | 'solo' | 'pro' | 'founding';
+export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | 'expired';
+export type BillingCycle = 'monthly' | 'annual';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  emailVerification: boolean;
+}
+
+export interface WorkspaceMeta {
+  id: string;
+  name: string;
+  ownerId: string;
+  teamId: string;
+  plan: PlanTier;
+  planStatus: SubscriptionStatus;
+  trialEndsAt: string | null;
+  validUntil: string | null;
+  subscriptionId: string | null;
+  customerPortalUrl: string | null;
+}
+
+export interface TeamMember {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  roles: string[];
+  confirmed: boolean;
+}
+
+export interface PlanEntitlements {
+  effectivePlan: PlanTier;
+  isTrialActive: boolean;
+  trialDaysRemaining: number;
+  maxQuotesPerMonth: number | null;
+  maxItemsPerQuote: number | null;
+  maxClients: number | null;
+  maxTeamMembers: number;
+  whiteLabelPdf: boolean;
+  productionOrderPdf: boolean;
+  quantityTiers: boolean;
+  machinesAndOverhead: boolean;
+  analyticsDashboard: boolean;
+  csvAndShare: boolean;
+}
 
 export type BillingMode = 'per_job' | 'per_unit';
 export type RollMode = 'roll_nesting' | 'net_area';

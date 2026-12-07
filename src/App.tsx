@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CloudUpload } from 'lucide-react';
 import type {
   AppTab,
+  AuthUser,
   BackupPayloadV2,
   BusinessSettings,
   ClientRecord,
@@ -12,21 +14,27 @@ import type {
   MachineProfile,
   MaterialsCatalog,
   MaterialType,
+  PlanTier,
   QuoteDraft,
   QuoteStatus,
   SavedQuote,
   ShippingType,
+  SyncStatus,
   ThemeMode,
   UnitKey,
+  WorkspaceMeta,
 } from '@/types';
 import { createTranslator, CURRENCIES } from '@/i18n';
 import {
   calculateQuote,
+  canCreateQuote,
+  countQuotesInCurrentMonth,
   createDefaultLineItem,
   createEmptyQuoteDraft,
   createId,
   formatCurrency as formatCurrencyEngine,
   parseNonNegative,
+  resolveEntitlements,
 } from '@/engine';
 import {
   createDefaultBusinessSettings,
@@ -39,6 +47,22 @@ import {
 import { normalizeQuoteDraft, parseAndMigrateBackup } from '@/utils/migration';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useToast } from '@/hooks/useToast';
+import { useRoute } from '@/router';
+import { isAppwriteConfigured } from '@/services/appwrite/config';
+import { getCurrentUser, logout } from '@/services/appwrite/authService';
+import {
+  clearAllQuotesInCloud,
+  deleteClientInCloud,
+  deleteQuoteInCloud,
+  getOrCreateWorkspace,
+  loadWorkspaceSnapshot,
+  migrateLocalDataToCloud,
+  saveWorkspaceProfileAndSettings,
+  syncCatalogToCloud,
+  uploadLogoToAppwriteStorage,
+  upsertClientInCloud,
+  upsertQuoteInCloud,
+} from '@/services/appwrite/workspaceService';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Header } from '@/components/Header';
 import { NavTabs } from '@/components/NavTabs';
@@ -53,12 +77,18 @@ import { MaterialsModal } from '@/components/MaterialsModal';
 import { ShippingModal } from '@/components/ShippingModal';
 import { MachinesSettingsModal } from '@/components/MachinesSettingsModal';
 import { CompanyProfileModal } from '@/components/CompanyProfileModal';
+import { LandingPage } from '@/components/LandingPage';
+import { AuthView } from '@/components/AuthView';
+import { BillingModal } from '@/components/BillingModal';
+import { TeamModal } from '@/components/TeamModal';
+import { LegalPages } from '@/components/LegalPages';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ToastContainer } from '@/components/ToastContainer';
 
 const STORAGE_KEYS = {
   initialized: 'pcp_v1_initialized',
   upgradedV2: 'pcp_v2_upgraded',
+  demoPlan: 'pcp_v3_demo_plan',
   lang: 'pcp_v1_lang',
   unit: 'pcp_v1_unit',
   currency: 'pcp_v1_currency',
@@ -71,6 +101,23 @@ const STORAGE_KEYS = {
   businessSettings: 'pcp_v2_settings',
   clients: 'pcp_v2_clients',
 };
+
+function createLocalDemoWorkspace(plan: PlanTier): WorkspaceMeta {
+  const trialEnd = new Date();
+  trialEnd.setDate(trialEnd.getDate() + 14);
+  return {
+    id: 'local-demo-workspace',
+    name: 'Demo Local',
+    ownerId: 'local-user',
+    teamId: 'local-team',
+    plan: plan === 'pro' ? 'free' : plan,
+    planStatus: plan === 'pro' ? 'trialing' : 'active',
+    trialEndsAt: plan === 'pro' ? trialEnd.toISOString() : null,
+    validUntil: null,
+    subscriptionId: null,
+    customerPortalUrl: null,
+  };
+}
 
 interface ConfirmState {
   isOpen: boolean;
@@ -290,6 +337,8 @@ export const App: React.FC = () => {
   const [isShippingModalOpen, setIsShippingModalOpen] = useState(false);
   const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+  const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
+  const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState>({
     isOpen: false,
     message: '',
@@ -297,7 +346,182 @@ export const App: React.FC = () => {
     onConfirm: () => {},
   });
 
+  const { route, navigate } = useRoute();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [demoSimulatedPlan, setDemoSimulatedPlan] = useLocalStorage<PlanTier>(
+    STORAGE_KEYS.demoPlan,
+    'pro',
+    handleStorageError
+  );
+  const [cloudWorkspace, setCloudWorkspace] = useState<WorkspaceMeta | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [showMigrateBanner, setShowMigrateBanner] = useState(false);
+  const isHydratingCloudRef = useRef(false);
+
   const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  const effectiveWorkspace = useMemo(
+    () => (user && cloudWorkspace ? cloudWorkspace : createLocalDemoWorkspace(demoSimulatedPlan)),
+    [user, cloudWorkspace, demoSimulatedPlan]
+  );
+
+  const entitlements = useMemo(
+    () => resolveEntitlements(effectiveWorkspace),
+    [effectiveWorkspace]
+  );
+
+  const quotesThisMonth = useMemo(() => countQuotesInCurrentMonth(quotes), [quotes]);
+
+  useEffect(() => {
+    if (activeTab === 'analytics' && !entitlements.analyticsDashboard) {
+      setActiveTab('quote');
+    }
+  }, [activeTab, entitlements.analyticsDashboard]);
+
+  const runCloudSync = useCallback(async (task: () => Promise<void>) => {
+    setSyncStatus('syncing');
+    try {
+      await task();
+      setSyncStatus('synced');
+    } catch {
+      setSyncStatus('error');
+    }
+  }, []);
+
+  const hydrateCloudSession = useCallback(
+    async (authUser: AuthUser) => {
+      setUser(authUser);
+      setSyncStatus('syncing');
+      isHydratingCloudRef.current = true;
+      try {
+        const { workspace: ws } = await getOrCreateWorkspace(authUser);
+        const snap = await loadWorkspaceSnapshot(ws.id);
+        setCloudWorkspace(snap.workspace);
+
+        const cloudIsEmpty = !snap.hasCatalogDocs && snap.quotes.length === 0;
+        const hasLocalData = quotes.length > 0 || clients.length > 0;
+
+        if (cloudIsEmpty && hasLocalData) {
+          setShowMigrateBanner(true);
+        } else {
+          setShowMigrateBanner(false);
+          setMaterials(snap.materials);
+          setLogistics(snap.logistics);
+          setMachines(snap.machines);
+          setBusinessSettings(snap.businessSettings);
+          setCompanyProfile(snap.companyProfile);
+          setClients(snap.clients);
+          setQuotes(snap.quotes);
+          if (snap.preferences.lang) setLang(snap.preferences.lang);
+          if (snap.preferences.unit) setUnit(snap.preferences.unit);
+          if (snap.preferences.currency) setCurrency(snap.preferences.currency);
+          if (snap.preferences.theme) setTheme(snap.preferences.theme);
+        }
+        setSyncStatus('synced');
+      } catch {
+        setSyncStatus('error');
+      } finally {
+        setTimeout(() => {
+          isHydratingCloudRef.current = false;
+        }, 150);
+      }
+    },
+    [
+      clients.length,
+      quotes.length,
+      setBusinessSettings,
+      setClients,
+      setCompanyProfile,
+      setCurrency,
+      setLang,
+      setLogistics,
+      setMachines,
+      setMaterials,
+      setQuotes,
+      setTheme,
+      setUnit,
+    ]
+  );
+
+  const didAuthBootstrapRef = useRef(false);
+  useEffect(() => {
+    if (didAuthBootstrapRef.current) return;
+    didAuthBootstrapRef.current = true;
+    if (!isAppwriteConfigured()) return;
+
+    getCurrentUser()
+      .then((authUser) => {
+        if (authUser) {
+          return hydrateCloudSession(authUser);
+        }
+      })
+      .catch(() => {
+        setSyncStatus('local');
+      });
+  }, [hydrateCloudSession]);
+
+  // Debounced sync for profile, business settings & preferences
+  useEffect(() => {
+    if (!user || !cloudWorkspace || isHydratingCloudRef.current) return;
+    const timer = window.setTimeout(() => {
+      void runCloudSync(() =>
+        saveWorkspaceProfileAndSettings(cloudWorkspace.id, {
+          companyProfile,
+          businessSettings,
+          preferences: { lang, unit, currency, theme },
+        })
+      );
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    user,
+    cloudWorkspace,
+    companyProfile,
+    businessSettings,
+    lang,
+    unit,
+    currency,
+    theme,
+    runCloudSync,
+  ]);
+
+  // Debounced sync for materials, logistics & machines catalog
+  useEffect(() => {
+    if (!user || !cloudWorkspace || isHydratingCloudRef.current) return;
+    const timer = window.setTimeout(() => {
+      void runCloudSync(() =>
+        syncCatalogToCloud(cloudWorkspace.id, cloudWorkspace.teamId, materials, logistics, machines)
+      );
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [user, cloudWorkspace, materials, logistics, machines, runCloudSync]);
+
+  const handleMigrateToCloud = async () => {
+    if (!user || !cloudWorkspace) return;
+    await runCloudSync(() =>
+      migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
+        companyProfile,
+        businessSettings,
+        preferences: { lang, unit, currency, theme },
+        materials,
+        logistics,
+        machines,
+        clients,
+        quotes,
+      })
+    );
+    setShowMigrateBanner(false);
+    showToast(t('migrate_local_success'), 'success');
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setUser(null);
+    setCloudWorkspace(null);
+    setShowMigrateBanner(false);
+    setSyncStatus('local');
+    navigate('/');
+  };
 
   const requestConfirm = useCallback((message: string, onConfirm: () => void, danger = false) => {
     setConfirmState({ isOpen: true, message, danger, onConfirm });
@@ -326,6 +550,24 @@ export const App: React.FC = () => {
 
   const curSymbol = CURRENCIES[currency]?.symbol ?? '€';
 
+  const handleSelectTab = (tab: AppTab) => {
+    if (tab === 'analytics' && !entitlements.analyticsDashboard) {
+      showToast(t('paywall_feature_locked'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+    setActiveTab(tab);
+  };
+
+  const handleOpenMachinesSettings = () => {
+    if (!entitlements.machinesAndOverhead) {
+      showToast(t('paywall_feature_locked'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+    setIsMachinesModalOpen(true);
+  };
+
   const handleUnitChange = (nextUnit: UnitKey) => {
     setUnit(nextUnit);
     setDraft((prev) => ({
@@ -348,6 +590,11 @@ export const App: React.FC = () => {
   };
 
   const handleAddItem = () => {
+    if (entitlements.maxItemsPerQuote !== null && draft.items.length >= entitlements.maxItemsPerQuote) {
+      showToast(t('paywall_multi_item_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
     const newItem = createDefaultLineItem(unit, `${t('item_default_name')} #${draft.items.length + 1}`);
     if (businessSettings.defaultLaborRate > 0) {
       newItem.laborRate = String(businessSettings.defaultLaborRate);
@@ -357,6 +604,11 @@ export const App: React.FC = () => {
   };
 
   const handleDuplicateItem = (itemId: string) => {
+    if (entitlements.maxItemsPerQuote !== null && draft.items.length >= entitlements.maxItemsPerQuote) {
+      showToast(t('paywall_multi_item_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
     const source = draft.items.find((i) => i.id === itemId);
     if (!source) return;
     const copy: LineItemInput = {
@@ -410,6 +662,11 @@ export const App: React.FC = () => {
   };
 
   const handleSaveClientQuick = () => {
+    if (entitlements.maxClients !== null && clients.length >= entitlements.maxClients) {
+      showToast(t('paywall_clients_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
     const name = draft.clientName.trim();
     if (!name) return;
     const newClient: ClientRecord = {
@@ -427,6 +684,9 @@ export const App: React.FC = () => {
     };
     setClients((prev) => [newClient, ...prev]);
     setDraft((prev) => ({ ...prev, clientId: newClient.id }));
+    if (user && cloudWorkspace) {
+      void runCloudSync(() => upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, newClient));
+    }
     showToast(t('toast_client_saved'), 'success');
   };
 
@@ -505,6 +765,12 @@ export const App: React.FC = () => {
 
     const now = new Date().toISOString();
     const isUpdatingExisting = Boolean(draft.id) && !asNew;
+    if (!isUpdatingExisting && !canCreateQuote(entitlements, quotes)) {
+      showToast(t('paywall_quotes_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+
     const targetId = isUpdatingExisting ? (draft.id as string) : createId('quote');
     const quoteNumber = asNew
       ? getNextQuoteNumber(quotes)
@@ -542,6 +808,10 @@ export const App: React.FC = () => {
       setQuotes((prev) => [savedQuote, ...prev]);
       setDraft(savedDraft);
       showToast(t('toast_quote_saved'), 'success');
+    }
+
+    if (user && cloudWorkspace) {
+      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, savedQuote));
     }
   };
 
@@ -614,6 +884,9 @@ export const App: React.FC = () => {
         if (draft.id === id) {
           setDraft((prev) => ({ ...prev, id: null }));
         }
+        if (user && cloudWorkspace) {
+          void runCloudSync(() => deleteQuoteInCloud(cloudWorkspace.id, id));
+        }
         showToast(t('toast_quote_deleted'), 'success');
       },
       true
@@ -621,15 +894,22 @@ export const App: React.FC = () => {
   };
 
   const handleQuoteStatusChange = (id: string, status: QuoteStatus) => {
+    let updatedQuote: SavedQuote | null = null;
     setQuotes((prev) =>
-      prev.map((q) =>
-        q.id === id
-          ? { ...q, status, updatedAt: new Date().toISOString(), draft: { ...q.draft, status } }
-          : q
-      )
+      prev.map((q) => {
+        if (q.id === id) {
+          updatedQuote = { ...q, status, updatedAt: new Date().toISOString(), draft: { ...q.draft, status } };
+          return updatedQuote;
+        }
+        return q;
+      })
     );
     if (draft.id === id) {
       setDraft((prev) => ({ ...prev, status }));
+    }
+    if (user && cloudWorkspace && updatedQuote) {
+      const target = updatedQuote;
+      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
     }
   };
 
@@ -640,6 +920,9 @@ export const App: React.FC = () => {
         setQuotes([]);
         if (draft.id) {
           setDraft((prev) => ({ ...prev, id: null }));
+        }
+        if (user && cloudWorkspace) {
+          void runCloudSync(() => clearAllQuotesInCloud(cloudWorkspace.id));
         }
         showToast(t('toast_history_cleared'), 'success');
       },
@@ -702,6 +985,20 @@ export const App: React.FC = () => {
           setCurrency(payload.preferences.currency);
           setTheme(payload.preferences.theme);
         }
+        if (user && cloudWorkspace) {
+          void runCloudSync(() =>
+            migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
+              companyProfile: payload.companyProfile,
+              businessSettings: payload.businessSettings,
+              preferences: payload.preferences,
+              materials: payload.materials,
+              logistics: payload.logistics,
+              machines: payload.machines,
+              clients: payload.clients,
+              quotes: payload.quotes,
+            })
+          );
+        }
         const fresh = createEmptyQuoteDraft(
           getNextQuoteNumber(payload.quotes),
           unit,
@@ -762,6 +1059,66 @@ export const App: React.FC = () => {
     companyProfile.name.trim() || companyProfile.logoDataUrl.trim() || companyProfile.taxId.trim()
   );
 
+  if (route === '/' || route === '/pricing') {
+    return (
+      <ErrorBoundary t={t}>
+        <LandingPage
+          lang={lang}
+          setLang={setLang}
+          currency={currency}
+          onCurrencyChange={handleCurrencyChange}
+          theme={theme}
+          toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          t={t}
+          navigate={navigate}
+          isAuthenticated={Boolean(user)}
+          initialSection={route === '/pricing' ? 'pricing' : null}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (route === '/login' || route === '/register') {
+    return (
+      <ErrorBoundary t={t}>
+        <AuthView
+          mode={route === '/register' ? 'register' : 'login'}
+          lang={lang}
+          setLang={setLang}
+          theme={theme}
+          toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          t={t}
+          navigate={navigate}
+          onAuthSuccess={hydrateCloudSession}
+          onContinueLocalDemo={() => {
+            setSyncStatus('local');
+            navigate('/app');
+          }}
+          showToast={showToast}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (route === '/privacy' || route === '/terms') {
+    return (
+      <ErrorBoundary t={t}>
+        <LegalPages
+          page={route === '/terms' ? 'terms' : 'privacy'}
+          lang={lang}
+          setLang={setLang}
+          theme={theme}
+          toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          t={t}
+          navigate={navigate}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary t={t}>
       <div className="min-h-screen flex flex-col transition-colors duration-200">
@@ -785,17 +1142,41 @@ export const App: React.FC = () => {
             onBackup={handleBackupExport}
             onRestoreClick={() => restoreInputRef.current?.click()}
             onOpenCompanyProfile={() => setIsCompanyModalOpen(true)}
-            onOpenMachinesSettings={() => setIsMachinesModalOpen(true)}
+            onOpenMachinesSettings={handleOpenMachinesSettings}
             hasCompanyProfile={hasCompanyProfile}
             theme={theme}
             toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            syncStatus={syncStatus}
+            entitlements={entitlements}
+            onOpenBilling={() => setIsBillingModalOpen(true)}
+            onOpenTeam={() => setIsTeamModalOpen(true)}
+            user={user}
+            onLogout={handleLogout}
+            onNavigate={navigate}
           />
+
+          {user && showMigrateBanner && (
+            <div className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[var(--text-primary)]">
+                <CloudUpload className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('migrate_local_banner')}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleMigrateToCloud}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+              >
+                {t('migrate_local_btn')}
+              </button>
+            </div>
+          )}
 
           <NavTabs
             activeTab={activeTab}
-            onSelectTab={setActiveTab}
+            onSelectTab={handleSelectTab}
             quotesCount={quotes.length}
             clientsCount={clients.length}
+            analyticsLocked={!entitlements.analyticsDashboard}
             t={t}
           />
 
@@ -827,6 +1208,8 @@ export const App: React.FC = () => {
                     onApplyTierToast={(qty) => showToast(t('tiers_applied_toast', { q: qty }), 'success')}
                     onOpenMaterialsModal={() => setIsMaterialsModalOpen(true)}
                     onOpenShippingModal={() => setIsShippingModalOpen(true)}
+                    quantityTiersAllowed={entitlements.quantityTiers}
+                    onUpgradeRequest={() => setIsBillingModalOpen(true)}
                     currencySymbol={curSymbol}
                     formatCurrency={formatCurrency}
                     t={t}
@@ -862,6 +1245,8 @@ export const App: React.FC = () => {
                   lang={lang}
                   currency={currency}
                   formatCurrency={formatCurrency}
+                  entitlements={entitlements}
+                  onOpenBilling={() => setIsBillingModalOpen(true)}
                   t={t}
                   showToast={showToast}
                 />
@@ -877,6 +1262,8 @@ export const App: React.FC = () => {
               onDeleteQuote={handleDeleteQuote}
               onStatusChange={handleQuoteStatusChange}
               onClearHistory={handleClearHistory}
+              canExportCsv={entitlements.csvAndShare}
+              onUpgradeRequest={() => setIsBillingModalOpen(true)}
               lang={lang}
               t={t}
             />
@@ -889,6 +1276,20 @@ export const App: React.FC = () => {
               quotes={quotes}
               onCreateQuoteForClient={handleCreateQuoteForClient}
               onRequestConfirm={requestConfirm}
+              maxClients={entitlements.maxClients}
+              onUpgradeRequest={() => setIsBillingModalOpen(true)}
+              onClientSaved={(client) => {
+                if (user && cloudWorkspace) {
+                  void runCloudSync(() =>
+                    upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, client)
+                  );
+                }
+              }}
+              onClientDeleted={(clientId) => {
+                if (user && cloudWorkspace) {
+                  void runCloudSync(() => deleteClientInCloud(cloudWorkspace.id, clientId));
+                }
+              }}
               lang={lang}
               currency={currency}
               t={t}
@@ -902,8 +1303,19 @@ export const App: React.FC = () => {
         </div>
 
         <footer className="text-center px-6 py-6 text-[var(--text-muted)] text-xs border-t border-[var(--border-color)] bg-[var(--bg-tertiary)]/30">
-          <div className="max-w-[1600px] mx-auto">
-            © {new Date().getFullYear()} PrintCost Pro v2.0.0 • {t('footer_rights')}
+          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>© {new Date().getFullYear()} PrintCost Pro v3.0.0 • {t('footer_rights')}</span>
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={() => navigate('/pricing')} className="hover:underline">
+                {t('landing_nav_pricing')}
+              </button>
+              <button type="button" onClick={() => navigate('/privacy')} className="hover:underline">
+                {t('legal_privacy_title')}
+              </button>
+              <button type="button" onClick={() => navigate('/terms')} className="hover:underline">
+                {t('legal_terms_title')}
+              </button>
+            </div>
           </div>
         </footer>
 
@@ -949,8 +1361,44 @@ export const App: React.FC = () => {
           onClose={() => setIsCompanyModalOpen(false)}
           profile={companyProfile}
           onSave={setCompanyProfile}
+          onUploadLogoFile={
+            user && cloudWorkspace
+              ? async (file) => {
+                  const uploaded = await uploadLogoToAppwriteStorage(file, cloudWorkspace.teamId);
+                  return uploaded?.viewUrl ?? null;
+                }
+              : undefined
+          }
           t={t}
           showToast={showToast}
+        />
+
+        <BillingModal
+          isOpen={isBillingModalOpen}
+          onClose={() => setIsBillingModalOpen(false)}
+          workspace={effectiveWorkspace}
+          entitlements={entitlements}
+          quotesThisMonth={quotesThisMonth}
+          clientsCount={clients.length}
+          currency={currency}
+          userEmail={user?.email}
+          userName={user?.name}
+          isLocalDemo={!user}
+          demoSimulatedPlan={demoSimulatedPlan}
+          onChangeDemoPlan={setDemoSimulatedPlan}
+          t={t}
+          showToast={showToast}
+        />
+
+        <TeamModal
+          isOpen={isTeamModalOpen}
+          onClose={() => setIsTeamModalOpen(false)}
+          workspace={effectiveWorkspace}
+          entitlements={entitlements}
+          isLocalDemo={!user}
+          t={t}
+          showToast={showToast}
+          onOpenBilling={() => setIsBillingModalOpen(true)}
         />
 
         <ConfirmDialog

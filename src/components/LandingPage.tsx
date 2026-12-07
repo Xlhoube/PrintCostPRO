@@ -1,0 +1,748 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  BarChart3,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  FileText,
+  Globe,
+  Grid,
+  Layers,
+  Moon,
+  Printer,
+  Settings2,
+  Sparkles,
+  Sun,
+  TrendingUp,
+} from 'lucide-react';
+import type { TranslatorFn } from '../i18n';
+import { getLocalizedPricing } from '../engine/plans';
+import { BILLING_CONFIG } from '../services/appwrite/config';
+import type {
+  AppRoute,
+  BillingCycle,
+  CurrencyCode,
+  Language,
+  ThemeMode,
+} from '../types';
+
+const LANGUAGE_CODES: readonly Language[] = ['pt', 'en', 'fr', 'es'];
+
+interface LandingPageProps {
+  lang: Language;
+  setLang: (lang: Language) => void;
+  currency: CurrencyCode;
+  onCurrencyChange: (currency: CurrencyCode) => void;
+  theme: ThemeMode;
+  toggleTheme: () => void;
+  t: TranslatorFn;
+  navigate: (to: AppRoute | string) => void;
+  isAuthenticated: boolean;
+  initialSection?: 'pricing' | null;
+}
+
+const DEMO_SCENARIOS = [
+  {
+    id: 'banner',
+    label: 'Lona 440g • 1.2 × 0.8 m (6 un.)',
+    efficiency: '84.6%',
+    linearMeters: '3.28 m',
+    unitCost: 14.8,
+    unitPrice: 29.6,
+    margin: '50.0%',
+    cols: 2,
+    rows: 3,
+  },
+  {
+    id: 'stickers',
+    label: 'Vinil Polimérico • 0.15 × 0.10 m (48 un.)',
+    efficiency: '91.2%',
+    linearMeters: '1.08 m',
+    unitCost: 0.42,
+    unitPrice: 1.05,
+    margin: '60.0%',
+    cols: 8,
+    rows: 6,
+  },
+  {
+    id: 'forex',
+    label: 'PVC Forex 5mm • 0.70 × 0.50 m (8 un.)',
+    efficiency: '89.5%',
+    linearMeters: '2 chapas',
+    unitCost: 18.5,
+    unitPrice: 37.0,
+    margin: '50.0%',
+    cols: 4,
+    rows: 2,
+  },
+] as const;
+
+export const LandingPage: React.FC<LandingPageProps> = ({
+  lang,
+  setLang,
+  currency,
+  onCurrencyChange,
+  theme,
+  toggleTheme,
+  t,
+  navigate,
+  isAuthenticated,
+  initialSection = null,
+}) => {
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('annual');
+  const [selectedDemoIdx, setSelectedDemoIdx] = useState<number>(0);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const pricing = getLocalizedPricing(currency);
+  const demo = DEMO_SCENARIOS[selectedDemoIdx];
+
+  useEffect(() => {
+    if (initialSection === 'pricing') {
+      const el = document.getElementById('pricing');
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 60);
+      }
+    }
+  }, [initialSection]);
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const handlePlanCta = () => {
+    navigate(isAuthenticated ? '/app' : '/register');
+  };
+
+  const features = [
+    {
+      icon: Grid,
+      title: t('landing_feat1_title'),
+      desc: t('landing_feat1_desc'),
+    },
+    {
+      icon: Layers,
+      title: t('landing_feat2_title'),
+      desc: t('landing_feat2_desc'),
+    },
+    {
+      icon: Settings2,
+      title: t('landing_feat3_title'),
+      desc: t('landing_feat3_desc'),
+    },
+    {
+      icon: TrendingUp,
+      title: t('landing_feat4_title'),
+      desc: t('landing_feat4_desc'),
+    },
+    {
+      icon: FileText,
+      title: t('landing_feat5_title'),
+      desc: t('landing_feat5_desc'),
+    },
+    {
+      icon: BarChart3,
+      title: t('landing_feat6_title'),
+      desc: t('landing_feat6_desc'),
+    },
+  ];
+
+  const faqs = [
+    { q: t('landing_faq1_q'), a: t('landing_faq1_a') },
+    { q: t('landing_faq2_q'), a: t('landing_faq2_a') },
+    { q: t('landing_faq3_q'), a: t('landing_faq3_a') },
+    { q: t('landing_faq4_q'), a: t('landing_faq4_a') },
+    { q: t('landing_faq5_q'), a: t('landing_faq5_a') },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+      {/* Sticky Navigation */}
+      <header className="sticky top-0 z-40 backdrop-blur-md bg-white/85 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <div className="p-2 bg-emerald-600 rounded-lg text-white shadow-sm">
+              <Printer className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-white">
+                  {t('app_name')}
+                </span>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+                  v3.0
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+            <button
+              type="button"
+              onClick={() => scrollToSection('features')}
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              {t('landing_nav_features')}
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('pricing')}
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              {t('landing_nav_pricing')}
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('faq')}
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              {t('landing_nav_faq')}
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+              <Globe className="w-3.5 h-3.5 text-slate-500" />
+              <select
+                aria-label="Language"
+                value={lang}
+                onChange={(e) => setLang(e.target.value as Language)}
+                className="bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+              >
+                {LANGUAGE_CODES.map((code) => (
+                  <option key={code} value={code} className="dark:bg-slate-800">
+                    {code.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={t('toggle_theme')}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/app')}
+              className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              {t('landing_nav_open_app')}
+            </button>
+
+            {!isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-emerald-600 transition-colors"
+              >
+                {t('auth_login_btn')}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handlePlanCta}
+              className="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
+            >
+              {isAuthenticated ? t('landing_nav_open_app') : t('landing_nav_start_free')}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section className="relative overflow-hidden py-16 lg:py-24 border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{t('landing_hero_badge')}</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+              {t('landing_hero_title')}
+            </h1>
+
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+              {t('landing_hero_subtitle')}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handlePlanCta}
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md shadow-emerald-600/20 transition-all"
+              >
+                <span>{t('landing_hero_cta_primary')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/app')}
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              >
+                <span>{t('landing_hero_cta_secondary')}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('landing_proof_1')}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('landing_proof_2')}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('landing_proof_3')}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive Roll Nesting & ROI Preview Card */}
+          <div className="lg:col-span-5">
+            <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-2xl border border-slate-800 space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                  {t('nesting_title')}
+                </span>
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
+                  {t('nesting_efficiency')}: {demo.efficiency}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {DEMO_SCENARIOS.map((sc, idx) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => setSelectedDemoIdx(idx)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                      selectedDemoIdx === idx
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {sc.label.split('•')[0].trim()}
+                  </button>
+                ))}
+              </div>
+
+              {/* SVG Mini Nesting Diagram */}
+              <div className="bg-slate-950 rounded-xl p-4 border border-slate-800">
+                <div className="text-[11px] text-slate-400 mb-2 flex justify-between">
+                  <span>{demo.label}</span>
+                  <span className="font-mono text-emerald-400">{demo.linearMeters}</span>
+                </div>
+                <div
+                  className="grid gap-1.5 p-2 rounded-lg bg-slate-900 border border-dashed border-slate-700"
+                  style={{
+                    gridTemplateColumns: `repeat(${demo.cols}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {Array.from({ length: demo.cols * demo.rows }).map((_, cellIdx) => (
+                    <div
+                      key={cellIdx}
+                      className="h-7 rounded bg-emerald-500/25 border border-emerald-500/70 flex items-center justify-center text-[10px] font-mono text-emerald-200"
+                    >
+                      #{cellIdx + 1}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="bg-slate-800/80 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-400">{t('total_cost')}</div>
+                  <div className="text-base font-bold text-slate-100 font-mono">
+                    {pricing.symbol}
+                    {demo.unitCost.toFixed(2)}
+                  </div>
+                </div>
+                <div className="bg-slate-800/80 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-400">{t('pdf_unit_price_col')}</div>
+                  <div className="text-base font-bold text-emerald-400 font-mono">
+                    {pricing.symbol}
+                    {demo.unitPrice.toFixed(2)}
+                  </div>
+                </div>
+                <div className="bg-slate-800/80 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-400">{t('kpi_avg_margin')}</div>
+                  <div className="text-base font-bold text-amber-300 font-mono">{demo.margin}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Features Grid */}
+      <section id="features" className="py-20 bg-white dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 scroll-mt-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
+            <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 dark:text-white">
+              {t('landing_features_title')}
+            </h2>
+            <p className="text-slate-600 dark:text-slate-300">
+              {t('landing_features_subtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {features.map((feat, i) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={i}
+                  className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 hover:border-emerald-400 dark:hover:border-emerald-700 transition-colors"
+                >
+                  <div className="w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mb-4">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
+                    {feat.title}
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {feat.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Interactive PPP Pricing Section */}
+      <section id="pricing" className="py-20 scroll-mt-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
+            <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 dark:text-white">
+              {t('landing_pricing_title')}
+            </h2>
+            <p className="text-slate-600 dark:text-slate-300">
+              {t('landing_pricing_subtitle')}
+            </p>
+          </div>
+
+          {/* Billing Cycle + PPP Currency Bar */}
+          <div className="flex flex-wrap items-center justify-center gap-4 mb-10">
+            <div className="inline-flex items-center p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setBillingCycle('monthly')}
+                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                  billingCycle === 'monthly'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {t('billing_cycle_monthly')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('annual')}
+                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${
+                  billingCycle === 'annual'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <span>{t('billing_cycle_annual')}</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
+                  {t('billing_save_pct')}
+                </span>
+              </button>
+            </div>
+
+            <select
+              aria-label="Currency"
+              value={currency}
+              onChange={(e) => onCurrencyChange(e.target.value as CurrencyCode)}
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              <option value="EUR">{t('currency_eur')}</option>
+              <option value="USD">{t('currency_usd')}</option>
+              <option value="BRL">{t('currency_brl')}</option>
+              <option value="GBP">{t('currency_gbp')}</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+            {/* Free Tier */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 flex flex-col justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                  {t('plan_free')}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  {t('landing_plan_free_desc')}
+                </p>
+                <div className="mt-6 flex items-baseline gap-1">
+                  <span className="text-4xl font-extrabold text-slate-900 dark:text-white">
+                    {pricing.symbol}0
+                  </span>
+                  <span className="text-sm text-slate-500">{t('billing_per_month')}</span>
+                </div>
+                <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>5 × {t('billing_usage_quotes')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>10 × {t('billing_usage_clients')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('nesting_title')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('client_quote_pdf')}</span>
+                  </li>
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={handlePlanCta}
+                className="mt-8 w-full py-3 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              >
+                {t('landing_nav_start_free')}
+              </button>
+            </div>
+
+            {/* Solo Tier */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 flex flex-col justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                  {t('plan_solo')}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  {t('landing_plan_solo_desc')}
+                </p>
+                <div className="mt-6 flex items-baseline gap-1">
+                  <span className="text-4xl font-extrabold text-slate-900 dark:text-white">
+                    {pricing.symbol}
+                    {billingCycle === 'annual' ? pricing.soloAnnual : pricing.soloMonthly}
+                  </span>
+                  <span className="text-sm text-slate-500">
+                    {billingCycle === 'annual' ? t('billing_per_year') : t('billing_per_month')}
+                  </span>
+                </div>
+                <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('billing_unlimited')} ({t('client_quotes_count')} & {t('nav_clients')})</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('company_modal_title')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('landing_feat4_title')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('export_csv')} & {t('share_whatsapp')}</span>
+                  </li>
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={handlePlanCta}
+                className="mt-8 w-full py-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-sm transition-colors"
+              >
+                {t('landing_hero_cta_primary')}
+              </button>
+            </div>
+
+            {/* Pro Tier (Popular) */}
+            <div className="relative bg-white dark:bg-slate-900 border-2 border-emerald-500 rounded-2xl p-7 shadow-xl shadow-emerald-500/10 flex flex-col justify-between">
+              <div className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold shadow">
+                {t('landing_popular_badge')}
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                  {t('plan_pro')}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  {t('landing_plan_pro_desc')}
+                </p>
+                <div className="mt-6 flex items-baseline gap-1">
+                  <span className="text-4xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {pricing.symbol}
+                    {billingCycle === 'annual' ? pricing.proAnnual : pricing.proMonthly}
+                  </span>
+                  <span className="text-sm text-slate-500">
+                    {billingCycle === 'annual' ? t('billing_per_year') : t('billing_per_month')}
+                  </span>
+                </div>
+                <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('team_modal_title')} (5)</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('machines_settings_btn')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('production_order_pdf')}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('nav_analytics')}</span>
+                  </li>
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={handlePlanCta}
+                className="mt-8 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition-colors"
+              >
+                {t('landing_hero_cta_primary')}
+              </button>
+            </div>
+          </div>
+
+          {/* Founding Member Banner */}
+          <div className="mt-10 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-emerald-700/40">
+            <div className="space-y-2 max-w-2xl">
+              <span className="inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold">
+                {t('landing_founding_badge')}
+              </span>
+              <h3 className="text-xl sm:text-2xl font-bold">{t('landing_founding_title')}</h3>
+              <p className="text-sm text-slate-300">{t('landing_founding_desc')}</p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 shrink-0">
+              <div className="text-left sm:text-right">
+                <div className="text-3xl font-extrabold text-emerald-400">
+                  {pricing.symbol}
+                  {pricing.foundingAnnual}
+                </div>
+                <div className="text-xs text-slate-400">{t('billing_per_year')}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (BILLING_CONFIG.foundingAnnualUrl) {
+                    window.open(BILLING_CONFIG.foundingAnnualUrl, '_blank', 'noopener,noreferrer');
+                  } else {
+                    handlePlanCta();
+                  }
+                }}
+                className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors"
+              >
+                {t('landing_founding_cta')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ Section */}
+      <section id="faq" className="py-16 bg-white dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 scroll-mt-16">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-2xl sm:text-3xl font-bold text-center text-slate-900 dark:text-white mb-10">
+            {t('landing_faq_title')}
+          </h2>
+
+          <div className="space-y-3">
+            {faqs.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div
+                  key={idx}
+                  className="border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-900 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-slate-900 dark:text-white"
+                  >
+                    <span>{item.q}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-500 transition-transform ${
+                        isOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="py-16 border-t border-slate-200 dark:border-slate-800">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6">
+          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+            {t('landing_final_cta_title')}
+          </h2>
+          <button
+            type="button"
+            onClick={handlePlanCta}
+            className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md transition-colors"
+          >
+            <span>{t('landing_final_cta_btn')}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* SaaS Footer */}
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            © {new Date().getFullYear()} PrintCost Pro v3.0.0 • {t('footer_rights')}
+          </div>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => navigate('/app')}
+              className="hover:text-emerald-600 transition-colors"
+            >
+              {t('landing_nav_open_app')}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/privacy')}
+              className="hover:text-emerald-600 transition-colors"
+            >
+              {t('legal_privacy_title')}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/terms')}
+              className="hover:text-emerald-600 transition-colors"
+            >
+              {t('legal_terms_title')}
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, Calculator, History, Users } from 'lucide-react';
+import { BarChart3, Calculator, History, Lock, Users } from 'lucide-react';
 import type { AppTab } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 
@@ -8,6 +8,7 @@ interface NavTabsProps {
   onSelectTab: (tab: AppTab) => void;
   quotesCount: number;
   clientsCount: number;
+  analyticsLocked?: boolean;
   t: TranslatorFn;
 }
 
@@ -16,6 +17,7 @@ export const NavTabs: React.FC<NavTabsProps> = ({
   onSelectTab,
   quotesCount,
   clientsCount,
+  analyticsLocked = false,
   t,
 }) => {
   const tabs: Array<{
@@ -23,11 +25,12 @@ export const NavTabs: React.FC<NavTabsProps> = ({
     label: string;
     icon: React.ReactNode;
     badge?: number;
+    locked?: boolean;
   }> = [
     { id: 'quote', label: t('nav_quote'), icon: <Calculator className="w-4 h-4" /> },
     { id: 'history', label: t('nav_history'), icon: <History className="w-4 h-4" />, badge: quotesCount },
     { id: 'clients', label: t('nav_clients'), icon: <Users className="w-4 h-4" />, badge: clientsCount },
-    { id: 'analytics', label: t('nav_analytics'), icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'analytics', label: t('nav_analytics'), icon: <BarChart3 className="w-4 h-4" />, locked: analyticsLocked },
   ];
 
   return (
@@ -59,6 +62,12 @@ export const NavTabs: React.FC<NavTabsProps> = ({
                 }`}
               >
                 {tab.badge}
+              </span>
+            )}
+            {tab.locked && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                <Lock className="w-2.5 h-2.5" />
+                {t('pro_lock_badge')}
               </span>
             )}
           </button>

@@ -1,6 +1,32 @@
 import React from 'react';
-import { Building2, ChevronDown, Cpu, Download, Moon, Sun, Upload } from 'lucide-react';
-import type { CurrencyCode, Language, ThemeMode, UnitKey } from '@/types';
+import {
+  Building2,
+  ChevronDown,
+  Cloud,
+  CloudOff,
+  Cpu,
+  Crown,
+  Download,
+  Lock,
+  LogIn,
+  LogOut,
+  Moon,
+  RefreshCw,
+  Sun,
+  Upload,
+  Users,
+} from 'lucide-react';
+import type {
+  AppRoute,
+  AuthUser,
+  CurrencyCode,
+  Language,
+  PlanEntitlements,
+  PlanTier,
+  SyncStatus,
+  ThemeMode,
+  UnitKey,
+} from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import { BrandLogo } from './BrandLogo';
 
@@ -19,6 +45,13 @@ interface HeaderProps {
   hasCompanyProfile: boolean;
   theme: ThemeMode;
   toggleTheme: () => void;
+  syncStatus: SyncStatus;
+  entitlements: PlanEntitlements;
+  onOpenBilling: () => void;
+  onOpenTeam: () => void;
+  user: AuthUser | null;
+  onLogout: () => void;
+  onNavigate: (to: AppRoute | string) => void;
 }
 
 interface SelectControlProps<T extends string> {
@@ -50,6 +83,13 @@ function SelectControl<T extends string>({ value, onChange, options, ariaLabel }
   );
 }
 
+const PLAN_KEY: Record<PlanTier, 'plan_free' | 'plan_solo' | 'plan_pro' | 'plan_founding'> = {
+  free: 'plan_free',
+  solo: 'plan_solo',
+  pro: 'plan_pro',
+  founding: 'plan_founding',
+};
+
 export const Header: React.FC<HeaderProps> = ({
   lang,
   setLang,
@@ -65,6 +105,13 @@ export const Header: React.FC<HeaderProps> = ({
   hasCompanyProfile,
   theme,
   toggleTheme,
+  syncStatus,
+  entitlements,
+  onOpenBilling,
+  onOpenTeam,
+  user,
+  onLogout,
+  onNavigate,
 }) => {
   const langOptions: { value: Language; label: string }[] = [
     { value: 'pt', label: '🇵🇹 PT' },
@@ -88,30 +135,103 @@ export const Header: React.FC<HeaderProps> = ({
     { value: 'GBP', label: t('currency_gbp') },
   ];
 
+  const planBadgeText = entitlements.isTrialActive
+    ? t('plan_trial_badge', { d: entitlements.trialDaysRemaining })
+    : t(PLAN_KEY[entitlements.effectivePlan]);
+
+  const renderSyncPill = () => {
+    const config: Record<
+      SyncStatus,
+      { label: string; badgeClass: string; icon: React.ReactNode }
+    > = {
+      local: {
+        label: t('sync_local_mode'),
+        badgeClass:
+          'bg-slate-500/10 text-[var(--text-secondary)] border-[var(--border-color)] hover:border-emerald-500/50',
+        icon: <CloudOff className="w-3.5 h-3.5 text-slate-400" />,
+      },
+      idle: {
+        label: t('sync_idle'),
+        badgeClass:
+          'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+        icon: <Cloud className="w-3.5 h-3.5" />,
+      },
+      syncing: {
+        label: t('sync_syncing'),
+        badgeClass:
+          'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+        icon: <RefreshCw className="w-3.5 h-3.5 animate-spin" />,
+      },
+      synced: {
+        label: t('sync_synced'),
+        badgeClass:
+          'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+        icon: <Cloud className="w-3.5 h-3.5" />,
+      },
+      error: {
+        label: t('sync_error'),
+        badgeClass:
+          'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
+        icon: <CloudOff className="w-3.5 h-3.5" />,
+      },
+    };
+
+    const current = config[syncStatus];
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (!user) onNavigate('/login');
+        }}
+        className={`h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${current.badgeClass}`}
+      >
+        {current.icon}
+        <span className="hidden sm:inline">{current.label}</span>
+      </button>
+    );
+  };
+
   return (
     <header className="mb-5">
       <div className="flex flex-col lg:flex-row justify-between items-center gap-4 pb-5 border-b border-[var(--border-color)]">
-        <div className="flex items-center gap-3.5">
-          <BrandLogo className="h-12 w-12 shrink-0 shadow-sm" />
+        <button
+          type="button"
+          onClick={() => onNavigate('/')}
+          className="flex items-center gap-3.5 text-left group"
+          title={t('legal_back_home')}
+        >
+          <BrandLogo className="h-12 w-12 shrink-0 shadow-sm group-hover:scale-105 transition-transform" />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 {t('app_name')}
               </h1>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-[var(--accent-primary)] border border-blue-500/20">
-                v2.0
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                v3.0
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
               {t('app_subtitle')}
             </p>
           </div>
-        </div>
+        </button>
 
-        <div className="flex flex-wrap justify-center items-center gap-2.5">
+        <div className="flex flex-wrap justify-center items-center gap-2">
+          {renderSyncPill()}
+
+          <button
+            type="button"
+            onClick={onOpenBilling}
+            className="h-9 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors"
+          >
+            <Crown className="w-3.5 h-3.5" />
+            <span>{planBadgeText}</span>
+          </button>
+
           <SelectControl value={lang} onChange={setLang} options={langOptions} ariaLabel="Language" />
           <SelectControl value={unit} onChange={setUnit} options={unitOptions} ariaLabel={t('measurement_unit')} />
           <SelectControl value={currency} onChange={onCurrencyChange} options={currencyOptions} ariaLabel="Currency" />
+
           <button
             type="button"
             onClick={toggleTheme}
@@ -121,6 +241,27 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
+
+          {user ? (
+            <button
+              type="button"
+              onClick={onLogout}
+              title={t('auth_logout')}
+              className="h-9 px-2.5 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-secondary)] hover:text-rose-500 hover:border-rose-500/40 flex items-center gap-1.5 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden md:inline max-w-[120px] truncate">{user.name || user.email}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate('/login')}
+              className="h-9 px-3 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-primary)] hover:border-emerald-500/50 flex items-center gap-1.5 transition-colors"
+            >
+              <LogIn className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{t('auth_account_btn')}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -132,6 +273,12 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <Cpu className="w-3.5 h-3.5" />
           <span>{t('machines_settings_btn')}</span>
+          {!entitlements.machinesAndOverhead && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+              <Lock className="w-2.5 h-2.5" />
+              {t('pro_lock_badge')}
+            </span>
+          )}
         </button>
         <span className="text-[var(--border-color)]">|</span>
         <button
@@ -143,6 +290,21 @@ export const Header: React.FC<HeaderProps> = ({
           <span>{t('company_profile')}</span>
           {hasCompanyProfile && (
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+          )}
+        </button>
+        <span className="text-[var(--border-color)]">|</span>
+        <button
+          type="button"
+          onClick={onOpenTeam}
+          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>{t('team_btn')}</span>
+          {entitlements.maxTeamMembers <= 1 && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+              <Lock className="w-2.5 h-2.5" />
+              {t('pro_lock_badge')}
+            </span>
           )}
         </button>
         <span className="text-[var(--border-color)]">|</span>

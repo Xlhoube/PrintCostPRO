@@ -117,4 +117,39 @@ describe('buildReportHtml', () => {
     expect(prodHtml).not.toContain(t('subtotal_ex_tax'));
     expect(prodHtml).not.toContain(t('net_profit'));
   });
+
+  it('adds Free plan watermark footer on client PDF only when whiteLabelAllowed is false', () => {
+    const t = createTranslator('pt');
+    const materials = createDefaultMaterials();
+    const logistics = createDefaultLogistics();
+    const company = createDefaultCompanyProfile();
+    company.name = 'Gráfica Teste';
+
+    const draft = createEmptyQuoteDraft('ORC-2026-0300', 'metric');
+    const result = calculateQuote(draft, materials, logistics);
+
+    const freeHtml = buildReportHtml({
+      reportType: 'client',
+      draft,
+      result,
+      companyProfile: company,
+      lang: 'pt',
+      currency: 'EUR',
+      whiteLabelAllowed: false,
+      t,
+    });
+    expect(freeHtml).toContain(t('pdf_free_watermark'));
+
+    const paidHtml = buildReportHtml({
+      reportType: 'client',
+      draft,
+      result,
+      companyProfile: company,
+      lang: 'pt',
+      currency: 'EUR',
+      whiteLabelAllowed: true,
+      t,
+    });
+    expect(paidHtml).not.toContain(t('pdf_free_watermark'));
+  });
 });

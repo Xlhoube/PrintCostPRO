@@ -19,6 +19,7 @@ export interface BuildReportHtmlParams {
   lang: Language;
   currency: CurrencyCode;
   t: TranslatorFn;
+  whiteLabelAllowed?: boolean;
 }
 
 const RASTER_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -55,6 +56,7 @@ export function buildReportHtml({
   lang,
   currency,
   t,
+  whiteLabelAllowed = true,
 }: BuildReportHtmlParams): string {
   const isInternal = reportType === 'internal';
   const isProduction = reportType === 'production';
@@ -701,9 +703,11 @@ export function buildReportHtml({
 
     <footer class="footer">
       ${
-        safeLogo && companyProfile.name.trim()
+        !whiteLabelAllowed && reportType === 'client'
+          ? escapeHtml(t('pdf_free_watermark'))
+          : safeLogo && companyProfile.name.trim()
           ? escapeHtml(companyProfile.name.trim())
-          : `${escapeHtml(t('pdf_generated_by'))} v2.0.0`
+          : `${escapeHtml(t('pdf_generated_by'))} v3.0.0`
       }
     </footer>
   </div>

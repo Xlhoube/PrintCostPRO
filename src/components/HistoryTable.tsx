@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, FolderOpen, History, Search, Trash2 } from 'lucide-react';
+import { Copy, Download, FolderOpen, History, Lock, Search, Trash2 } from 'lucide-react';
 import type { Language, QuoteStatus, SavedQuote } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
@@ -13,6 +13,8 @@ interface HistoryTableProps {
   onDeleteQuote: (id: string) => void;
   onStatusChange: (id: string, status: QuoteStatus) => void;
   onClearHistory: () => void;
+  canExportCsv?: boolean;
+  onUpgradeRequest?: () => void;
   lang: Language;
   t: TranslatorFn;
 }
@@ -44,6 +46,8 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
   onDeleteQuote,
   onStatusChange,
   onClearHistory,
+  canExportCsv = true,
+  onUpgradeRequest,
   lang,
   t,
 }) => {
@@ -75,6 +79,10 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
   const paginatedQuotes = filteredQuotes.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
   const handleExportCSV = () => {
+    if (!canExportCsv) {
+      onUpgradeRequest?.();
+      return;
+    }
     if (filteredQuotes.length === 0) return;
     downloadQuotesCsv(filteredQuotes, t);
   };
@@ -126,11 +134,16 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
           <button
             type="button"
             onClick={handleExportCSV}
-            disabled={filteredQuotes.length === 0}
+            disabled={canExportCsv && filteredQuotes.length === 0}
             className="btn-outline btn-sm flex items-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5" />
+            {canExportCsv ? <Download className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-amber-500" />}
             <span>{t('export_csv')}</span>
+            {!canExportCsv && (
+              <span className="px-1 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                {t('pro_lock_badge')}
+              </span>
+            )}
           </button>
           <button
             type="button"

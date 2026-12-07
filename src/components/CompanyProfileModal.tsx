@@ -10,6 +10,7 @@ interface CompanyProfileModalProps {
   onClose: () => void;
   profile: CompanyProfile;
   onSave: (profile: CompanyProfile) => void;
+  onUploadLogoFile?: (file: File) => Promise<string | null>;
   t: TranslatorFn;
   showToast: (message: string, type?: ToastType) => void;
 }
@@ -19,6 +20,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
   onClose,
   profile,
   onSave,
+  onUploadLogoFile,
   t,
   showToast,
 }) => {
@@ -58,7 +60,15 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
       return;
     }
 
-    setForm((prev) => ({ ...prev, logoDataUrl: result.dataUrl }));
+    let finalLogoUrl = result.dataUrl;
+    if (onUploadLogoFile) {
+      const cloudUrl = await onUploadLogoFile(file).catch(() => null);
+      if (cloudUrl) {
+        finalLogoUrl = cloudUrl;
+      }
+    }
+
+    setForm((prev) => ({ ...prev, logoDataUrl: finalLogoUrl }));
     showToast(t('logo_upload_success'), 'success');
   };
 

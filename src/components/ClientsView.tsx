@@ -12,6 +12,10 @@ interface ClientsViewProps {
   quotes: SavedQuote[];
   onCreateQuoteForClient: (client: ClientRecord) => void;
   onRequestConfirm: (message: string, onConfirm: () => void, danger?: boolean) => void;
+  maxClients?: number | null;
+  onUpgradeRequest?: () => void;
+  onClientSaved?: (client: ClientRecord) => void;
+  onClientDeleted?: (id: string) => void;
   lang: Language;
   currency: CurrencyCode;
   t: TranslatorFn;
@@ -57,6 +61,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   quotes,
   onCreateQuoteForClient,
   onRequestConfirm,
+  maxClients = null,
+  onUpgradeRequest,
+  onClientSaved,
+  onClientDeleted,
   lang,
   currency,
   t,
@@ -98,6 +106,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   }, [clients, search, tierFilter]);
 
   const handleOpenNew = () => {
+    if (maxClients !== null && clients.length >= maxClients) {
+      showToast(t('paywall_clients_limit'), 'info');
+      onUpgradeRequest?.();
+      return;
+    }
     setEditingId(null);
     setForm(EMPTY_CLIENT_FORM);
     setIsFormOpen(true);
@@ -124,6 +137,12 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     const name = form.name.trim();
     if (!name) return;
 
+    if (!editingId && maxClients !== null && clients.length >= maxClients) {
+      showToast(t('paywall_clients_limit'), 'info');
+      onUpgradeRequest?.();
+      return;
+    }
+
     const discount = Math.min(100, parseNonNegative(form.defaultDiscountPct));
     const existing = editingId ? clients.find((c) => c.id === editingId) : undefined;
 
@@ -147,6 +166,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       setClients((prev) => [record, ...prev]);
     }
 
+    onClientSaved?.(record);
     showToast(t('toast_client_saved'), 'success');
     setIsFormOpen(false);
     setEditingId(null);
@@ -158,6 +178,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       t('confirm_delete_client'),
       () => {
         setClients((prev) => prev.filter((c) => c.id !== id));
+        onClientDeleted?.(id);
         showToast(t('toast_client_deleted'), 'success');
       },
       true

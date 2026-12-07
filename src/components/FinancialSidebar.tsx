@@ -1,12 +1,25 @@
 import React from 'react';
-import { ChevronDown, FilePlus2, Lock, MessageSquareText, Save, Wallet } from 'lucide-react';
-import type { QuoteCalculationResult, QuoteDraft, QuoteStatus } from '@/types';
+import {
+  AlertTriangle,
+  ChevronDown,
+  FilePlus2,
+  Lock,
+  MessageSquareText,
+  Save,
+  UserPlus,
+  Wallet,
+} from 'lucide-react';
+import type { ClientRecord, QuoteCalculationResult, QuoteDraft, QuoteStatus } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import { Card } from './Card';
 
 interface FinancialSidebarProps {
   draft: QuoteDraft;
   result: QuoteCalculationResult;
+  clients: ClientRecord[];
+  onSelectSavedClient: (clientId: string) => void;
+  onSaveClientQuick: () => void;
+  onApplyMinimumOrder: () => void;
   onUpdateDraft: (updater: (prev: QuoteDraft) => QuoteDraft) => void;
   onSaveQuote: (asNew?: boolean) => void;
   onNewQuote: () => void;
@@ -28,6 +41,10 @@ const TAX_PRESETS = ['0', '6', '13', '23'];
 export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
   draft,
   result,
+  clients,
+  onSelectSavedClient,
+  onSaveClientQuick,
+  onApplyMinimumOrder,
   onUpdateDraft,
   onSaveQuote,
   onNewQuote,
@@ -53,18 +70,59 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
           </button>
         }
       >
-        <div className="space-y-5">
-          {/* Client & Quote Meta */}
+        <div className="space-y-4">
+          {/* Saved CRM Client Picker */}
           <div className="space-y-3">
+            {clients.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                  {t('select_saved_client')}
+                </label>
+                <div className="relative">
+                  <select
+                    value={draft.clientId ?? ''}
+                    onChange={(e) => onSelectSavedClient(e.target.value)}
+                    className="w-full h-9 pl-3 pr-8 text-xs font-semibold appearance-none cursor-pointer"
+                  >
+                    <option value="">{t('select_none')}</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.company ? ` (${c.company})` : ''}
+                        {c.defaultDiscountPct > 0 ? ` [-${c.defaultDiscountPct}%]` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-[var(--text-secondary)]">
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_name">
-                {t('client_name')}
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-[var(--text-secondary)]" htmlFor="client_name">
+                  {t('client_name')}
+                </label>
+                {draft.clientName.trim() && !draft.clientId && (
+                  <button
+                    type="button"
+                    onClick={onSaveClientQuick}
+                    className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    <span>{t('save_client_quick')}</span>
+                  </button>
+                )}
+              </div>
               <input
                 id="client_name"
                 type="text"
                 value={draft.clientName}
-                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientName: e.target.value }))}
+                onChange={(e) =>
+                  onUpdateDraft((prev) => ({ ...prev, clientId: null, clientName: e.target.value }))
+                }
                 placeholder={t('client_name_placeholder')}
                 className="w-full h-10 px-3 text-sm font-medium"
               />
@@ -125,49 +183,87 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_tax_id">
-                  {t('client_tax_id')}
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_discount">
+                  {t('client_discount_label')}
                 </label>
                 <input
-                  id="client_tax_id"
+                  id="client_discount"
                   type="text"
-                  value={draft.clientTaxId}
-                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientTaxId: e.target.value }))}
+                  inputMode="decimal"
+                  value={draft.clientDiscountPct}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({ ...prev, clientDiscountPct: e.target.value }))
+                  }
+                  placeholder="0"
                   className="w-full h-9 px-2.5 text-xs"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_email">
-                  {t('client_email')}
-                </label>
-                <input
-                  id="client_email"
-                  type="email"
-                  value={draft.clientEmail}
-                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientEmail: e.target.value }))}
-                  className="w-full h-9 px-2.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_phone">
-                  {t('client_phone')}
-                </label>
-                <input
-                  id="client_phone"
-                  type="text"
-                  value={draft.clientPhone}
-                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientPhone: e.target.value }))}
-                  className="w-full h-9 px-2.5 text-xs"
-                />
-              </div>
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={draft.clientTaxId}
+                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientTaxId: e.target.value }))}
+                placeholder={t('client_tax_id')}
+                aria-label={t('client_tax_id')}
+                className="w-full h-8 px-2 text-xs"
+              />
+              <input
+                type="email"
+                value={draft.clientEmail}
+                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientEmail: e.target.value }))}
+                placeholder={t('client_email')}
+                aria-label={t('client_email')}
+                className="w-full h-8 px-2 text-xs"
+              />
+              <input
+                type="text"
+                value={draft.clientPhone}
+                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientPhone: e.target.value }))}
+                placeholder={t('client_phone')}
+                aria-label={t('client_phone')}
+                className="w-full h-8 px-2 text-xs"
+              />
             </div>
           </div>
 
+          {/* Minimum Order Warning */}
+          {result.belowMinimumOrder && (
+            <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>
+                  {t('below_minimum_warning', { min: formatCurrency(result.minimumOrderPrice) })}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onApplyMinimumOrder}
+                className="px-2 py-1 rounded-md bg-amber-500 text-white font-bold text-[11px] shrink-0 hover:bg-amber-600"
+              >
+                {t('apply_minimum_order')}
+              </button>
+            </div>
+          )}
+
           {/* Aggregated Totals */}
-          <div className="bg-[var(--bg-tertiary)]/50 rounded-xl p-4 border border-[var(--border-color)] space-y-3">
+          <div className="bg-[var(--bg-tertiary)]/50 rounded-xl p-4 border border-[var(--border-color)] space-y-2.5">
+            {result.clientDiscountAmount > 0 && (
+              <>
+                <div className="flex justify-between items-baseline text-xs text-[var(--text-secondary)]">
+                  <span>{t('gross_subtotal')}</span>
+                  <span className="tabular-nums">{formatCurrency(result.grossSalePrice)}</span>
+                </div>
+                <div className="flex justify-between items-baseline text-xs text-emerald-600 dark:text-emerald-400 font-semibold border-b border-dashed border-[var(--border-color)] pb-2">
+                  <span>
+                    {t('client_discount_applied')} (-{result.clientDiscountPct.toFixed(1)}%)
+                  </span>
+                  <span className="tabular-nums">-{formatCurrency(result.clientDiscountAmount)}</span>
+                </div>
+              </>
+            )}
+
             <div className="flex justify-between items-baseline border-b border-dashed border-[var(--border-color)] pb-2.5">
               <span className="text-xs font-bold uppercase text-[var(--text-secondary)]">
                 {t('subtotal_ex_tax')}
@@ -330,7 +426,6 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
             </div>
           </div>
 
-          {/* Save Buttons */}
           <div className="pt-1 flex flex-col gap-2">
             <button
               type="button"

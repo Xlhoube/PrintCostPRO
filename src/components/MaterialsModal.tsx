@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Package, Pencil, Sparkles, Trash2, X } from 'lucide-react';
 import type {
   CurrencyCode,
+  FinishingCalcMode,
+  FinishingOption,
   LiquidMaterial,
   MaterialType,
   MaterialsCatalog,
+  RigidSheetMaterial,
   RollMaterial,
   UnitKey,
   UnitMaterial,
@@ -27,33 +30,51 @@ interface MaterialsModalProps {
   showToast: (message: string, type?: ToastType) => void;
 }
 
-const MATERIAL_TYPES: MaterialType[] = ['vinil', 'laminacao', 'tinta', 'extras'];
+const MATERIAL_TYPES: MaterialType[] = ['vinil', 'chapas', 'laminacao', 'tinta', 'acabamentos', 'extras'];
 
-const TAB_KEYS: Record<MaterialType, 'tab_vinyl' | 'tab_lamination' | 'tab_ink' | 'tab_extras'> = {
+const TAB_KEYS: Record<
+  MaterialType,
+  'tab_vinyl' | 'tab_sheets' | 'tab_lamination' | 'tab_ink' | 'tab_finishings' | 'tab_extras'
+> = {
   vinil: 'tab_vinyl',
+  chapas: 'tab_sheets',
   laminacao: 'tab_lamination',
   tinta: 'tab_ink',
+  acabamentos: 'tab_finishings',
   extras: 'tab_extras',
 };
+
+const FINISHING_MODES: Array<{ value: FinishingCalcMode; key: 'fin_mode_linear' | 'fin_mode_spacing' | 'fin_mode_m2' | 'fin_mode_unit' }> = [
+  { value: 'per_linear_meter', key: 'fin_mode_linear' },
+  { value: 'per_spacing_perimeter', key: 'fin_mode_spacing' },
+  { value: 'per_m2', key: 'fin_mode_m2' },
+  { value: 'per_unit', key: 'fin_mode_unit' },
+];
 
 interface FormState {
   nome: string;
   largura: string;
   comprimento: string;
+  espessuraMm: string;
   ml: string;
   qtd: string;
   preco: string;
   discount: string;
+  finMode: FinishingCalcMode;
+  spacingCm: string;
 }
 
 const INITIAL_FORM_STATE: FormState = {
   nome: '',
   largura: '',
   comprimento: '',
+  espessuraMm: '',
   ml: '',
   qtd: '',
   preco: '',
   discount: '',
+  finMode: 'per_linear_meter',
+  spacingCm: '50',
 };
 
 export const MaterialsModal: React.FC<MaterialsModalProps> = ({
@@ -98,20 +119,25 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
   const unitConfig = UNITS[unit];
   const curSymbol = CURRENCIES[currency].symbol;
 
-  const handleEditClick = (item: RollMaterial | LiquidMaterial | UnitMaterial) => {
+  const handleEditClick = (
+    item: RollMaterial | RigidSheetMaterial | LiquidMaterial | FinishingOption | UnitMaterial
+  ) => {
     setEditingId(item.id);
     setFormState({
       nome: item.nome,
       preco: String(item.preco),
       largura: 'largura' in item ? String(Number((item.largura / unitConfig.conversion).toFixed(2))) : '',
       comprimento: 'comprimento' in item ? String(Number((item.comprimento / unitConfig.conversion).toFixed(2))) : '',
+      espessuraMm: 'espessuraMm' in item && item.espessuraMm ? String(item.espessuraMm) : '',
       ml: 'ml' in item ? String(item.ml) : '',
       qtd: 'qtd' in item ? String(item.qtd) : '',
       discount: item.discount && item.discount > 0 ? String(item.discount) : '',
+      finMode: 'mode' in item ? item.mode : 'per_linear_meter',
+      spacingCm: 'spacingCm' in item && item.spacingCm ? String(item.spacingCm) : '50',
     });
   };
 
-  const handleFormChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormState((prev) => ({ ...prev, [name]: value }));
   };
@@ -132,7 +158,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
     }
     const discount = rawDiscount && rawDiscount > 0 ? rawDiscount : undefined;
 
-    const currentItems = materials[activeTab];
+    const currentItems = materials[activeTab] ?? [];
     const hasDuplicateName = currentItems.some(
       (item) => item.id !== editingId && item.nome.trim().toLowerCase() === nome.toLowerCase()
     );
@@ -159,6 +185,28 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
         ? materials[activeTab].map((m) => (m.id === editingId ? nextItem : m))
         : [...materials[activeTab], nextItem];
       setMaterials(activeTab, nextList);
+    } else if (activeTab === 'chapas') {
+      const larguraRaw = parseNum(formState.largura);
+      const comprimentoRaw = parseNum(formState.comprimento);
+      if (larguraRaw <= 0 || comprimentoRaw <= 0) {
+        showToast(t('toast_validation_material'), 'error');
+        return;
+      }
+      const espessura = formState.espessuraMm.trim() ? parseNum(formState.espessuraMm) : undefined;
+      const nextItem: RigidSheetMaterial = {
+        id: editingId ?? createId('sht'),
+        nome,
+        preco,
+        largura: larguraRaw * unitConfig.conversion,
+        comprimento: comprimentoRaw * unitConfig.conversion,
+        espessuraMm: espessura && espessura > 0 ? espessura : undefined,
+        discount,
+      };
+      const chapas = materials.chapas ?? [];
+      const nextList = editingId
+        ? chapas.map((m) => (m.id === editingId ? nextItem : m))
+        : [...chapas, nextItem];
+      setMaterials('chapas', nextList);
     } else if (activeTab === 'tinta') {
       const ml = parseNum(formState.ml);
       if (ml <= 0) {
@@ -176,6 +224,25 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
         ? materials.tinta.map((m) => (m.id === editingId ? nextItem : m))
         : [...materials.tinta, nextItem];
       setMaterials('tinta', nextList);
+    } else if (activeTab === 'acabamentos') {
+      const spacing = formState.finMode === 'per_spacing_perimeter' ? parseNum(formState.spacingCm) : undefined;
+      if (formState.finMode === 'per_spacing_perimeter' && (!spacing || spacing <= 0)) {
+        showToast(t('toast_validation_material'), 'error');
+        return;
+      }
+      const nextItem: FinishingOption = {
+        id: editingId ?? createId('fin'),
+        nome,
+        mode: formState.finMode,
+        preco,
+        spacingCm: spacing,
+        discount,
+      };
+      const acabamentos = materials.acabamentos ?? [];
+      const nextList = editingId
+        ? acabamentos.map((m) => (m.id === editingId ? nextItem : m))
+        : [...acabamentos, nextItem];
+      setMaterials('acabamentos', nextList);
     } else {
       const qtd = Math.floor(parseNum(formState.qtd));
       if (qtd <= 0) {
@@ -205,10 +272,14 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
       () => {
         if (activeTab === 'vinil') {
           setMaterials('vinil', materials.vinil.filter((m) => m.id !== id));
+        } else if (activeTab === 'chapas') {
+          setMaterials('chapas', (materials.chapas ?? []).filter((m) => m.id !== id));
         } else if (activeTab === 'laminacao') {
           setMaterials('laminacao', materials.laminacao.filter((m) => m.id !== id));
         } else if (activeTab === 'tinta') {
           setMaterials('tinta', materials.tinta.filter((m) => m.id !== id));
+        } else if (activeTab === 'acabamentos') {
+          setMaterials('acabamentos', (materials.acabamentos ?? []).filter((m) => m.id !== id));
         } else {
           setMaterials('extras', materials.extras.filter((m) => m.id !== id));
         }
@@ -221,7 +292,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
     );
   };
 
-  const itemsList = materials[activeTab];
+  const itemsList = materials[activeTab] ?? [];
 
   return (
     <div
@@ -231,7 +302,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-[var(--border-color)] flex items-center justify-between bg-blue-500/5">
@@ -260,13 +331,13 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
         </div>
 
         <div className="p-6 overflow-y-auto space-y-6">
-          <div className="flex flex-wrap sm:flex-nowrap bg-[var(--bg-secondary)] rounded-xl p-1 gap-1 border border-[var(--border-color)]">
+          <div className="flex flex-wrap bg-[var(--bg-secondary)] rounded-xl p-1 gap-1 border border-[var(--border-color)]">
             {MATERIAL_TYPES.map((type) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => setActiveTab(type)}
-                className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-all ${
+                className={`flex-1 min-w-[100px] py-2 px-2.5 text-xs font-semibold rounded-lg transition-all ${
                   activeTab === type
                     ? 'bg-[var(--accent-primary)] text-white shadow-sm'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'
@@ -328,7 +399,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
                 className="modal-input"
               />
 
-              {(activeTab === 'vinil' || activeTab === 'laminacao') && (
+              {(activeTab === 'vinil' || activeTab === 'laminacao' || activeTab === 'chapas') && (
                 <>
                   <input
                     name="largura"
@@ -353,6 +424,18 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
                 </>
               )}
 
+              {activeTab === 'chapas' && (
+                <input
+                  name="espessuraMm"
+                  value={formState.espessuraMm}
+                  onChange={handleFormChange}
+                  placeholder={t('sheet_thickness_mm')}
+                  type="text"
+                  inputMode="decimal"
+                  className="modal-input"
+                />
+              )}
+
               {activeTab === 'tinta' && (
                 <input
                   name="ml"
@@ -364,6 +447,35 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
                   className="modal-input"
                   required
                 />
+              )}
+
+              {activeTab === 'acabamentos' && (
+                <>
+                  <select
+                    name="finMode"
+                    value={formState.finMode}
+                    onChange={handleFormChange}
+                    className="modal-input"
+                  >
+                    {FINISHING_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {t(m.key)}
+                      </option>
+                    ))}
+                  </select>
+                  {formState.finMode === 'per_spacing_perimeter' && (
+                    <input
+                      name="spacingCm"
+                      value={formState.spacingCm}
+                      onChange={handleFormChange}
+                      placeholder={t('spacing_cm_label')}
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                      required
+                    />
+                  )}
+                </>
               )}
 
               {activeTab === 'extras' && (
@@ -390,11 +502,16 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
               itemsList.map((mat) => {
                 let details = '';
                 if ('largura' in mat) {
+                  const thick = 'espessuraMm' in mat && mat.espessuraMm ? ` • ${mat.espessuraMm}mm` : '';
                   details = `${(mat.largura / unitConfig.conversion).toFixed(2)} x ${(
                     mat.comprimento / unitConfig.conversion
-                  ).toFixed(2)} ${unitConfig.defaultUnit}`;
+                  ).toFixed(2)} ${unitConfig.defaultUnit}${thick}`;
                 } else if ('ml' in mat) {
                   details = `${mat.ml} ml`;
+                } else if ('mode' in mat) {
+                  const modeObj = FINISHING_MODES.find((fm) => fm.value === mat.mode);
+                  const modeLabel = modeObj ? t(modeObj.key) : mat.mode;
+                  details = mat.spacingCm ? `${modeLabel} (${mat.spacingCm} cm)` : modeLabel;
                 } else if ('qtd' in mat) {
                   details = `${t('qty_short')}: ${mat.qtd}`;
                 }

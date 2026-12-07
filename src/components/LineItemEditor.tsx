@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   ChevronDown,
+  Cpu,
   DollarSign,
   Package,
   Plus,
@@ -13,13 +14,17 @@ import {
 } from 'lucide-react';
 import type {
   BillingMode,
+  BusinessSettings,
   InkMode,
   Language,
   LineItemCalculation,
   LineItemInput,
   LogisticsCatalog,
+  MachineProfile,
   MaterialsCatalog,
   RollMode,
+  SheetBillingMode,
+  SubstrateType,
   UnitKey,
 } from '@/types';
 import type { TranslatorFn } from '@/i18n';
@@ -27,6 +32,8 @@ import { UNITS } from '@/i18n';
 import { parseNonNegative, parsePositiveInt } from '@/engine/numbers';
 import { Card } from './Card';
 import { RollNestingPreview } from './RollNestingPreview';
+import { SheetNestingPreview } from './SheetNestingPreview';
+import { QuantityTiersCard } from './QuantityTiersCard';
 
 interface LineItemEditorProps {
   item: LineItemInput;
@@ -34,7 +41,10 @@ interface LineItemEditorProps {
   calc: LineItemCalculation;
   materials: MaterialsCatalog;
   logistics: LogisticsCatalog;
+  machines: MachineProfile[];
+  businessSettings: BusinessSettings;
   onChange: (updater: (prev: LineItemInput) => LineItemInput) => void;
+  onApplyTierToast: (qty: number) => void;
   onOpenMaterialsModal: () => void;
   onOpenShippingModal: () => void;
   currencySymbol: string;
@@ -124,7 +134,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   calc,
   materials,
   logistics,
+  machines,
+  businessSettings,
   onChange,
+  onApplyTierToast,
   onOpenMaterialsModal,
   onOpenShippingModal,
   currencySymbol,
@@ -191,6 +204,17 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     }));
   };
 
+  const handleApplyTier = (quantity: number, totalPrice: number, unitPrice: number) => {
+    onChange((prev) => ({
+      ...prev,
+      piecesSold: String(quantity),
+      priceSource: 'total',
+      salePrice: totalPrice.toFixed(2),
+      unitSalePrice: unitPrice.toFixed(2),
+    }));
+    onApplyTierToast(quantity);
+  };
+
   const unitOptions: { value: UnitKey; label: string }[] = [
     { value: 'metric', label: t('unit_metric') },
     { value: 'cm', label: t('unit_cm') },
@@ -199,11 +223,19 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     { value: 'feet', label: t('unit_feet') },
   ];
 
-  const activeNesting = calc.costs.breakdown.vinil?.nesting ?? calc.costs.breakdown.lamination?.nesting ?? null;
-  const activeNestingMaterialName =
+  const selectedMachine = machines.find((m) => m.id === item.machineId);
+  const activeRollNesting =
+    item.substrateType === 'roll'
+      ? calc.costs.breakdown.vinil?.nesting ?? calc.costs.breakdown.lamination?.nesting ?? null
+      : null;
+  const activeRollNestingName =
     calc.costs.breakdown.vinil?.nesting
       ? calc.costs.breakdown.vinil.name
       : calc.costs.breakdown.lamination?.name ?? '';
+
+  const activeSheetNesting =
+    item.substrateType === 'sheet' ? calc.costs.breakdown.sheet?.nesting ?? null : null;
+  const activeSheetNestingName = calc.costs.breakdown.sheet?.name ?? '';
 
   return (
     <div className="space-y-6">
@@ -281,7 +313,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mt-4 items-end">
           <div>
             <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_pieces">
               {t('pieces_qty')}
@@ -297,28 +329,37 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-2 flex flex-wrap gap-3">
-            <div className="flex-1 min-w-[140px] px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
-              <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
-                {t('total_printed_area')}
-              </div>
-              <div className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
-                {calc.printedAreaM2.toFixed(3)} m²
-              </div>
+          <label className="h-10 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={item.doubleSided}
+              onChange={(e) => handleField('doubleSided', e.target.checked)}
+              className="w-4 h-4 accent-[var(--accent-primary)] rounded"
+            />
+            <span className="truncate">{t('double_sided')}</span>
+          </label>
+
+          <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
+            <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+              {t('total_printed_area')}
             </div>
-            <div className="flex-1 min-w-[140px] px-3.5 py-2 rounded-lg bg-blue-500/5 border border-blue-500/20">
-              <div className="text-[10px] font-bold uppercase text-[var(--accent-primary)]">
-                {t('billed_roll_area')}
-              </div>
-              <div className="text-sm font-bold text-[var(--accent-primary)] tabular-nums">
-                {calc.billedAreaM2.toFixed(3)} m²
-              </div>
+            <div className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+              {calc.printedAreaM2.toFixed(3)} m²
+            </div>
+          </div>
+
+          <div className="px-3.5 py-2 rounded-lg bg-blue-500/5 border border-blue-500/20">
+            <div className="text-[10px] font-bold uppercase text-[var(--accent-primary)]">
+              {t('billed_roll_area')}
+            </div>
+            <div className="text-sm font-bold text-[var(--accent-primary)] tabular-nums">
+              {calc.billedAreaM2.toFixed(3)} m²
             </div>
           </div>
         </div>
       </Card>
 
-      {/* 2. Materials & Nesting */}
+      {/* 2. Materials, Rigid Sheets, Machine, Finishings & Nesting */}
       <Card
         title={t('materials_title')}
         icon={<Package className="w-4 h-4" />}
@@ -333,15 +374,58 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           </button>
         }
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <SelectById
-            id="selected_vinil"
-            label={t('vinyl')}
-            value={item.vinilId}
-            onChange={(val) => handleField('vinilId', val)}
-            options={materials.vinil}
-            emptyLabel={t('select_none')}
-          />
+        {/* Substrate Type Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-[var(--border-color)]">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            {t('substrate_type')}
+          </span>
+          <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => handleField('substrateType', 'roll' as SubstrateType)}
+              className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
+                item.substrateType === 'roll'
+                  ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {t('substrate_roll')}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleField('substrateType', 'sheet' as SubstrateType)}
+              className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
+                item.substrateType === 'sheet'
+                  ? 'bg-purple-600 text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {t('substrate_sheet')}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {item.substrateType === 'roll' ? (
+            <SelectById
+              id="selected_vinil"
+              label={t('vinyl')}
+              value={item.vinilId}
+              onChange={(val) => handleField('vinilId', val)}
+              options={materials.vinil}
+              emptyLabel={t('select_none')}
+            />
+          ) : (
+            <SelectById
+              id="selected_sheet"
+              label={t('rigid_sheet')}
+              value={item.sheetId}
+              onChange={(val) => handleField('sheetId', val)}
+              options={materials.chapas ?? []}
+              emptyLabel={t('select_none')}
+            />
+          )}
+
           <SelectById
             id="selected_lamination"
             label={t('lamination')}
@@ -350,6 +434,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             options={materials.laminacao}
             emptyLabel={t('select_none')}
           />
+
           <SelectById
             id="selected_ink"
             label={t('ink')}
@@ -358,42 +443,111 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             options={materials.tinta}
             emptyLabel={t('select_none')}
           />
+
+          <SelectById
+            id="selected_machine"
+            label={t('machine_select')}
+            value={item.machineId}
+            onChange={(val) => handleField('machineId', val)}
+            options={machines}
+            emptyLabel={t('select_none')}
+          />
         </div>
 
-        {/* Roll Mode & Nesting Controls */}
-        <div className="mt-5 pt-4 border-t border-[var(--border-color)] space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              {t('roll_mode_label')}
-            </span>
-            <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => handleField('rollMode', 'roll_nesting' as RollMode)}
-                className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
-                  item.rollMode === 'roll_nesting'
-                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t('roll_mode_nesting')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleField('rollMode', 'net_area' as RollMode)}
-                className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
-                  item.rollMode === 'net_area'
-                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t('roll_mode_net')}
-              </button>
+        {selectedMachine && (
+          <div className="mt-3 px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+              <Cpu className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <span>
+                <strong>{selectedMachine.nome}</strong> •{' '}
+                {calc.costs.breakdown.machine
+                  ? `${Math.round(calc.costs.breakdown.machine.totalHours * 60)} min`
+                  : ''}{' '}
+                • <strong className="text-[var(--text-primary)]">{formatCurrency(calc.costs.machine)}</strong>
+              </span>
             </div>
+            {selectedMachine.defaultInkMlPerM2 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChange((prev) => ({
+                    ...prev,
+                    inkMode: 'ml_per_m2',
+                    inkValue: String(selectedMachine.defaultInkMlPerM2),
+                  }))
+                }
+                className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline"
+              >
+                {t('apply_machine_ink', { ml: selectedMachine.defaultInkMlPerM2 })}
+              </button>
+            )}
           </div>
+        )}
+
+        {/* Roll or Sheet Nesting Controls */}
+        <div className="mt-5 pt-4 border-t border-[var(--border-color)] space-y-4">
+          {item.substrateType === 'roll' ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                {t('roll_mode_label')}
+              </span>
+              <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleField('rollMode', 'roll_nesting' as RollMode)}
+                  className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
+                    item.rollMode === 'roll_nesting'
+                      ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {t('roll_mode_nesting')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleField('rollMode', 'net_area' as RollMode)}
+                  className={`px-3 py-1.5 rounded-md font-semibold transition-all ${
+                    item.rollMode === 'net_area'
+                      ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {t('roll_mode_net')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                {t('sheet_billing_label')}
+              </span>
+              <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+                {(['full_sheet', 'fractional_sheet', 'net_area'] as SheetBillingMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => handleField('sheetBillingMode', mode)}
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition-all ${
+                      item.sheetBillingMode === mode
+                        ? 'bg-purple-600 text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {t(
+                      mode === 'full_sheet'
+                        ? 'sheet_billing_full'
+                        : mode === 'fractional_sheet'
+                        ? 'sheet_billing_fractional'
+                        : 'sheet_billing_net'
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-            {item.rollMode === 'roll_nesting' && (
+            {(item.substrateType === 'sheet' || item.rollMode === 'roll_nesting') && (
               <>
                 <div>
                   <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
@@ -436,7 +590,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                 className="w-full h-9 px-3 text-sm"
               />
             </div>
-            {item.rollMode === 'roll_nesting' && (
+            {(item.substrateType === 'sheet' || item.rollMode === 'roll_nesting') && (
               <label className="h-9 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -449,11 +603,20 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             )}
           </div>
 
-          {item.rollMode === 'roll_nesting' && activeNesting && (
+          {item.substrateType === 'roll' && item.rollMode === 'roll_nesting' && activeRollNesting && (
             <RollNestingPreview
-              nesting={activeNesting}
+              nesting={activeRollNesting}
               piecesSold={piecesSold}
-              materialName={activeNestingMaterialName}
+              materialName={activeRollNestingName}
+              t={t}
+            />
+          )}
+
+          {item.substrateType === 'sheet' && activeSheetNesting && (
+            <SheetNestingPreview
+              nesting={activeSheetNesting}
+              piecesSold={piecesSold}
+              materialName={activeSheetNestingName}
               t={t}
             />
           )}
@@ -507,6 +670,92 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Finishings */}
+        <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
+          <div className="flex items-center justify-between mb-3">
+            <label className="text-xs font-bold uppercase text-[var(--text-secondary)] tracking-wider">
+              {t('finishings_title')}
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  finishings: [...(prev.finishings ?? []), { finishingId: '', qty: '1' }],
+                }))
+              }
+              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t('add_finishing')}</span>
+            </button>
+          </div>
+
+          {(item.finishings ?? []).length > 0 && (
+            <div className="space-y-2.5">
+              {(item.finishings ?? []).map((fin, idx) => {
+                const finCalc = calc.costs.breakdown.finishings.find((b) => b.finishingId === fin.finishingId);
+                return (
+                  <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2.5 items-center">
+                    <div className="flex-1 min-w-[180px]">
+                      <SelectById
+                        id={`fin_mat_${idx}`}
+                        value={fin.finishingId}
+                        onChange={(val) =>
+                          onChange((prev) => ({
+                            ...prev,
+                            finishings: (prev.finishings ?? []).map((f, i) =>
+                              i === idx ? { ...f, finishingId: val } : f
+                            ),
+                          }))
+                        }
+                        options={materials.acabamentos ?? []}
+                        emptyLabel={t('select_none')}
+                      />
+                    </div>
+                    <div className="w-20">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={fin.qty}
+                        placeholder="1"
+                        onChange={(e) =>
+                          onChange((prev) => ({
+                            ...prev,
+                            finishings: (prev.finishings ?? []).map((f, i) =>
+                              i === idx ? { ...f, qty: e.target.value } : f
+                            ),
+                          }))
+                        }
+                        className="w-full h-10 px-2.5 text-sm text-center"
+                      />
+                    </div>
+                    {finCalc && (
+                      <span className="text-xs font-semibold text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
+                        {finCalc.computedUnits.toFixed(1)} {finCalc.unitLabel} ={' '}
+                        <strong className="text-[var(--text-primary)]">{formatCurrency(finCalc.totalCost)}</strong>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange((prev) => ({
+                          ...prev,
+                          finishings: (prev.finishings ?? []).filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="p-2 text-[var(--text-muted)] hover:text-red-500 rounded-lg hover:bg-red-500/10"
+                      aria-label={t('delete_action')}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Extras */}
@@ -610,7 +859,6 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         }
       >
         <div className="space-y-4">
-          {/* Labor */}
           <div className="p-3.5 rounded-xl bg-[var(--bg-tertiary)]/40 border border-[var(--border-color)]">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
@@ -652,7 +900,6 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             </div>
           </div>
 
-          {/* Shipping & Packaging */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-3.5 rounded-xl bg-[var(--bg-tertiary)]/40 border border-[var(--border-color)] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -712,7 +959,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         </div>
       </Card>
 
-      {/* 4. Item Pricing */}
+      {/* 4. Item Pricing & Quantity Tiers */}
       <Card title={t('item_pricing_title')} icon={<DollarSign className="w-4 h-4" />}>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
           <div>
@@ -816,6 +1063,17 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             )
           )}
         </div>
+
+        <QuantityTiersCard
+          item={item}
+          materials={materials}
+          logistics={logistics}
+          machines={machines}
+          businessSettings={businessSettings}
+          onApplyTier={handleApplyTier}
+          formatCurrency={formatCurrency}
+          t={t}
+        />
       </Card>
     </div>
   );

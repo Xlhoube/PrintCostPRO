@@ -9,8 +9,10 @@ import type { TranslatorFn } from '@/i18n';
 import { UNITS } from '@/i18n/constants';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
 
+export type ReportType = 'client' | 'internal' | 'production';
+
 export interface BuildReportHtmlParams {
-  reportType: 'client' | 'internal';
+  reportType: ReportType;
   draft: QuoteDraft;
   result: QuoteCalculationResult;
   companyProfile: CompanyProfile;
@@ -55,6 +57,7 @@ export function buildReportHtml({
   t,
 }: BuildReportHtmlParams): string {
   const isInternal = reportType === 'internal';
+  const isProduction = reportType === 'production';
   const locale = getLocaleForLang(lang);
   const fmt = (val: number) => escapeHtml(formatCurrency(val, currency, lang));
   const safeLogo = getSafeRasterLogoUrl(companyProfile.logoDataUrl);
@@ -65,44 +68,136 @@ export function buildReportHtml({
     ? new Date(`${draft.validUntil}T00:00:00`).toLocaleDateString(locale)
     : '-';
 
-  const companyDetailsParts = [
-    companyProfile.taxId ? `${t('company_tax_id_label')}: ${companyProfile.taxId}` : '',
-    companyProfile.address,
-    companyProfile.email,
-    companyProfile.phone,
-    companyProfile.iban ? `IBAN: ${companyProfile.iban}` : '',
-  ]
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const companyDetailsParts = isProduction
+    ? []
+    : [
+        companyProfile.taxId ? `${t('company_tax_id_label')}: ${companyProfile.taxId}` : '',
+        companyProfile.address,
+        companyProfile.email,
+        companyProfile.phone,
+        companyProfile.iban ? `IBAN: ${companyProfile.iban}` : '',
+      ]
+        .map((s) => s.trim())
+        .filter(Boolean);
 
-  const clientDetailsParts = [
-    draft.clientTaxId ? `${t('client_tax_id')}: ${draft.clientTaxId}` : '',
-    draft.clientEmail,
-    draft.clientPhone,
-  ]
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const clientDetailsParts = isProduction
+    ? []
+    : [
+        draft.clientTaxId ? `${t('client_tax_id')}: ${draft.clientTaxId}` : '',
+        draft.clientEmail,
+        draft.clientPhone,
+      ]
+        .map((s) => s.trim())
+        .filter(Boolean);
 
-  const itemsRowsHtml = result.items
-    .map((item, index) => {
-      const unitMeta = UNITS[item.unit] ?? UNITS.metric;
-      const itemTitle = item.name.trim() || `${t('item_default_name')} #${index + 1}`;
-      const dimsText =
-        item.width > 0 && item.height > 0
-          ? `${item.width} × ${item.height} ${unitMeta.defaultUnit} (${item.printedAreaM2.toFixed(2)} m²)`
-          : '-';
+  const docBadgeText = isProduction
+    ? t('pdf_production_title')
+    : isInternal
+    ? t('pdf_internal_title')
+    : t('pdf_quote_title');
 
-      return `<tr>
-        <td>
-          <div class="item-title">${escapeHtml(itemTitle)}</div>
-        </td>
-        <td class="text-right muted">${escapeHtml(dimsText)}</td>
-        <td class="text-right">${item.piecesSold} ${escapeHtml(t('pieces_short'))}</td>
-        <td class="text-right num">${fmt(item.pricing.unitSalePrice)}</td>
-        <td class="text-right num strong">${fmt(item.pricing.totalSalePrice)}</td>
-      </tr>`;
-    })
-    .join('');
+  const badgeBg = isProduction ? '#dcfce7' : isInternal ? '#fef3c7' : '#dbeafe';
+  const badgeColor = isProduction ? '#166534' : isInternal ? '#b45309' : '#1d4ed8';
+
+  const clientItemsRowsHtml = !isProduction
+    ? result.items
+        .map((item, index) => {
+          const unitMeta = UNITS[item.unit] ?? UNITS.metric;
+          const itemTitle = item.name.trim() || `${t('item_default_name')} #${index + 1}`;
+          const dimsText =
+            item.width > 0 && item.height > 0
+              ? `${item.width} × ${item.height} ${unitMeta.defaultUnit} (${item.printedAreaM2.toFixed(2)} m²)`
+              : '-';
+          const doubleBadge = item.doubleSided
+            ? ` <span class="badge-2sided">${escapeHtml(t('double_sided'))}</span>`
+            : '';
+
+          return `<tr>
+            <td>
+              <div class="item-title">${escapeHtml(itemTitle)}${doubleBadge}</div>
+            </td>
+            <td class="text-right muted">${escapeHtml(dimsText)}</td>
+            <td class="text-right">${item.piecesSold} ${escapeHtml(t('pieces_short'))}</td>
+            <td class="text-right num">${fmt(item.pricing.unitSalePrice)}</td>
+            <td class="text-right num strong">${fmt(item.pricing.totalSalePrice)}</td>
+          </tr>`;
+        })
+        .join('')
+    : '';
+
+  const productionItemsHtml = isProduction
+    ? result.items
+        .map((item, index) => {
+          const unitMeta = UNITS[item.unit] ?? UNITS.metric;
+          const itemTitle = item.name.trim() || `${t('item_default_name')} #${index + 1}`;
+          const b = item.costs.breakdown;
+          const dimsText =
+            item.width > 0 && item.height > 0
+              ? `${item.width} × ${item.height} ${unitMeta.defaultUnit} (${item.printedAreaM2.toFixed(2)} m²)`
+              : '-';
+
+          const specs: string[] = [];
+          if (b.vinil) {
+            const nest = b.vinil.nesting?.fitsOnRoll
+              ? `${b.vinil.nesting.linearMeters.toFixed(2)} m (${b.vinil.nesting.piecesAcross}×${b.vinil.nesting.rows}, ${
+                  b.vinil.nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')
+                })`
+              : `${b.vinil.billedAreaM2.toFixed(2)} m²`;
+            specs.push(`<li><strong>${escapeHtml(t('vinyl'))}:</strong> ${escapeHtml(b.vinil.name)} — ${escapeHtml(nest)}</li>`);
+          }
+          if (b.sheet) {
+            const nest = b.sheet.nesting?.fitsOnSheet
+              ? `${b.sheet.nesting.sheetsNeeded} ch. (${b.sheet.nesting.piecesPerSheet}/${t('pieces_short')} ch., ${
+                  b.sheet.nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')
+                })`
+              : `${b.sheet.billedAreaM2.toFixed(2)} m²`;
+            specs.push(`<li><strong>${escapeHtml(t('rigid_sheet'))}:</strong> ${escapeHtml(b.sheet.name)} — ${escapeHtml(nest)}</li>`);
+          }
+          if (b.lamination) {
+            specs.push(`<li><strong>${escapeHtml(t('lamination'))}:</strong> ${escapeHtml(b.lamination.name)} (${escapeHtml(b.lamination.billedAreaM2.toFixed(2))} m²)</li>`);
+          }
+          if (b.machine) {
+            const totalMin = Math.round(b.machine.totalHours * 60);
+            specs.push(`<li><strong>${escapeHtml(t('machine_select'))}:</strong> ${escapeHtml(b.machine.name)} (~${escapeHtml(totalMin)} min)</li>`);
+          }
+          if (b.ink) {
+            specs.push(`<li><strong>${escapeHtml(t('ink'))}:</strong> ${escapeHtml(b.ink.name)} (~${escapeHtml(b.ink.totalMl.toFixed(1))} ml)</li>`);
+          }
+          for (const fin of b.finishings) {
+            specs.push(
+              `<li><strong>${escapeHtml(t('finishing_label'))}:</strong> ${escapeHtml(fin.name)} (${escapeHtml(
+                Number(fin.computedUnits.toFixed(2))
+              )} ${escapeHtml(fin.unitLabel)})</li>`
+            );
+          }
+          for (const ex of b.extras) {
+            specs.push(`<li><strong>${escapeHtml(t('extra'))}:</strong> ${escapeHtml(ex.name)} (${escapeHtml(ex.totalQty)} un.)</li>`);
+          }
+          if (b.packaging) {
+            specs.push(`<li><strong>${escapeHtml(t('packaging_label'))}:</strong> ${escapeHtml(b.packaging.name)} (${escapeHtml(b.packaging.totalQty)} un.)</li>`);
+          }
+          if (b.shipping) {
+            specs.push(`<li><strong>${escapeHtml(t('shipping_label'))}:</strong> ${escapeHtml(b.shipping.name)}</li>`);
+          }
+
+          return `<div class="internal-item-card">
+            <div class="internal-item-header">
+              <span>#${index + 1} ${escapeHtml(itemTitle)} ${
+            item.doubleSided ? `• ${escapeHtml(t('double_sided'))}` : ''
+          }</span>
+              <span>${escapeHtml(dimsText)} • <strong>${item.piecesSold} ${escapeHtml(t('pieces_short'))}</strong></span>
+            </div>
+            <div style="padding: 10px 14px;">
+              ${
+                specs.length > 0
+                  ? `<ul style="margin: 0; padding-left: 18px; line-height: 1.65;">${specs.join('')}</ul>`
+                  : `<p class="muted small" style="margin: 0;">${escapeHtml(t('add_materials_prompt'))}</p>`
+              }
+            </div>
+          </div>`;
+        })
+        .join('')
+    : '';
 
   const internalBreakdownHtml = isInternal
     ? result.items
@@ -121,6 +216,19 @@ export function buildReportHtml({
               <td class="text-right">${escapeHtml(b.vinil.billedAreaM2.toFixed(2))} m²${escapeHtml(nestingInfo)}</td>
               <td class="text-right num">${fmt(b.vinil.pricePerM2)}/m²</td>
               <td class="text-right num strong">${fmt(item.costs.vinil)}${disc}</td>
+            </tr>`);
+          }
+
+          if (b.sheet && item.costs.sheet > 0) {
+            const nestInfo = b.sheet.nesting?.fitsOnSheet
+              ? ` • ${b.sheet.nesting.sheetsNeeded} ch. (${t('nesting_waste')}: ${b.sheet.nesting.wastePercent.toFixed(1)}%)`
+              : '';
+            const disc = b.sheet.discount ? ` <span class="badge-disc">(-${escapeHtml(b.sheet.discount)}%)</span>` : '';
+            rows.push(`<tr>
+              <td>${escapeHtml(t('rigid_sheet'))}: ${escapeHtml(b.sheet.name)}</td>
+              <td class="text-right">${escapeHtml(b.sheet.billedAreaM2.toFixed(2))} m²${escapeHtml(nestInfo)}</td>
+              <td class="text-right num">${fmt(b.sheet.pricePerM2)}/m²</td>
+              <td class="text-right num strong">${fmt(item.costs.sheet)}${disc}</td>
             </tr>`);
           }
 
@@ -144,6 +252,16 @@ export function buildReportHtml({
             </tr>`);
           }
 
+          for (const fin of b.finishings) {
+            const disc = fin.discount ? ` <span class="badge-disc">(-${escapeHtml(fin.discount)}%)</span>` : '';
+            rows.push(`<tr>
+              <td>${escapeHtml(t('finishing_label'))}: ${escapeHtml(fin.name)}</td>
+              <td class="text-right">${escapeHtml(fin.computedUnits.toFixed(2))} ${escapeHtml(fin.unitLabel)}</td>
+              <td class="text-right num">${fmt(fin.unitPrice)}</td>
+              <td class="text-right num strong">${fmt(fin.totalCost)}${disc}</td>
+            </tr>`);
+          }
+
           for (const extra of b.extras) {
             const disc = extra.discount ? ` <span class="badge-disc">(-${escapeHtml(extra.discount)}%)</span>` : '';
             const modeLabel = extra.mode === 'per_job' ? t('billing_per_job') : t('billing_per_unit');
@@ -152,6 +270,15 @@ export function buildReportHtml({
               <td class="text-right">${escapeHtml(extra.totalQty)} (${escapeHtml(modeLabel)})</td>
               <td class="text-right num">${fmt(extra.pricePerUnit)}</td>
               <td class="text-right num strong">${fmt(extra.totalCost)}${disc}</td>
+            </tr>`);
+          }
+
+          if (b.machine && item.costs.machine > 0) {
+            rows.push(`<tr>
+              <td>${escapeHtml(t('machine_cost_label'))}: ${escapeHtml(b.machine.name)}</td>
+              <td class="text-right">${escapeHtml((b.machine.totalHours * 60).toFixed(0))} min</td>
+              <td class="text-right num">${fmt(b.machine.hourlyCost)}/h</td>
+              <td class="text-right num strong">${fmt(item.costs.machine)}</td>
             </tr>`);
           }
 
@@ -183,6 +310,15 @@ export function buildReportHtml({
               <td class="text-right">${escapeHtml(b.packaging.totalQty)} (${escapeHtml(modeLabel)})</td>
               <td class="text-right num">${fmt(b.packaging.pricePerUnit)}</td>
               <td class="text-right num strong">${fmt(item.costs.packaging)}${disc}</td>
+            </tr>`);
+          }
+
+          if (item.costs.overhead > 0) {
+            rows.push(`<tr>
+              <td>${escapeHtml(t('overhead_label'))}</td>
+              <td class="text-right">${escapeHtml(b.overheadPercent.toFixed(1))}%</td>
+              <td class="text-right num">-</td>
+              <td class="text-right num strong">${fmt(item.costs.overhead)}</td>
             </tr>`);
           }
 
@@ -222,7 +358,7 @@ export function buildReportHtml({
 <html lang="${escapeHtml(lang)}">
 <head>
   <meta charset="UTF-8" />
-  <title>${escapeHtml(isInternal ? t('pdf_internal_title') : t('pdf_quote_title'))} - ${escapeHtml(draft.quoteNumber)}</title>
+  <title>${escapeHtml(docBadgeText)} - ${escapeHtml(draft.quoteNumber)}</title>
   <style>
     @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
@@ -254,50 +390,24 @@ export function buildReportHtml({
       padding-bottom: 16px;
       margin-bottom: 20px;
     }
-    .brand {
-      display: flex;
-      align-items: flex-start;
-      gap: 14px;
-    }
-    .brand-logo {
-      max-height: 64px;
-      max-width: 180px;
-      object-fit: contain;
-      border-radius: 6px;
-    }
-    .company-name {
-      font-size: 20px;
-      font-weight: 800;
-      color: #0f172a;
-      margin: 0 0 4px 0;
-    }
+    .brand { display: flex; align-items: flex-start; gap: 14px; }
+    .brand-logo { max-height: 64px; max-width: 180px; object-fit: contain; border-radius: 6px; }
+    .company-name { font-size: 20px; font-weight: 800; color: #0f172a; margin: 0 0 4px 0; }
     .doc-badge {
       display: inline-block;
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: ${isInternal ? '#b45309' : '#1d4ed8'};
-      background: ${isInternal ? '#fef3c7' : '#dbeafe'};
+      color: ${badgeColor};
+      background: ${badgeBg};
       padding: 3px 8px;
       border-radius: 4px;
       margin-bottom: 6px;
     }
-    .company-meta {
-      font-size: 11px;
-      color: #475569;
-      line-height: 1.45;
-    }
-    .meta-box {
-      text-align: right;
-      font-size: 12px;
-      min-width: 180px;
-    }
-    .meta-box .ref {
-      font-size: 16px;
-      font-weight: 800;
-      color: #0f172a;
-    }
+    .company-meta { font-size: 11px; color: #475569; line-height: 1.45; }
+    .meta-box { text-align: right; font-size: 12px; min-width: 180px; }
+    .meta-box .ref { font-size: 16px; font-weight: 800; color: #0f172a; }
     .client-card {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
@@ -316,21 +426,13 @@ export function buildReportHtml({
       color: #64748b;
       margin-bottom: 4px;
     }
-    .client-title {
-      font-size: 16px;
-      font-weight: 700;
-      color: #0f172a;
-    }
+    .client-title { font-size: 16px; font-weight: 700; color: #0f172a; }
     .muted { color: #64748b; }
     .small { font-size: 11px; }
     .strong { font-weight: 700; }
     .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .text-right { text-align: right; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 20px;
-    }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
     th {
       background: #f1f5f9;
       color: #334155;
@@ -342,16 +444,19 @@ export function buildReportHtml({
       text-align: left;
       border-bottom: 2px solid #cbd5e1;
     }
-    td {
-      padding: 10px;
-      border-bottom: 1px solid #e2e8f0;
-      vertical-align: top;
-    }
+    td { padding: 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
     .item-title { font-weight: 600; color: #0f172a; }
-    .internal-section {
-      margin-top: 8px;
-      margin-bottom: 20px;
+    .badge-2sided {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #e0e7ff;
+      color: #3730a3;
+      margin-left: 6px;
     }
+    .internal-section { margin-top: 8px; margin-bottom: 20px; }
     .internal-section h3 {
       font-size: 13px;
       text-transform: uppercase;
@@ -390,21 +495,9 @@ export function buildReportHtml({
       margin-top: 8px;
       page-break-inside: avoid;
     }
-    .total-box {
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 12px 14px;
-      background: #ffffff;
-    }
-    .total-box.highlight {
-      background: #eff6ff;
-      border-color: #93c5fd;
-    }
-    .total-box .val {
-      font-size: 18px;
-      font-weight: 800;
-      margin-top: 2px;
-    }
+    .total-box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; background: #ffffff; }
+    .total-box.highlight { background: #eff6ff; border-color: #93c5fd; }
+    .total-box .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
     .internal-profit-bar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -416,6 +509,29 @@ export function buildReportHtml({
       border-radius: 8px;
       page-break-inside: avoid;
     }
+    .checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+    .checklist-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+    }
+    .checkbox-box {
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid #475569;
+      border-radius: 3px;
+      display: inline-block;
+    }
     .notes-box {
       margin-top: 16px;
       padding: 12px 14px;
@@ -426,10 +542,7 @@ export function buildReportHtml({
       font-size: 12px;
       page-break-inside: avoid;
     }
-    .notes-box.internal {
-      background: #fffbeb;
-      border-color: #fde68a;
-    }
+    .notes-box.internal { background: #fffbeb; border-color: #fde68a; }
     .spacer { flex: 1; }
     .footer {
       margin-top: 24px;
@@ -447,7 +560,7 @@ export function buildReportHtml({
       <div class="brand">
         ${safeLogo ? `<img src="${safeLogo}" alt="Logo" class="brand-logo" />` : INLINE_FALLBACK_LOGO_SVG}
         <div>
-          <div class="doc-badge">${escapeHtml(isInternal ? t('pdf_internal_title') : t('pdf_quote_title'))}</div>
+          <div class="doc-badge">${escapeHtml(docBadgeText)}</div>
           <h1 class="company-name">${escapeHtml(companyName)}</h1>
           ${
             companyDetailsParts.length > 0
@@ -481,20 +594,36 @@ export function buildReportHtml({
       </div>
     </section>
 
-    <table>
-      <thead>
-        <tr>
-          <th>${escapeHtml(t('pdf_item_col'))}</th>
-          <th class="text-right">${escapeHtml(t('pdf_dims_col'))}</th>
-          <th class="text-right">${escapeHtml(t('pdf_qty_col'))}</th>
-          <th class="text-right">${escapeHtml(t('pdf_unit_price_col'))}</th>
-          <th class="text-right">${escapeHtml(t('pdf_subtotal_col'))}</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${itemsRowsHtml}
-      </tbody>
-    </table>
+    ${
+      isProduction
+        ? `<section class="internal-section">
+            ${productionItemsHtml}
+            <div style="margin-top: 16px;">
+              <div class="section-label">${escapeHtml(t('pdf_checklist_title'))}</div>
+              <div class="checklist-grid">
+                <div class="checklist-item"><span class="checkbox-box"></span><span>${escapeHtml(t('check_print'))}</span></div>
+                <div class="checklist-item"><span class="checkbox-box"></span><span>${escapeHtml(t('check_lamination'))}</span></div>
+                <div class="checklist-item"><span class="checkbox-box"></span><span>${escapeHtml(t('check_finishing'))}</span></div>
+                <div class="checklist-item"><span class="checkbox-box"></span><span>${escapeHtml(t('check_qc'))}</span></div>
+                <div class="checklist-item"><span class="checkbox-box"></span><span>${escapeHtml(t('check_shipping'))}</span></div>
+              </div>
+            </div>
+          </section>`
+        : `<table>
+            <thead>
+              <tr>
+                <th>${escapeHtml(t('pdf_item_col'))}</th>
+                <th class="text-right">${escapeHtml(t('pdf_dims_col'))}</th>
+                <th class="text-right">${escapeHtml(t('pdf_qty_col'))}</th>
+                <th class="text-right">${escapeHtml(t('pdf_unit_price_col'))}</th>
+                <th class="text-right">${escapeHtml(t('pdf_subtotal_col'))}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${clientItemsRowsHtml}
+            </tbody>
+          </table>`
+    }
 
     ${
       isInternal
@@ -526,23 +655,34 @@ export function buildReportHtml({
         : ''
     }
 
-    <section class="totals-grid">
-      <div class="total-box">
-        <div class="section-label">${escapeHtml(t('subtotal_ex_tax'))}</div>
-        <div class="val num">${fmt(result.totalSalePrice)}</div>
-      </div>
-      <div class="total-box">
-        <div class="section-label">${escapeHtml(t('tax_amount'))} (${escapeHtml(result.taxRate.toFixed(1))}%)</div>
-        <div class="val num">${fmt(result.taxAmount)}</div>
-      </div>
-      <div class="total-box highlight">
-        <div class="section-label" style="color: #1d4ed8;">${escapeHtml(t('final_price_inc_tax'))}</div>
-        <div class="val num" style="color: #1d4ed8;">${fmt(result.totalPriceWithTax)}</div>
-      </div>
-    </section>
+    ${
+      !isProduction
+        ? `${
+            result.clientDiscountAmount > 0
+              ? `<div style="text-align: right; font-size: 12px; color: #059669; font-weight: 600; margin-bottom: 6px;">
+                  ${escapeHtml(t('gross_subtotal'))}: ${fmt(result.grossSalePrice)} • ${escapeHtml(t('client_discount_applied'))} (-${escapeHtml(result.clientDiscountPct.toFixed(1))}%): -${fmt(result.clientDiscountAmount)}
+                </div>`
+              : ''
+          }
+          <section class="totals-grid">
+            <div class="total-box">
+              <div class="section-label">${escapeHtml(t('subtotal_ex_tax'))}</div>
+              <div class="val num">${fmt(result.totalSalePrice)}</div>
+            </div>
+            <div class="total-box">
+              <div class="section-label">${escapeHtml(t('tax_amount'))} (${escapeHtml(result.taxRate.toFixed(1))}%)</div>
+              <div class="val num">${fmt(result.taxAmount)}</div>
+            </div>
+            <div class="total-box highlight">
+              <div class="section-label" style="color: #1d4ed8;">${escapeHtml(t('final_price_inc_tax'))}</div>
+              <div class="val num" style="color: #1d4ed8;">${fmt(result.totalPriceWithTax)}</div>
+            </div>
+          </section>`
+        : ''
+    }
 
     ${
-      clientTermsCombined
+      !isProduction && clientTermsCombined
         ? `<div class="notes-box">
             <div class="section-label">${escapeHtml(t('pdf_terms_title'))}</div>
             <div>${escapeHtml(clientTermsCombined)}</div>
@@ -551,7 +691,7 @@ export function buildReportHtml({
     }
 
     ${
-      isInternal && draft.internalNotes.trim()
+      (isInternal || isProduction) && draft.internalNotes.trim()
         ? `<div class="notes-box internal">
             <div class="section-label" style="color: #92400e;">${escapeHtml(t('pdf_internal_notes_title'))}</div>
             <div>${escapeHtml(draft.internalNotes.trim())}</div>
@@ -563,7 +703,7 @@ export function buildReportHtml({
       ${
         safeLogo && companyProfile.name.trim()
           ? escapeHtml(companyProfile.name.trim())
-          : `${escapeHtml(t('pdf_generated_by'))} v1.0.0`
+          : `${escapeHtml(t('pdf_generated_by'))} v2.0.0`
       }
     </footer>
   </div>

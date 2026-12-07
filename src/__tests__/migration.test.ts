@@ -8,7 +8,7 @@ describe('parseAndMigrateBackup', () => {
     expect(parseAndMigrateBackup('[]')).toEqual({ ok: false, error: 'invalid_schema' });
   });
 
-  it('migrates legacy v0.0.41 backup format into v1 schema with UUIDs and internalNotes separation', () => {
+  it('migrates legacy v0.0.41 backup format straight into v2 schema with UUIDs and internalNotes separation', () => {
     const legacyBackup = JSON.stringify({
       vinis: [{ nome: 'Oracal 641', preco: 120, largura: 1.26, comprimento: 50 }],
       laminations: [],
@@ -45,7 +45,7 @@ describe('parseAndMigrateBackup', () => {
     if (!res.ok) return;
 
     expect(res.migratedFromLegacy).toBe(true);
-    expect(res.payload.schemaVersion).toBe(1);
+    expect(res.payload.schemaVersion).toBe(2);
     expect(res.payload.materials.vinil[0].id).toBeTruthy();
     expect(res.payload.quotes).toHaveLength(1);
 
@@ -59,7 +59,7 @@ describe('parseAndMigrateBackup', () => {
     expect(q.draft.items[0].vinilId).toBe(res.payload.materials.vinil[0].id);
   });
 
-  it('parses modern v1 backup cleanly', () => {
+  it('upgrades v1 backup cleanly into v2 schema', () => {
     const v1 = JSON.stringify({
       schemaVersion: 1,
       exportedAt: '2026-12-07T00:00:00.000Z',
@@ -74,7 +74,44 @@ describe('parseAndMigrateBackup', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.migratedFromLegacy).toBe(false);
+    expect(res.payload.schemaVersion).toBe(2);
     expect(res.payload.preferences.currency).toBe('USD');
     expect(res.payload.companyProfile.name).toBe('PrintLab');
+    expect(res.payload.materials.chapas).toEqual([]);
+    expect(res.payload.materials.acabamentos).toEqual([]);
+    expect(res.payload.machines).toEqual([]);
+    expect(res.payload.clients).toEqual([]);
+  });
+
+  it('parses native v2 backup preserving clients, machines, sheets, finishings, and businessSettings', () => {
+    const v2 = JSON.stringify({
+      schemaVersion: 2,
+      exportedAt: '2026-12-07T12:00:00.000Z',
+      preferences: { lang: 'pt', unit: 'cm', currency: 'EUR', theme: 'light' },
+      companyProfile: { name: 'Gráfica PRO', taxId: '500123456', address: '', email: '', phone: '', iban: '', defaultTerms: '', logoDataUrl: '' },
+      materials: {
+        vinil: [],
+        chapas: [{ id: 'c1', nome: 'PVC 5mm', preco: 45, largura: 3.05, comprimento: 2.05, espessuraMm: 5 }],
+        laminacao: [],
+        tinta: [],
+        acabamentos: [{ id: 'f1', nome: 'Ilhoses', mode: 'per_spacing_perimeter', preco: 0.4, spacingCm: 50 }],
+        extras: [],
+      },
+      logistics: { shipping: [], packaging: [] },
+      machines: [{ id: 'm1', nome: 'UV Flatbed', hourlyCost: 35, speedM2PerHour: 15, setupMinutes: 10 }],
+      businessSettings: { overheadPercent: 12, minimumOrderPrice: 25, defaultLaborRate: 30, defaultTaxRate: 23 },
+      clients: [{ id: 'cli1', name: 'Agência Norte', company: 'Norte Lda', taxId: '', email: '', phone: '', address: '', tier: 'agency', defaultDiscountPct: 15, notes: '', createdAt: '2026-12-07T00:00:00Z' }],
+      quotes: [],
+    });
+
+    const res = parseAndMigrateBackup(v2);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.payload.schemaVersion).toBe(2);
+    expect(res.payload.materials.chapas).toHaveLength(1);
+    expect(res.payload.materials.acabamentos[0].spacingCm).toBe(50);
+    expect(res.payload.machines[0].hourlyCost).toBe(35);
+    expect(res.payload.businessSettings.overheadPercent).toBe(12);
+    expect(res.payload.clients[0].defaultDiscountPct).toBe(15);
   });
 });

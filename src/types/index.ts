@@ -3,10 +3,22 @@ export type UnitKey = 'metric' | 'cm' | 'mm' | 'inch' | 'feet';
 export type CurrencyCode = 'EUR' | 'USD' | 'BRL' | 'GBP';
 export type ThemeMode = 'light' | 'dark';
 
+export type AppTab = 'quote' | 'history' | 'clients' | 'analytics';
+
 export type BillingMode = 'per_job' | 'per_unit';
 export type RollMode = 'roll_nesting' | 'net_area';
+export type SubstrateType = 'roll' | 'sheet';
+export type SheetBillingMode = 'full_sheet' | 'fractional_sheet' | 'net_area';
 export type InkMode = 'total_ml' | 'ml_per_m2';
 export type QuoteStatus = 'draft' | 'sent' | 'approved' | 'production' | 'completed' | 'rejected';
+
+export type FinishingCalcMode =
+  | 'per_linear_meter'
+  | 'per_spacing_perimeter'
+  | 'per_m2'
+  | 'per_unit';
+
+export type ClientTier = 'retail' | 'reseller' | 'agency' | 'vip';
 
 export interface MaterialBase {
   id: string;
@@ -23,6 +35,12 @@ export interface RollMaterial extends DiscountableMaterial {
   comprimento: number; // in meters
 }
 
+export interface RigidSheetMaterial extends DiscountableMaterial {
+  largura: number; // in meters
+  comprimento: number; // in meters
+  espessuraMm?: number;
+}
+
 export interface LiquidMaterial extends DiscountableMaterial {
   ml: number;
 }
@@ -31,22 +49,59 @@ export interface UnitMaterial extends DiscountableMaterial {
   qtd: number;
 }
 
+export interface FinishingOption extends DiscountableMaterial {
+  mode: FinishingCalcMode;
+  spacingCm?: number;
+}
+
 export interface ShippingOption extends MaterialBase {}
 export interface PackagingOption extends UnitMaterial {}
 
-export type MaterialType = 'vinil' | 'laminacao' | 'tinta' | 'extras';
+export type MaterialType = 'vinil' | 'chapas' | 'laminacao' | 'tinta' | 'acabamentos' | 'extras';
 export type ShippingType = 'shipping' | 'packaging';
 
 export interface MaterialsCatalog {
   vinil: RollMaterial[];
+  chapas: RigidSheetMaterial[];
   laminacao: RollMaterial[];
   tinta: LiquidMaterial[];
+  acabamentos: FinishingOption[];
   extras: UnitMaterial[];
 }
 
 export interface LogisticsCatalog {
   shipping: ShippingOption[];
   packaging: PackagingOption[];
+}
+
+export interface MachineProfile {
+  id: string;
+  nome: string;
+  hourlyCost: number;
+  speedM2PerHour: number;
+  setupMinutes: number;
+  defaultInkMlPerM2?: number;
+}
+
+export interface BusinessSettings {
+  overheadPercent: number;
+  minimumOrderPrice: number;
+  defaultLaborRate: number;
+  defaultTaxRate: number;
+}
+
+export interface ClientRecord {
+  id: string;
+  name: string;
+  company: string;
+  taxId: string;
+  email: string;
+  phone: string;
+  address: string;
+  tier: ClientTier;
+  defaultDiscountPct: number;
+  notes: string;
+  createdAt: string;
 }
 
 export interface CompanyProfile {
@@ -80,10 +135,39 @@ export interface NestingResult {
   efficiencyPercent: number;
 }
 
+export interface SheetNestingResult {
+  fitsOnSheet: boolean;
+  exceedsSheetSize: boolean;
+  rotated: boolean;
+  sheetWidthM: number;
+  sheetHeightM: number;
+  usableWidthM: number;
+  usableHeightM: number;
+  gapM: number;
+  edgeMarginM: number;
+  itemW: number;
+  itemH: number;
+  cols: number;
+  rows: number;
+  piecesPerSheet: number;
+  sheetsNeeded: number;
+  fullSheetsAreaM2: number;
+  fractionalSheetAreaM2: number;
+  printedAreaM2: number;
+  wasteAreaM2: number;
+  wastePercent: number;
+  efficiencyPercent: number;
+}
+
 export interface SelectedExtraInput {
   materialId: string;
   qty: string;
   mode: BillingMode;
+}
+
+export interface SelectedFinishingInput {
+  finishingId: string;
+  qty: string;
 }
 
 export interface LineItemInput {
@@ -94,18 +178,25 @@ export interface LineItemInput {
   unit: UnitKey;
   piecesSold: string;
 
+  substrateType: SubstrateType;
   vinilId: string;
+  sheetId: string;
+  sheetBillingMode: SheetBillingMode;
   laminationId: string;
   rollMode: RollMode;
   rollGapMm: string;
   rollMarginMm: string;
   allowRotation: boolean;
   extraWastePct: string;
+  doubleSided: boolean;
+
+  machineId: string;
 
   inkId: string;
   inkMode: InkMode;
   inkValue: string;
 
+  finishings: SelectedFinishingInput[];
   extras: SelectedExtraInput[];
 
   laborTime: string; // minutes
@@ -128,10 +219,12 @@ export interface LineItemInput {
 export interface QuoteDraft {
   id: string | null;
   quoteNumber: string;
+  clientId: string | null;
   clientName: string;
   clientEmail: string;
   clientPhone: string;
   clientTaxId: string;
+  clientDiscountPct: string;
   status: QuoteStatus;
   validUntil: string;
   taxRate: string;
@@ -151,6 +244,18 @@ export interface ExtraBreakdownItem {
   totalCost: number;
 }
 
+export interface FinishingBreakdownItem {
+  finishingId: string;
+  name: string;
+  mode: FinishingCalcMode;
+  spacingCm?: number;
+  computedUnits: number;
+  unitLabel: 'm' | 'un' | 'm2';
+  unitPrice: number;
+  discount?: number;
+  totalCost: number;
+}
+
 export interface LineItemBreakdown {
   vinil: {
     materialId: string;
@@ -161,6 +266,18 @@ export interface LineItemBreakdown {
     billedAreaM2: number;
     discount?: number;
     nesting: NestingResult | null;
+  } | null;
+  sheet: {
+    materialId: string;
+    name: string;
+    sheetWidthM: number;
+    sheetHeightM: number;
+    espessuraMm?: number;
+    billingMode: SheetBillingMode;
+    pricePerM2: number;
+    billedAreaM2: number;
+    discount?: number;
+    nesting: SheetNestingResult | null;
   } | null;
   lamination: {
     materialId: string;
@@ -180,7 +297,19 @@ export interface LineItemBreakdown {
     mode: InkMode;
     discount?: number;
   } | null;
+  finishings: FinishingBreakdownItem[];
   extras: ExtraBreakdownItem[];
+  machine: {
+    machineId: string;
+    name: string;
+    hourlyCost: number;
+    speedM2PerHour: number;
+    setupMinutes: number;
+    printHours: number;
+    setupHours: number;
+    totalHours: number;
+    totalCost: number;
+  } | null;
   shipping: {
     materialId: string;
     name: string;
@@ -206,6 +335,8 @@ export interface LineItemBreakdown {
     ratePerHour: number;
     totalCost: number;
   } | null;
+  overheadPercent: number;
+  doubleSided: boolean;
 }
 
 export interface LineItemCalculation {
@@ -217,17 +348,23 @@ export interface LineItemCalculation {
   widthM: number;
   heightM: number;
   piecesSold: number;
+  substrateType: SubstrateType;
+  doubleSided: boolean;
   printedAreaM2: number;
   billedAreaM2: number;
   totalInkMl: number;
   costs: {
     vinil: number;
+    sheet: number;
     lamination: number;
     ink: number;
+    finishing: number;
     extras: number;
+    machine: number;
     labor: number;
     shipping: number;
     packaging: number;
+    overhead: number;
     total: number;
     costPerPiece: number;
     breakdown: LineItemBreakdown;
@@ -251,14 +388,32 @@ export interface QuoteCalculationResult {
   totalPrintedAreaM2: number;
   totalBilledAreaM2: number;
   totalInkMl: number;
+  totalMachineCost: number;
+  totalOverhead: number;
   totalCost: number;
+  grossSalePrice: number;
+  clientDiscountPct: number;
+  clientDiscountAmount: number;
   totalSalePrice: number;
   totalProfit: number;
   margin: number;
   taxRate: number;
   taxAmount: number;
   totalPriceWithTax: number;
+  belowMinimumOrder: boolean;
+  minimumOrderPrice: number;
   hasOversizedRollWarning: boolean;
+  hasOversizedSheetWarning: boolean;
+}
+
+export interface QuantityTierRow {
+  quantity: number;
+  totalCost: number;
+  unitCost: number;
+  suggestedTotalPrice: number;
+  suggestedUnitPrice: number;
+  savingsVsSinglePct: number;
+  linearMetersOrSheetsLabel: string;
 }
 
 export interface SavedQuote {
@@ -285,8 +440,21 @@ export interface BackupPayloadV1 {
   exportedAt: string;
   preferences: UserPreferences;
   companyProfile: CompanyProfile;
+  materials: Omit<MaterialsCatalog, 'chapas' | 'acabamentos'> & Partial<Pick<MaterialsCatalog, 'chapas' | 'acabamentos'>>;
+  logistics: LogisticsCatalog;
+  quotes: SavedQuote[];
+}
+
+export interface BackupPayloadV2 {
+  schemaVersion: 2;
+  exportedAt: string;
+  preferences: UserPreferences;
+  companyProfile: CompanyProfile;
   materials: MaterialsCatalog;
   logistics: LogisticsCatalog;
+  machines: MachineProfile[];
+  businessSettings: BusinessSettings;
+  clients: ClientRecord[];
   quotes: SavedQuote[];
 }
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, ChevronDown, Download, Moon, Sun, Upload } from 'lucide-react';
+import { Building2, ChevronDown, Cpu, Download, Moon, Sun, Upload } from 'lucide-react';
 import type { CurrencyCode, Language, ThemeMode, UnitKey } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import { BrandLogo } from './BrandLogo';
@@ -15,6 +15,7 @@ interface HeaderProps {
   onBackup: () => void;
   onRestoreClick: () => void;
   onOpenCompanyProfile: () => void;
+  onOpenMachinesSettings: () => void;
   hasCompanyProfile: boolean;
   theme: ThemeMode;
   toggleTheme: () => void;
@@ -60,6 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
   onBackup,
   onRestoreClick,
   onOpenCompanyProfile,
+  onOpenMachinesSettings,
   hasCompanyProfile,
   theme,
   toggleTheme,
@@ -87,7 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
   ];
 
   return (
-    <header className="mb-6">
+    <header className="mb-5">
       <div className="flex flex-col lg:flex-row justify-between items-center gap-4 pb-5 border-b border-[var(--border-color)]">
         <div className="flex items-center gap-3.5">
           <BrandLogo className="h-12 w-12 shrink-0 shadow-sm" />
@@ -97,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
                 {t('app_name')}
               </h1>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-[var(--accent-primary)] border border-blue-500/20">
-                v1.0
+                v2.0
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
@@ -122,7 +124,16 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div className="flex justify-end gap-3 mt-3 items-center flex-wrap">
+      <div className="flex justify-end gap-2 sm:gap-3 mt-3 items-center flex-wrap">
+        <button
+          type="button"
+          onClick={onOpenMachinesSettings}
+          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
+        >
+          <Cpu className="w-3.5 h-3.5" />
+          <span>{t('machines_settings_btn')}</span>
+        </button>
+        <span className="text-[var(--border-color)]">|</span>
         <button
           type="button"
           onClick={onOpenCompanyProfile}

@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  BackupPayloadV1,
+  AppTab,
+  BackupPayloadV2,
+  BusinessSettings,
+  ClientRecord,
   CompanyProfile,
   CurrencyCode,
   Language,
   LineItemInput,
   LogisticsCatalog,
+  MachineProfile,
   MaterialsCatalog,
   MaterialType,
   QuoteDraft,
@@ -22,30 +26,39 @@ import {
   createEmptyQuoteDraft,
   createId,
   formatCurrency as formatCurrencyEngine,
+  parseNonNegative,
 } from '@/engine';
 import {
+  createDefaultBusinessSettings,
+  createDefaultClients,
   createDefaultCompanyProfile,
   createDefaultLogistics,
+  createDefaultMachines,
   createDefaultMaterials,
 } from '@/data/defaultCatalog';
-import { parseAndMigrateBackup } from '@/utils/migration';
+import { normalizeQuoteDraft, parseAndMigrateBackup } from '@/utils/migration';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useToast } from '@/hooks/useToast';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Header } from '@/components/Header';
+import { NavTabs } from '@/components/NavTabs';
 import { QuoteItemsBar } from '@/components/QuoteItemsBar';
 import { LineItemEditor } from '@/components/LineItemEditor';
 import { FinancialSidebar } from '@/components/FinancialSidebar';
 import { Summary } from '@/components/Summary';
 import { HistoryTable } from '@/components/HistoryTable';
+import { ClientsView } from '@/components/ClientsView';
+import { AnalyticsDashboard } from '@/components/AnalyticsDashboard';
 import { MaterialsModal } from '@/components/MaterialsModal';
 import { ShippingModal } from '@/components/ShippingModal';
+import { MachinesSettingsModal } from '@/components/MachinesSettingsModal';
 import { CompanyProfileModal } from '@/components/CompanyProfileModal';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ToastContainer } from '@/components/ToastContainer';
 
 const STORAGE_KEYS = {
   initialized: 'pcp_v1_initialized',
+  upgradedV2: 'pcp_v2_upgraded',
   lang: 'pcp_v1_lang',
   unit: 'pcp_v1_unit',
   currency: 'pcp_v1_currency',
@@ -54,6 +67,9 @@ const STORAGE_KEYS = {
   logistics: 'pcp_v1_logistics',
   company: 'pcp_v1_company',
   quotes: 'pcp_v1_quotes',
+  machines: 'pcp_v2_machines',
+  businessSettings: 'pcp_v2_settings',
+  clients: 'pcp_v2_clients',
 };
 
 interface ConfirmState {
@@ -76,8 +92,8 @@ function getNextQuoteNumber(quotes: SavedQuote[]): string {
   return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
 }
 
-function createOnboardingSampleDraft(quoteNumber: string): QuoteDraft {
-  const draft = createEmptyQuoteDraft(quoteNumber, 'cm');
+function createOnboardingSampleDraft(quoteNumber: string, defaultTaxRate = '23'): QuoteDraft {
+  const draft = createEmptyQuoteDraft(quoteNumber, 'cm', defaultTaxRate);
   const item = createDefaultLineItem('cm', 'Autocolantes Montra 50x50cm');
   item.width = '50';
   item.height = '50';
@@ -87,6 +103,7 @@ function createOnboardingSampleDraft(quoteNumber: string): QuoteDraft {
   item.inkId = 'demo-ink-eco';
   item.inkMode = 'ml_per_m2';
   item.inkValue = '12';
+  item.machineId = 'demo-machine-ecosol';
   item.laborTime = '20';
   item.laborRate = '30';
   item.laborMode = 'per_job';
@@ -104,7 +121,6 @@ function tryBootstrapFromLegacyStorage(): {
   materials: MaterialsCatalog;
   logistics: LogisticsCatalog;
   quotes: SavedQuote[];
-  migrated: boolean;
 } | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -136,7 +152,6 @@ function tryBootstrapFromLegacyStorage(): {
       materials: parsed.payload.materials,
       logistics: parsed.payload.logistics,
       quotes: parsed.payload.quotes,
-      migrated: true,
     };
   } catch {
     return null;
@@ -150,7 +165,6 @@ export const App: React.FC = () => {
     (err: unknown) => {
       const msg = err instanceof Error ? err.message : '';
       if (/quota/i.test(msg)) {
-        // Fallback alert string before translator is bound if needed
         showToast('Local storage limit reached. Export a backup and clear old records.', 'error');
       }
     },
@@ -172,6 +186,21 @@ export const App: React.FC = () => {
     () => createDefaultLogistics(),
     handleStorageError
   );
+  const [machines, setMachines] = useLocalStorage<MachineProfile[]>(
+    STORAGE_KEYS.machines,
+    () => createDefaultMachines(),
+    handleStorageError
+  );
+  const [businessSettings, setBusinessSettings] = useLocalStorage<BusinessSettings>(
+    STORAGE_KEYS.businessSettings,
+    () => createDefaultBusinessSettings(),
+    handleStorageError
+  );
+  const [clients, setClients] = useLocalStorage<ClientRecord[]>(
+    STORAGE_KEYS.clients,
+    () => createDefaultClients(),
+    handleStorageError
+  );
   const [companyProfile, setCompanyProfile] = useLocalStorage<CompanyProfile>(
     STORAGE_KEYS.company,
     () => createDefaultCompanyProfile(),
@@ -180,14 +209,17 @@ export const App: React.FC = () => {
   const [quotes, setQuotes] = useLocalStorage<SavedQuote[]>(STORAGE_KEYS.quotes, [], handleStorageError);
 
   const t = useMemo(() => createTranslator(lang), [lang]);
+  const [activeTab, setActiveTab] = useState<AppTab>('quote');
 
-  // First-run legacy migration or starter catalog seed
+  // First-run legacy migration or v1 -> v2 catalog hydration
   const didBootstrapRef = useRef(false);
   const [draft, setDraft] = useState<QuoteDraft>(() => {
     const isFresh =
       typeof window !== 'undefined' && window.localStorage.getItem(STORAGE_KEYS.initialized) !== '1';
     const nextNum = getNextQuoteNumber(quotes);
-    return isFresh && quotes.length === 0 ? createOnboardingSampleDraft(nextNum) : createEmptyQuoteDraft(nextNum, unit);
+    return isFresh && quotes.length === 0
+      ? createOnboardingSampleDraft(nextNum, String(businessSettings.defaultTaxRate))
+      : createEmptyQuoteDraft(nextNum, unit, String(businessSettings.defaultTaxRate));
   });
 
   const [activeItemId, setActiveItemId] = useState<string>(() => draft.items[0].id);
@@ -196,24 +228,49 @@ export const App: React.FC = () => {
     if (didBootstrapRef.current) return;
     didBootstrapRef.current = true;
     if (typeof window === 'undefined') return;
-    if (window.localStorage.getItem(STORAGE_KEYS.initialized) === '1') return;
 
-    const legacy = tryBootstrapFromLegacyStorage();
-    if (legacy) {
-      setMaterials(legacy.materials);
-      setLogistics(legacy.logistics);
-      setQuotes(legacy.quotes);
-      setDraft(createEmptyQuoteDraft(getNextQuoteNumber(legacy.quotes), unit));
-      showToast(t('toast_backup_migrated'), 'success');
+    if (window.localStorage.getItem(STORAGE_KEYS.initialized) !== '1') {
+      const legacy = tryBootstrapFromLegacyStorage();
+      if (legacy) {
+        const defaults = createDefaultMaterials();
+        setMaterials({
+          ...legacy.materials,
+          chapas: defaults.chapas,
+          acabamentos: defaults.acabamentos,
+        });
+        setLogistics(legacy.logistics);
+        setQuotes(legacy.quotes);
+        setDraft(createEmptyQuoteDraft(getNextQuoteNumber(legacy.quotes), unit));
+        showToast(t('toast_backup_migrated'), 'success');
+      }
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.initialized, '1');
+        window.localStorage.setItem(STORAGE_KEYS.upgradedV2, '1');
+      } catch {
+        // ignore
+      }
+      return;
     }
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.initialized, '1');
-    } catch {
-      // ignore
+
+    // Upgrade existing v1 localStorage catalog seamlessly with default rigid sheets & finishings
+    if (window.localStorage.getItem(STORAGE_KEYS.upgradedV2) !== '1') {
+      const defaults = createDefaultMaterials();
+      setMaterials((prev) => ({
+        ...prev,
+        chapas: Array.isArray(prev.chapas) && prev.chapas.length > 0 ? prev.chapas : defaults.chapas,
+        acabamentos:
+          Array.isArray(prev.acabamentos) && prev.acabamentos.length > 0
+            ? prev.acabamentos
+            : defaults.acabamentos,
+      }));
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.upgradedV2, '1');
+      } catch {
+        // ignore
+      }
     }
   }, [setLogistics, setMaterials, setQuotes, showToast, t, unit]);
 
-  // Keep activeItemId pointing to a valid item inside draft.items
   useEffect(() => {
     if (!draft.items.some((item) => item.id === activeItemId)) {
       setActiveItemId(draft.items[0].id);
@@ -231,6 +288,7 @@ export const App: React.FC = () => {
 
   const [isMaterialsModalOpen, setIsMaterialsModalOpen] = useState(false);
   const [isShippingModalOpen, setIsShippingModalOpen] = useState(false);
+  const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState>({
     isOpen: false,
@@ -250,8 +308,8 @@ export const App: React.FC = () => {
   }, []);
 
   const quoteResult = useMemo(
-    () => calculateQuote(draft, materials, logistics),
-    [draft, materials, logistics]
+    () => calculateQuote(draft, materials, logistics, machines, businessSettings),
+    [draft, materials, logistics, machines, businessSettings]
   );
 
   const activeItemIndex = Math.max(
@@ -291,6 +349,9 @@ export const App: React.FC = () => {
 
   const handleAddItem = () => {
     const newItem = createDefaultLineItem(unit, `${t('item_default_name')} #${draft.items.length + 1}`);
+    if (businessSettings.defaultLaborRate > 0) {
+      newItem.laborRate = String(businessSettings.defaultLaborRate);
+    }
     setDraft((prev) => ({ ...prev, items: [...prev.items, newItem] }));
     setActiveItemId(newItem.id);
   };
@@ -302,6 +363,7 @@ export const App: React.FC = () => {
       ...source,
       id: createId('item'),
       name: source.name ? `${source.name} (2)` : `${t('item_default_name')} #${draft.items.length + 1}`,
+      finishings: (source.finishings ?? []).map((f) => ({ ...f })),
       extras: source.extras.map((ex) => ({ ...ex })),
     };
     setDraft((prev) => ({ ...prev, items: [...prev.items, copy] }));
@@ -317,9 +379,118 @@ export const App: React.FC = () => {
   };
 
   const handleNewQuote = () => {
-    const nextDraft = createEmptyQuoteDraft(getNextQuoteNumber(quotes), unit);
+    const nextDraft = createEmptyQuoteDraft(
+      getNextQuoteNumber(quotes),
+      unit,
+      String(businessSettings.defaultTaxRate)
+    );
+    if (businessSettings.defaultLaborRate > 0) {
+      nextDraft.items[0].laborRate = String(businessSettings.defaultLaborRate);
+    }
     setDraft(nextDraft);
     setActiveItemId(nextDraft.items[0].id);
+  };
+
+  const handleSelectSavedClient = (clientId: string) => {
+    if (!clientId) {
+      setDraft((prev) => ({ ...prev, clientId: null }));
+      return;
+    }
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+    setDraft((prev) => ({
+      ...prev,
+      clientId: client.id,
+      clientName: client.company ? `${client.name} (${client.company})` : client.name,
+      clientEmail: client.email,
+      clientPhone: client.phone,
+      clientTaxId: client.taxId,
+      clientDiscountPct: String(client.defaultDiscountPct),
+    }));
+  };
+
+  const handleSaveClientQuick = () => {
+    const name = draft.clientName.trim();
+    if (!name) return;
+    const newClient: ClientRecord = {
+      id: createId('cli'),
+      name,
+      company: '',
+      taxId: draft.clientTaxId.trim(),
+      email: draft.clientEmail.trim(),
+      phone: draft.clientPhone.trim(),
+      address: '',
+      tier: 'retail',
+      defaultDiscountPct: Math.min(100, parseNonNegative(draft.clientDiscountPct)),
+      notes: '',
+      createdAt: new Date().toISOString(),
+    };
+    setClients((prev) => [newClient, ...prev]);
+    setDraft((prev) => ({ ...prev, clientId: newClient.id }));
+    showToast(t('toast_client_saved'), 'success');
+  };
+
+  const handleCreateQuoteForClient = (client: ClientRecord) => {
+    const nextDraft = createEmptyQuoteDraft(
+      getNextQuoteNumber(quotes),
+      unit,
+      String(businessSettings.defaultTaxRate)
+    );
+    nextDraft.clientId = client.id;
+    nextDraft.clientName = client.company ? `${client.name} (${client.company})` : client.name;
+    nextDraft.clientEmail = client.email;
+    nextDraft.clientPhone = client.phone;
+    nextDraft.clientTaxId = client.taxId;
+    nextDraft.clientDiscountPct = String(client.defaultDiscountPct);
+    if (businessSettings.defaultLaborRate > 0) {
+      nextDraft.items[0].laborRate = String(businessSettings.defaultLaborRate);
+    }
+    setDraft(nextDraft);
+    setActiveItemId(nextDraft.items[0].id);
+    setActiveTab('quote');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleApplyMinimumOrder = () => {
+    if (businessSettings.minimumOrderPrice <= 0) return;
+    const discountPct = Math.min(99.9, parseNonNegative(draft.clientDiscountPct));
+    const targetGross = businessSettings.minimumOrderPrice / (1 - discountPct / 100);
+    const currentGross = quoteResult.grossSalePrice;
+
+    setDraft((prev) => {
+      if (currentGross <= 0) {
+        const first = prev.items[0];
+        const qty = Math.max(1, Number.parseInt(first.piecesSold, 10) || 1);
+        return {
+          ...prev,
+          items: prev.items.map((item, idx) =>
+            idx === 0
+              ? {
+                  ...item,
+                  priceSource: 'total',
+                  salePrice: targetGross.toFixed(2),
+                  unitSalePrice: (targetGross / qty).toFixed(2),
+                }
+              : item
+          ),
+        };
+      }
+      const scale = targetGross / currentGross;
+      return {
+        ...prev,
+        items: prev.items.map((item, idx) => {
+          const itemCalc = quoteResult.items[idx];
+          const newTotal = (itemCalc?.pricing.totalSalePrice ?? 0) * scale;
+          const qty = Math.max(1, itemCalc?.piecesSold ?? 1);
+          return {
+            ...item,
+            priceSource: 'total',
+            salePrice: newTotal.toFixed(2),
+            unitSalePrice: (newTotal / qty).toFixed(2),
+          };
+        }),
+      };
+    });
   };
 
   const handleSaveQuote = (asNew = false) => {
@@ -335,7 +506,9 @@ export const App: React.FC = () => {
     const now = new Date().toISOString();
     const isUpdatingExisting = Boolean(draft.id) && !asNew;
     const targetId = isUpdatingExisting ? (draft.id as string) : createId('quote');
-    const quoteNumber = asNew ? getNextQuoteNumber(quotes) : draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
+    const quoteNumber = asNew
+      ? getNextQuoteNumber(quotes)
+      : draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
 
     const savedDraft: QuoteDraft = {
       ...draft,
@@ -343,6 +516,7 @@ export const App: React.FC = () => {
       quoteNumber,
       items: draft.items.map((item) => ({
         ...item,
+        finishings: (item.finishings ?? []).map((f) => ({ ...f })),
         extras: item.extras.map((ex) => ({ ...ex })),
       })),
     };
@@ -373,9 +547,24 @@ export const App: React.FC = () => {
 
   const checkMissingMaterials = (targetDraft: QuoteDraft): boolean => {
     for (const item of targetDraft.items) {
-      if (item.vinilId && !materials.vinil.some((m) => m.id === item.vinilId)) return true;
+      if (item.substrateType === 'roll' && item.vinilId && !materials.vinil.some((m) => m.id === item.vinilId)) {
+        return true;
+      }
+      if (
+        item.substrateType === 'sheet' &&
+        item.sheetId &&
+        !(materials.chapas ?? []).some((m) => m.id === item.sheetId)
+      ) {
+        return true;
+      }
       if (item.laminationId && !materials.laminacao.some((m) => m.id === item.laminationId)) return true;
       if (item.inkId && !materials.tinta.some((m) => m.id === item.inkId)) return true;
+      if (item.machineId && !machines.some((m) => m.id === item.machineId)) return true;
+      for (const fin of item.finishings ?? []) {
+        if (fin.finishingId && !(materials.acabamentos ?? []).some((f) => f.id === fin.finishingId)) {
+          return true;
+        }
+      }
       for (const ex of item.extras) {
         if (ex.materialId && !materials.extras.some((m) => m.id === ex.materialId)) return true;
       }
@@ -386,18 +575,15 @@ export const App: React.FC = () => {
   };
 
   const handleLoadQuote = (quote: SavedQuote) => {
-    const clonedDraft: QuoteDraft = {
+    const normalized = normalizeQuoteDraft({
       ...quote.draft,
       id: quote.id,
-      items: quote.draft.items.map((item) => ({
-        ...item,
-        extras: item.extras.map((ex) => ({ ...ex })),
-      })),
-    };
-    setDraft(clonedDraft);
-    setActiveItemId(clonedDraft.items[0].id);
+    });
+    setDraft(normalized);
+    setActiveItemId(normalized.items[0].id);
+    setActiveTab('quote');
 
-    if (checkMissingMaterials(clonedDraft)) {
+    if (checkMissingMaterials(normalized)) {
       showToast(t('toast_missing_materials_warning'), 'warning');
     } else {
       showToast(t('toast_quote_loaded'), 'success');
@@ -406,19 +592,16 @@ export const App: React.FC = () => {
   };
 
   const handleDuplicateQuote = (quote: SavedQuote) => {
-    const clonedDraft: QuoteDraft = {
+    const normalized = normalizeQuoteDraft({
       ...quote.draft,
       id: null,
       quoteNumber: getNextQuoteNumber(quotes),
       status: 'draft',
-      items: quote.draft.items.map((item) => ({
-        ...item,
-        id: createId('item'),
-        extras: item.extras.map((ex) => ({ ...ex })),
-      })),
-    };
-    setDraft(clonedDraft);
-    setActiveItemId(clonedDraft.items[0].id);
+    });
+    normalized.items = normalized.items.map((it) => ({ ...it, id: createId('item') }));
+    setDraft(normalized);
+    setActiveItemId(normalized.items[0].id);
+    setActiveTab('quote');
     showToast(t('toast_quote_duplicated'), 'info');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -465,13 +648,16 @@ export const App: React.FC = () => {
   };
 
   const handleBackupExport = () => {
-    const payload: BackupPayloadV1 = {
-      schemaVersion: 1,
+    const payload: BackupPayloadV2 = {
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       preferences: { lang, unit, currency, theme },
       companyProfile,
       materials,
       logistics,
+      machines,
+      businessSettings,
+      clients,
       quotes,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -505,6 +691,9 @@ export const App: React.FC = () => {
         const { payload, migratedFromLegacy } = parsed;
         setMaterials(payload.materials);
         setLogistics(payload.logistics);
+        setMachines(payload.machines);
+        setBusinessSettings(payload.businessSettings);
+        setClients(payload.clients);
         setCompanyProfile(payload.companyProfile);
         setQuotes(payload.quotes);
         if (!migratedFromLegacy) {
@@ -513,7 +702,11 @@ export const App: React.FC = () => {
           setCurrency(payload.preferences.currency);
           setTheme(payload.preferences.theme);
         }
-        const fresh = createEmptyQuoteDraft(getNextQuoteNumber(payload.quotes), unit);
+        const fresh = createEmptyQuoteDraft(
+          getNextQuoteNumber(payload.quotes),
+          unit,
+          String(payload.businessSettings.defaultTaxRate)
+        );
         setDraft(fresh);
         setActiveItemId(fresh.items[0].id);
         showToast(
@@ -543,28 +736,24 @@ export const App: React.FC = () => {
     requestConfirm(t('confirm_load_demo'), () => {
       const demoMat = createDefaultMaterials();
       const demoLog = createDefaultLogistics();
-      setMaterials((prev) => {
-        const mergeUnique = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
-          const ids = new Set(existing.map((e) => e.id));
-          return [...existing, ...incoming.filter((item) => !ids.has(item.id))];
-        };
-        return {
-          vinil: mergeUnique(prev.vinil, demoMat.vinil),
-          laminacao: mergeUnique(prev.laminacao, demoMat.laminacao),
-          tinta: mergeUnique(prev.tinta, demoMat.tinta),
-          extras: mergeUnique(prev.extras, demoMat.extras),
-        };
-      });
-      setLogistics((prev) => {
-        const mergeUnique = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
-          const ids = new Set(existing.map((e) => e.id));
-          return [...existing, ...incoming.filter((item) => !ids.has(item.id))];
-        };
-        return {
-          shipping: mergeUnique(prev.shipping, demoLog.shipping),
-          packaging: mergeUnique(prev.packaging, demoLog.packaging),
-        };
-      });
+      const demoMachines = createDefaultMachines();
+      const mergeUnique = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
+        const ids = new Set(existing.map((e) => e.id));
+        return [...existing, ...incoming.filter((item) => !ids.has(item.id))];
+      };
+      setMaterials((prev) => ({
+        vinil: mergeUnique(prev.vinil, demoMat.vinil),
+        chapas: mergeUnique(prev.chapas ?? [], demoMat.chapas),
+        laminacao: mergeUnique(prev.laminacao, demoMat.laminacao),
+        tinta: mergeUnique(prev.tinta, demoMat.tinta),
+        acabamentos: mergeUnique(prev.acabamentos ?? [], demoMat.acabamentos),
+        extras: mergeUnique(prev.extras, demoMat.extras),
+      }));
+      setLogistics((prev) => ({
+        shipping: mergeUnique(prev.shipping, demoLog.shipping),
+        packaging: mergeUnique(prev.packaging, demoLog.packaging),
+      }));
+      setMachines((prev) => mergeUnique(prev, demoMachines));
       showToast(t('toast_demo_loaded'), 'success');
     });
   };
@@ -596,71 +785,91 @@ export const App: React.FC = () => {
             onBackup={handleBackupExport}
             onRestoreClick={() => restoreInputRef.current?.click()}
             onOpenCompanyProfile={() => setIsCompanyModalOpen(true)}
+            onOpenMachinesSettings={() => setIsMachinesModalOpen(true)}
             hasCompanyProfile={hasCompanyProfile}
             theme={theme}
             toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           />
 
-          <main className="grid grid-cols-1 lg:grid-cols-3 gap-7 items-start">
-            <div className="lg:col-span-2 space-y-6">
-              <QuoteItemsBar
-                items={draft.items}
-                itemResults={quoteResult.items}
-                activeItemId={activeItem.id}
-                onSelectItem={setActiveItemId}
-                onAddItem={handleAddItem}
-                onDuplicateItem={handleDuplicateItem}
-                onRemoveItem={handleRemoveItem}
-                formatCurrency={formatCurrency}
-                t={t}
-              />
+          <NavTabs
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            quotesCount={quotes.length}
+            clientsCount={clients.length}
+            t={t}
+          />
 
-              <LineItemEditor
-                item={activeItem}
-                itemIndex={activeItemIndex}
-                calc={activeItemCalc}
-                materials={materials}
-                logistics={logistics}
-                onChange={handleUpdateActiveItem}
-                onOpenMaterialsModal={() => setIsMaterialsModalOpen(true)}
-                onOpenShippingModal={() => setIsShippingModalOpen(true)}
-                currencySymbol={curSymbol}
-                formatCurrency={formatCurrency}
-                t={t}
-                lang={lang}
-              />
-            </div>
+          {activeTab === 'quote' && (
+            <>
+              <main className="grid grid-cols-1 lg:grid-cols-3 gap-7 items-start">
+                <div className="lg:col-span-2 space-y-6">
+                  <QuoteItemsBar
+                    items={draft.items}
+                    itemResults={quoteResult.items}
+                    activeItemId={activeItem.id}
+                    onSelectItem={setActiveItemId}
+                    onAddItem={handleAddItem}
+                    onDuplicateItem={handleDuplicateItem}
+                    onRemoveItem={handleRemoveItem}
+                    formatCurrency={formatCurrency}
+                    t={t}
+                  />
 
-            <div className="lg:col-span-1">
-              <FinancialSidebar
-                draft={draft}
-                result={quoteResult}
-                onUpdateDraft={setDraft}
-                onSaveQuote={handleSaveQuote}
-                onNewQuote={handleNewQuote}
-                formatCurrency={formatCurrency}
-                t={t}
-              />
-            </div>
-          </main>
+                  <LineItemEditor
+                    item={activeItem}
+                    itemIndex={activeItemIndex}
+                    calc={activeItemCalc}
+                    materials={materials}
+                    logistics={logistics}
+                    machines={machines}
+                    businessSettings={businessSettings}
+                    onChange={handleUpdateActiveItem}
+                    onApplyTierToast={(qty) => showToast(t('tiers_applied_toast', { q: qty }), 'success')}
+                    onOpenMaterialsModal={() => setIsMaterialsModalOpen(true)}
+                    onOpenShippingModal={() => setIsShippingModalOpen(true)}
+                    currencySymbol={curSymbol}
+                    formatCurrency={formatCurrency}
+                    t={t}
+                    lang={lang}
+                  />
+                </div>
 
-          <section className="mt-10">
-            <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4 px-1">
-              {t('breakdown_section_title')}
-            </h2>
-            <Summary
-              draft={draft}
-              result={quoteResult}
-              companyProfile={companyProfile}
-              lang={lang}
-              currency={currency}
-              formatCurrency={formatCurrency}
-              t={t}
-              showToast={showToast}
-            />
-          </section>
+                <div className="lg:col-span-1">
+                  <FinancialSidebar
+                    draft={draft}
+                    result={quoteResult}
+                    clients={clients}
+                    onSelectSavedClient={handleSelectSavedClient}
+                    onSaveClientQuick={handleSaveClientQuick}
+                    onApplyMinimumOrder={handleApplyMinimumOrder}
+                    onUpdateDraft={setDraft}
+                    onSaveQuote={handleSaveQuote}
+                    onNewQuote={handleNewQuote}
+                    formatCurrency={formatCurrency}
+                    t={t}
+                  />
+                </div>
+              </main>
 
-          <section className="mt-10">
+              <section className="mt-10">
+                <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4 px-1">
+                  {t('breakdown_section_title')}
+                </h2>
+                <Summary
+                  draft={draft}
+                  result={quoteResult}
+                  companyProfile={companyProfile}
+                  lang={lang}
+                  currency={currency}
+                  formatCurrency={formatCurrency}
+                  t={t}
+                  showToast={showToast}
+                />
+              </section>
+            </>
+          )}
+
+          {activeTab === 'history' && (
             <HistoryTable
               quotes={quotes}
               onLoadQuote={handleLoadQuote}
@@ -671,12 +880,30 @@ export const App: React.FC = () => {
               lang={lang}
               t={t}
             />
-          </section>
+          )}
+
+          {activeTab === 'clients' && (
+            <ClientsView
+              clients={clients}
+              setClients={setClients}
+              quotes={quotes}
+              onCreateQuoteForClient={handleCreateQuoteForClient}
+              onRequestConfirm={requestConfirm}
+              lang={lang}
+              currency={currency}
+              t={t}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'analytics' && (
+            <AnalyticsDashboard quotes={quotes} currency={currency} lang={lang} t={t} />
+          )}
         </div>
 
         <footer className="text-center px-6 py-6 text-[var(--text-muted)] text-xs border-t border-[var(--border-color)] bg-[var(--bg-tertiary)]/30">
           <div className="max-w-[1600px] mx-auto">
-            © {new Date().getFullYear()} PrintCost Pro v1.0.0 • {t('footer_rights')}
+            © {new Date().getFullYear()} PrintCost Pro v2.0.0 • {t('footer_rights')}
           </div>
         </footer>
 
@@ -698,6 +925,19 @@ export const App: React.FC = () => {
           onClose={() => setIsShippingModalOpen(false)}
           logistics={logistics}
           setLogistics={handleUpdateLogisticsCategory}
+          onRequestConfirm={requestConfirm}
+          t={t}
+          currency={currency}
+          showToast={showToast}
+        />
+
+        <MachinesSettingsModal
+          isOpen={isMachinesModalOpen}
+          onClose={() => setIsMachinesModalOpen(false)}
+          machines={machines}
+          setMachines={setMachines}
+          businessSettings={businessSettings}
+          setBusinessSettings={setBusinessSettings}
           onRequestConfirm={requestConfirm}
           t={t}
           currency={currency}

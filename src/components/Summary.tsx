@@ -1,9 +1,20 @@
 import React from 'react';
-import { BarChart3, FileText, Printer, Receipt, TrendingDown } from 'lucide-react';
+import {
+  BarChart3,
+  ClipboardCheck,
+  Copy,
+  FileText,
+  Mail,
+  MessageCircle,
+  Printer,
+  Receipt,
+  TrendingDown,
+} from 'lucide-react';
 import type { CompanyProfile, CurrencyCode, Language, QuoteCalculationResult, QuoteDraft } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
-import { openPrintReport } from '@/utils/printReport';
+import { openPrintReport, type ReportType } from '@/utils/printReport';
+import { buildMailtoUrl, buildQuoteShareText, buildWhatsAppUrl } from '@/utils/share';
 
 interface SummaryProps {
   draft: QuoteDraft;
@@ -54,7 +65,7 @@ export const Summary: React.FC<SummaryProps> = ({
 }) => {
   const profitPositive = result.totalProfit >= 0;
 
-  const handlePrint = (reportType: 'client' | 'internal') => {
+  const handlePrint = (reportType: ReportType) => {
     const res = openPrintReport({
       reportType,
       draft,
@@ -67,6 +78,35 @@ export const Summary: React.FC<SummaryProps> = ({
     if (!res.ok) {
       showToast(t('pdf_popup_blocked'), 'error');
     }
+  };
+
+  const shareText = buildQuoteShareText({
+    draft,
+    result,
+    companyProfile,
+    lang,
+    currency,
+    t,
+  });
+
+  const handleCopySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast(t('toast_summary_copied'), 'success');
+    } catch {
+      showToast(t('toast_summary_copied'), 'info');
+    }
+  };
+
+  const handleWhatsAppShare = () => {
+    const url = buildWhatsAppUrl(draft.clientPhone, shareText);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleEmailShare = () => {
+    const subject = `${t('pdf_quote_title')} ${draft.quoteNumber} - ${companyProfile.name.trim() || 'PrintCost Pro'}`;
+    const url = buildMailtoUrl(draft.clientEmail, subject, shareText);
+    window.location.href = url;
   };
 
   interface TableRow {
@@ -92,6 +132,17 @@ export const Summary: React.FC<SummaryProps> = ({
         total: item.costs.vinil,
       });
     }
+    if (b.sheet && item.costs.sheet > 0) {
+      const extraInfo = b.sheet.nesting?.fitsOnSheet
+        ? ` • ${b.sheet.nesting.sheetsNeeded} ch. (${t('nesting_waste')} ${b.sheet.nesting.wastePercent.toFixed(1)}%)`
+        : '';
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('rigid_sheet')}: ${b.sheet.name}`,
+        consumption: `${b.sheet.billedAreaM2.toFixed(2)} m²${extraInfo}`,
+        total: item.costs.sheet,
+      });
+    }
     if (b.lamination && item.costs.lamination > 0) {
       rows.push({
         itemLabel: itemTag,
@@ -108,6 +159,14 @@ export const Summary: React.FC<SummaryProps> = ({
         total: item.costs.ink,
       });
     }
+    b.finishings.forEach((fin) => {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('finishing_label')}: ${fin.name}`,
+        consumption: `${Number(fin.computedUnits.toFixed(2))} ${fin.unitLabel}`,
+        total: fin.totalCost,
+      });
+    });
     b.extras.forEach((ex) => {
       rows.push({
         itemLabel: itemTag,
@@ -116,6 +175,14 @@ export const Summary: React.FC<SummaryProps> = ({
         total: ex.totalCost,
       });
     });
+    if (b.machine && item.costs.machine > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('machine_cost_label')}: ${b.machine.name}`,
+        consumption: `${Math.round(b.machine.totalHours * 60)} min`,
+        total: item.costs.machine,
+      });
+    }
     if (b.labor && item.costs.labor > 0) {
       rows.push({
         itemLabel: itemTag,
@@ -144,6 +211,14 @@ export const Summary: React.FC<SummaryProps> = ({
           b.packaging.mode === 'per_job' ? t('billing_per_job') : t('billing_per_unit')
         })`,
         total: item.costs.packaging,
+      });
+    }
+    if (item.costs.overhead > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: t('overhead_label'),
+        consumption: `${b.overheadPercent.toFixed(1)}%`,
+        total: item.costs.overhead,
       });
     }
   });
@@ -215,7 +290,7 @@ export const Summary: React.FC<SummaryProps> = ({
         </div>
       </div>
 
-      {/* Right Summary Cards + PDF Actions */}
+      {/* Right Summary Cards + PDF & Share Actions */}
       <div className="xl:col-span-1 space-y-5">
         <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl p-5 card-shadow">
           <h3 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-3 border-b border-[var(--border-color)] pb-2 flex items-center gap-2">
@@ -255,7 +330,7 @@ export const Summary: React.FC<SummaryProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => handlePrint('client')}
@@ -266,12 +341,48 @@ export const Summary: React.FC<SummaryProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => handlePrint('production')}
+            className="btn-success w-full py-2.5 flex items-center justify-center gap-2 text-sm font-semibold"
+          >
+            <ClipboardCheck className="w-4 h-4" />
+            <span>{t('production_order_pdf')}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => handlePrint('internal')}
             className="btn-outline w-full py-2.5 flex items-center justify-center gap-2 text-sm font-semibold"
           >
             <Printer className="w-4 h-4" />
             <span>{t('internal_report_pdf')}</span>
           </button>
+
+          {/* Quick Share Row */}
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleWhatsAppShare}
+              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>{t('share_whatsapp')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleEmailShare}
+              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>{t('share_email')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{t('copy_summary')}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

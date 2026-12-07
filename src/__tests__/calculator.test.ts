@@ -1,20 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { calculateLineItem, calculateQuote, createDefaultLineItem, createEmptyQuoteDraft } from '@/engine/calculator';
-import type { LogisticsCatalog, MaterialsCatalog } from '@/types';
+import {
+  calculateLineItem,
+  calculateQuote,
+  createDefaultLineItem,
+  createEmptyQuoteDraft,
+} from '@/engine/calculator';
+import type { BusinessSettings, LogisticsCatalog, MachineProfile, MaterialsCatalog } from '@/types';
 
 const TEST_MATERIALS: MaterialsCatalog = {
   vinil: [
-    { id: 'v1', nome: 'Vinil 1.37x50', preco: 137, largura: 1.37, comprimento: 50 }, // 68.5 m2 => 2.00 €/m2
-    { id: 'v2', nome: 'Vinil c/ Desconto', preco: 200, largura: 1.0, comprimento: 50, discount: 25 }, // 150 / 50 => 3.00 €/m2
+    { id: 'v1', nome: 'Vinil 1.37x50', preco: 137, largura: 1.37, comprimento: 50 },
+    { id: 'v2', nome: 'Vinil c/ Desconto', preco: 200, largura: 1.0, comprimento: 50, discount: 25 },
+  ],
+  chapas: [
+    // 2.0m x 1.0m = 2 m2 at €20 => €10/m2
+    { id: 'c1', nome: 'PVC 5mm 2x1', preco: 20, largura: 2, comprimento: 1, espessuraMm: 5 },
   ],
   laminacao: [
-    { id: 'l1', nome: 'Lam 1.37x50', preco: 68.5, largura: 1.37, comprimento: 50 }, // 1.00 €/m2
+    { id: 'l1', nome: 'Lam 1.37x50', preco: 68.5, largura: 1.37, comprimento: 50 },
   ],
   tinta: [
-    { id: 'i1', nome: 'Tinta 1000ml', preco: 100, ml: 1000 }, // 0.10 €/ml
+    { id: 'i1', nome: 'Tinta 1000ml', preco: 100, ml: 1000 },
+  ],
+  acabamentos: [
+    { id: 'f_lin', nome: 'Bainha', mode: 'per_linear_meter', preco: 2 },
+    { id: 'f_sp', nome: 'Ilhoses 50cm', mode: 'per_spacing_perimeter', preco: 0.5, spacingCm: 50 },
+    { id: 'f_m2', nome: 'Montagem', mode: 'per_m2', preco: 10 },
+    { id: 'f_un', nome: 'Corte Unit', mode: 'per_unit', preco: 3 },
   ],
   extras: [
-    { id: 'e1', nome: 'Ilhos Pack 100', preco: 10, qtd: 100, discount: 10 }, // 9.00 / 100 => 0.09 €/un
+    { id: 'e1', nome: 'Ilhos Pack 100', preco: 10, qtd: 100, discount: 10 },
   ],
 };
 
@@ -24,11 +39,15 @@ const TEST_LOGISTICS: LogisticsCatalog = {
     { id: 's0', nome: 'Pickup', preco: 0 },
   ],
   packaging: [
-    { id: 'p1', nome: 'Caixa Pack 10', preco: 20, qtd: 10 }, // 2.00 €/un
+    { id: 'p1', nome: 'Caixa Pack 10', preco: 20, qtd: 10 },
   ],
 };
 
-describe('calculateLineItem & calculateQuote', () => {
+const TEST_MACHINES: MachineProfile[] = [
+  { id: 'm1', nome: 'EcoSol', hourlyCost: 20, speedM2PerHour: 10, setupMinutes: 15 },
+];
+
+describe('calculateLineItem & calculateQuote v2', () => {
   it('charges shipping, labor, and packaging per_job once regardless of piecesSold (fixes 100x bug)', () => {
     const item = createDefaultLineItem('metric', 'Autocolantes');
     item.width = '0.5';
@@ -38,19 +57,19 @@ describe('calculateLineItem & calculateQuote', () => {
     item.extraWastePct = '0';
     item.shippingId = 's1';
     item.shippingMode = 'per_job';
-    item.laborTime = '30'; // 30 min
-    item.laborRate = '40'; // €40/h => €20
+    item.laborTime = '30';
+    item.laborRate = '40';
     item.laborMode = 'per_job';
     item.packagingId = 'p1';
-    item.packagingQty = '2'; // 2 * €2 = €4
+    item.packagingQty = '2';
     item.packagingMode = 'per_job';
-    item.extras = [{ materialId: 'e1', qty: '4', mode: 'per_unit' }]; // 4 * 100 * 0.09 = €36
+    item.extras = [{ materialId: 'e1', qty: '4', mode: 'per_unit' }];
 
     const res = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS);
 
-    expect(res.costs.shipping).toBeCloseTo(10, 5); // NOT 1000!
-    expect(res.costs.labor).toBeCloseTo(20, 5); // NOT 2000!
-    expect(res.costs.packaging).toBeCloseTo(4, 5); // NOT 400!
+    expect(res.costs.shipping).toBeCloseTo(10, 5);
+    expect(res.costs.labor).toBeCloseTo(20, 5);
+    expect(res.costs.packaging).toBeCloseTo(4, 5);
     expect(res.costs.extras).toBeCloseTo(36, 5);
     expect(res.costs.total).toBeCloseTo(70, 5);
   });
@@ -60,11 +79,11 @@ describe('calculateLineItem & calculateQuote', () => {
     item.piecesSold = '5';
     item.shippingId = 's1';
     item.shippingMode = 'per_unit';
-    item.laborTime = '12'; // 12 min/pc => 60 min total => €30
+    item.laborTime = '12';
     item.laborRate = '30';
     item.laborMode = 'per_unit';
     item.packagingId = 'p1';
-    item.packagingQty = '1'; // 5 * €2 = €10
+    item.packagingQty = '1';
     item.packagingMode = 'per_unit';
 
     const res = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS);
@@ -77,13 +96,13 @@ describe('calculateLineItem & calculateQuote', () => {
     const item = createDefaultLineItem('metric', 'Montra');
     item.width = '2';
     item.height = '1';
-    item.piecesSold = '3'; // printed area = 6 m2
+    item.piecesSold = '3';
     item.rollMode = 'net_area';
     item.extraWastePct = '0';
-    item.vinilId = 'v2'; // €3/m2 after 25% discount => €18
-    item.inkId = 'i1'; // €0.10/ml
+    item.vinilId = 'v2';
+    item.inkId = 'i1';
     item.inkMode = 'ml_per_m2';
-    item.inkValue = '10'; // 60 ml => €6
+    item.inkValue = '10';
 
     const resPerM2 = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS);
     expect(resPerM2.printedAreaM2).toBeCloseTo(6, 5);
@@ -139,14 +158,14 @@ describe('calculateLineItem & calculateQuote', () => {
     item1.height = '1';
     item1.piecesSold = '2';
     item1.rollMode = 'net_area';
-    item1.vinilId = 'v1'; // 4 m2 * €2 = €8
+    item1.vinilId = 'v1';
     item1.salePrice = '40';
     item1.priceSource = 'total';
 
     const item2 = createDefaultLineItem('metric', 'Montagem');
     item2.piecesSold = '1';
     item2.laborTime = '60';
-    item2.laborRate = '30'; // €30
+    item2.laborRate = '30';
     item2.salePrice = '60';
     item2.priceSource = 'total';
 
@@ -163,5 +182,69 @@ describe('calculateLineItem & calculateQuote', () => {
     expect(q.margin).toBeCloseTo(62, 5);
     expect(q.taxAmount).toBeCloseTo(23, 5);
     expect(q.totalPriceWithTax).toBeCloseTo(123, 5);
+  });
+
+  it('bills rigid sheets via full_sheet vs fractional_sheet and computes all 4 finishing modes', () => {
+    // Board c1: 2m x 1m (€20/board => €10/m2). Piece 0.90m x 0.90m, qty 1, 10mm margin => 2 pcs/sheet
+    const item = createDefaultLineItem('metric', 'Placa PVC');
+    item.substrateType = 'sheet';
+    item.sheetId = 'c1';
+    item.sheetBillingMode = 'full_sheet';
+    item.width = '0.9';
+    item.height = '0.9';
+    item.piecesSold = '1';
+    item.rollMarginMm = '10';
+    item.rollGapMm = '5';
+    item.finishings = [
+      { finishingId: 'f_lin', qty: '1' }, // perimeter 3.6m * €2 = €7.20
+      { finishingId: 'f_sp', qty: '1' }, // ceil(3.6 / 0.5) = 8 * €0.50 = €4.00
+      { finishingId: 'f_m2', qty: '1' }, // 0.81 m2 * €10 = €8.10
+      { finishingId: 'f_un', qty: '1' }, // 1 * €3 = €3.00
+    ];
+
+    const fullRes = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS);
+    expect(fullRes.costs.sheet).toBeCloseTo(20, 5); // 1 full sheet = €20
+    expect(fullRes.costs.finishing).toBeCloseTo(7.2 + 4.0 + 8.1 + 3.0, 5);
+
+    item.sheetBillingMode = 'fractional_sheet';
+    const fracRes = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS);
+    expect(fracRes.costs.sheet).toBeCloseTo(10, 5); // 0.5 sheet = €10
+  });
+
+  it('doubles ink, lamination, and machine print time for doubleSided and applies machine + overhead + client discount + min order', () => {
+    const item = createDefaultLineItem('metric', 'Lona Dupla Face');
+    item.width = '5';
+    item.height = '2';
+    item.piecesSold = '1'; // 10 m2
+    item.rollMode = 'net_area';
+    item.doubleSided = true;
+    item.laminationId = 'l1'; // €1/m2 * 20 m2 = €20
+    item.inkId = 'i1'; // €0.10/ml
+    item.inkMode = 'ml_per_m2';
+    item.inkValue = '10'; // 10 * 10 * 2 = 200ml => €20
+    item.machineId = 'm1'; // print: 20m2 / 10m2h = 2h, setup: 0.25h => 2.25h * €20 = €45
+    item.salePrice = '100';
+
+    const settings: BusinessSettings = {
+      overheadPercent: 10, // +10% on direct cost (85 -> +8.5 = 93.5)
+      minimumOrderPrice: 95,
+      defaultLaborRate: 30,
+      defaultTaxRate: 23,
+    };
+
+    const draft = createEmptyQuoteDraft('ORC-2026-0050', 'metric', '23');
+    draft.items = [item];
+    draft.clientDiscountPct = '10'; // 100 -> -10 => 90 (< 95 minimum!)
+
+    const quote = calculateQuote(draft, TEST_MATERIALS, TEST_LOGISTICS, TEST_MACHINES, settings);
+    expect(quote.items[0].costs.lamination).toBeCloseTo(20, 5);
+    expect(quote.items[0].costs.ink).toBeCloseTo(20, 5);
+    expect(quote.items[0].costs.machine).toBeCloseTo(45, 5);
+    expect(quote.totalOverhead).toBeCloseTo(8.5, 5);
+    expect(quote.totalCost).toBeCloseTo(93.5, 5);
+    expect(quote.grossSalePrice).toBeCloseTo(100, 5);
+    expect(quote.clientDiscountAmount).toBeCloseTo(10, 5);
+    expect(quote.totalSalePrice).toBeCloseTo(90, 5);
+    expect(quote.belowMinimumOrder).toBe(true);
   });
 });

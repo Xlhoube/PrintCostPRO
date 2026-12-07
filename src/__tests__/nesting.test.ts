@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { calculateRollNesting } from '@/engine/nesting';
+import { calculateRollNesting, calculateSheetNesting } from '@/engine/nesting';
 
 describe('calculateRollNesting', () => {
   it('fits multiple pieces across roll width and computes linear meters and waste accurately', () => {
-    // 1.37m roll with 10mm side margins => 1.35m usable width
-    // 0.50m x 0.50m pieces with 5mm gap:
-    // Across: 2 pieces need 0.50 + 0.005 + 0.50 = 1.005m <= 1.35m (3 would need 1.51m)
-    // 4 pieces => 2 rows => linearMeters = 2 * 0.50 + 0.005 = 1.005m
     const res = calculateRollNesting({
       pieceWidthM: 0.5,
       pieceHeightM: 0.5,
@@ -31,10 +27,6 @@ describe('calculateRollNesting', () => {
   });
 
   it('auto-rotates 90 degrees when rotation reduces linear meters', () => {
-    // Roll width 1.37m, usable 1.35m.
-    // Piece: width 0.80m, height 0.40m, qty 3, gap 5mm.
-    // 0°: 1 across (0.80 <= 1.35, 2*0.805 > 1.35) => 3 rows => 3*0.40 + 2*0.005 = 1.21m
-    // 90°: across=0.40, along=0.80 => 3 across (3*0.40 + 2*0.005 = 1.21m <= 1.35m) => 1 row => 0.80m!
     const res = calculateRollNesting({
       pieceWidthM: 0.8,
       pieceHeightM: 0.4,
@@ -98,5 +90,48 @@ describe('calculateRollNesting', () => {
     expect(res.exceedsRollWidth).toBe(false);
     expect(res.consumedRollAreaM2).toBe(0);
     expect(Number.isNaN(res.wastePercent)).toBe(false);
+  });
+});
+
+describe('calculateSheetNesting', () => {
+  it('picks orientation maximizing pieces per rigid sheet and computes full vs fractional area', () => {
+    // Sheet 3.05m x 2.05m (10mm edge margins -> usable 3.03m x 2.03m)
+    // Piece 1.00m x 0.90m with 5mm gap:
+    // 0°: cols = floor((3.03+0.005)/1.005)=3, rows = floor((2.03+0.005)/0.905)=2 -> 6 pcs/sheet
+    // 90°: itemW=0.90, itemH=1.00 -> cols = floor(3.035/0.905)=3, rows = floor(2.035/1.005)=2 -> 6 pcs/sheet
+    // Let's test asymmetric: Sheet 3.05 x 2.05 (usable 3.03 x 2.03), Piece 1.45m x 0.65m, gap 5mm
+    // 0°: cols = floor(3.035/1.455)=2, rows = floor(2.035/0.655)=3 -> 6 pcs/sheet
+    // 90°: cols = floor(3.035/0.655)=4, rows = floor(2.035/1.455)=1 -> 4 pcs/sheet => 0° wins (6 pcs)
+    // Now test Piece 0.65m x 1.45m: 0° gives 4 pcs, 90° gives 6 pcs => rotated = true wins!
+    const res = calculateSheetNesting({
+      pieceWidthM: 0.65,
+      pieceHeightM: 1.45,
+      quantity: 7,
+      sheetWidthM: 3.05,
+      sheetHeightM: 2.05,
+      gapMm: 5,
+      edgeMarginMm: 10,
+      allowRotation: true,
+    });
+
+    expect(res.fitsOnSheet).toBe(true);
+    expect(res.rotated).toBe(true);
+    expect(res.piecesPerSheet).toBe(6);
+    expect(res.sheetsNeeded).toBe(2);
+    expect(res.fullSheetsAreaM2).toBeCloseTo(2 * 3.05 * 2.05, 5);
+    expect(res.fractionalSheetAreaM2).toBeCloseTo((7 / 6) * 3.05 * 2.05, 5);
+  });
+
+  it('flags exceedsSheetSize when piece is larger than board even rotated', () => {
+    const res = calculateSheetNesting({
+      pieceWidthM: 3.5,
+      pieceHeightM: 2.5,
+      quantity: 1,
+      sheetWidthM: 3.05,
+      sheetHeightM: 2.05,
+    });
+
+    expect(res.fitsOnSheet).toBe(false);
+    expect(res.exceedsSheetSize).toBe(true);
   });
 });

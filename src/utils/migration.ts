@@ -1,14 +1,21 @@
 import type {
-  BackupPayloadV1,
+  BackupPayloadV2,
+  BusinessSettings,
+  ClientRecord,
+  ClientTier,
   CompanyProfile,
   CurrencyCode,
+  FinishingCalcMode,
+  FinishingOption,
   Language,
   LineItemInput,
   LiquidMaterial,
   LogisticsCatalog,
+  MachineProfile,
   MaterialsCatalog,
   PackagingOption,
   QuoteDraft,
+  RigidSheetMaterial,
   RollMaterial,
   SavedQuote,
   ShippingOption,
@@ -17,9 +24,16 @@ import type {
   UnitMaterial,
   UserPreferences,
 } from '@/types';
-import { calculateQuote, createDefaultLineItem } from '@/engine/calculator';
+import {
+  calculateQuote,
+  createDefaultLineItem,
+  DEFAULT_BUSINESS_SETTINGS,
+} from '@/engine/calculator';
 import { createId, parseNonNegative, parsePositiveInt } from '@/engine/numbers';
-import { createDefaultCompanyProfile } from '@/data/defaultCatalog';
+import {
+  createDefaultBusinessSettings,
+  createDefaultCompanyProfile,
+} from '@/data/defaultCatalog';
 
 interface LegacyMaterialBase {
   nome: string;
@@ -70,7 +84,7 @@ interface LegacyJob {
 }
 
 export type BackupParseResult =
-  | { ok: true; payload: BackupPayloadV1; migratedFromLegacy: boolean }
+  | { ok: true; payload: BackupPayloadV2; migratedFromLegacy: boolean }
   | { ok: false; error: 'invalid_json' | 'invalid_schema' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,6 +107,19 @@ function isValidTheme(v: unknown): v is ThemeMode {
   return v === 'light' || v === 'dark';
 }
 
+function isValidFinishingMode(v: unknown): v is FinishingCalcMode {
+  return (
+    v === 'per_linear_meter' ||
+    v === 'per_spacing_perimeter' ||
+    v === 'per_m2' ||
+    v === 'per_unit'
+  );
+}
+
+function isValidClientTier(v: unknown): v is ClientTier {
+  return v === 'retail' || v === 'reseller' || v === 'agency' || v === 'vip';
+}
+
 function normalizeRollList(arr: unknown): RollMaterial[] {
   if (!Array.isArray(arr)) return [];
   return arr
@@ -103,9 +130,31 @@ function normalizeRollList(arr: unknown): RollMaterial[] {
       preco: parseNonNegative(item.preco as number),
       largura: parseNonNegative(item.largura as number) || 1,
       comprimento: parseNonNegative(item.comprimento as number) || 1,
-      discount: typeof item.discount === 'number' && Number.isFinite(item.discount)
-        ? Math.min(100, Math.max(0, item.discount))
-        : undefined,
+      discount:
+        typeof item.discount === 'number' && Number.isFinite(item.discount)
+          ? Math.min(100, Math.max(0, item.discount))
+          : undefined,
+    }));
+}
+
+function normalizeSheetList(arr: unknown): RigidSheetMaterial[] {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.nome === 'string')
+    .map((item) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : createId('sht'),
+      nome: item.nome as string,
+      preco: parseNonNegative(item.preco as number),
+      largura: parseNonNegative(item.largura as number) || 1,
+      comprimento: parseNonNegative(item.comprimento as number) || 1,
+      espessuraMm:
+        typeof item.espessuraMm === 'number' && Number.isFinite(item.espessuraMm) && item.espessuraMm > 0
+          ? item.espessuraMm
+          : undefined,
+      discount:
+        typeof item.discount === 'number' && Number.isFinite(item.discount)
+          ? Math.min(100, Math.max(0, item.discount))
+          : undefined,
     }));
 }
 
@@ -118,9 +167,30 @@ function normalizeLiquidList(arr: unknown): LiquidMaterial[] {
       nome: item.nome as string,
       preco: parseNonNegative(item.preco as number),
       ml: parseNonNegative(item.ml as number) || 1,
-      discount: typeof item.discount === 'number' && Number.isFinite(item.discount)
-        ? Math.min(100, Math.max(0, item.discount))
-        : undefined,
+      discount:
+        typeof item.discount === 'number' && Number.isFinite(item.discount)
+          ? Math.min(100, Math.max(0, item.discount))
+          : undefined,
+    }));
+}
+
+function normalizeFinishingList(arr: unknown): FinishingOption[] {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.nome === 'string')
+    .map((item) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : createId('fin'),
+      nome: item.nome as string,
+      mode: isValidFinishingMode(item.mode) ? item.mode : 'per_linear_meter',
+      preco: parseNonNegative(item.preco as number),
+      spacingCm:
+        typeof item.spacingCm === 'number' && Number.isFinite(item.spacingCm) && item.spacingCm > 0
+          ? item.spacingCm
+          : undefined,
+      discount:
+        typeof item.discount === 'number' && Number.isFinite(item.discount)
+          ? Math.min(100, Math.max(0, item.discount))
+          : undefined,
     }));
 }
 
@@ -133,9 +203,10 @@ function normalizeUnitList(arr: unknown): UnitMaterial[] {
       nome: item.nome as string,
       preco: parseNonNegative(item.preco as number),
       qtd: parsePositiveInt(item.qtd as number, 1),
-      discount: typeof item.discount === 'number' && Number.isFinite(item.discount)
-        ? Math.min(100, Math.max(0, item.discount))
-        : undefined,
+      discount:
+        typeof item.discount === 'number' && Number.isFinite(item.discount)
+          ? Math.min(100, Math.max(0, item.discount))
+          : undefined,
     }));
 }
 
@@ -154,6 +225,68 @@ function normalizePackagingList(arr: unknown): PackagingOption[] {
   return normalizeUnitList(arr);
 }
 
+function normalizeMachineList(arr: unknown): MachineProfile[] {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.nome === 'string')
+    .map((item) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : createId('mch'),
+      nome: item.nome as string,
+      hourlyCost: parseNonNegative(item.hourlyCost as number),
+      speedM2PerHour: parseNonNegative(item.speedM2PerHour as number) || 10,
+      setupMinutes: parseNonNegative(item.setupMinutes as number),
+      defaultInkMlPerM2:
+        typeof item.defaultInkMlPerM2 === 'number' && Number.isFinite(item.defaultInkMlPerM2)
+          ? Math.max(0, item.defaultInkMlPerM2)
+          : undefined,
+    }));
+}
+
+function normalizeBusinessSettings(raw: unknown): BusinessSettings {
+  const base = createDefaultBusinessSettings();
+  if (!isRecord(raw)) return base;
+  return {
+    overheadPercent:
+      typeof raw.overheadPercent === 'number' && Number.isFinite(raw.overheadPercent)
+        ? Math.max(0, raw.overheadPercent)
+        : base.overheadPercent,
+    minimumOrderPrice:
+      typeof raw.minimumOrderPrice === 'number' && Number.isFinite(raw.minimumOrderPrice)
+        ? Math.max(0, raw.minimumOrderPrice)
+        : base.minimumOrderPrice,
+    defaultLaborRate:
+      typeof raw.defaultLaborRate === 'number' && Number.isFinite(raw.defaultLaborRate)
+        ? Math.max(0, raw.defaultLaborRate)
+        : base.defaultLaborRate,
+    defaultTaxRate:
+      typeof raw.defaultTaxRate === 'number' && Number.isFinite(raw.defaultTaxRate)
+        ? Math.min(100, Math.max(0, raw.defaultTaxRate))
+        : base.defaultTaxRate,
+  };
+}
+
+function normalizeClientList(arr: unknown): ClientRecord[] {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.name === 'string')
+    .map((item) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : createId('cli'),
+      name: item.name as string,
+      company: typeof item.company === 'string' ? item.company : '',
+      taxId: typeof item.taxId === 'string' ? item.taxId : '',
+      email: typeof item.email === 'string' ? item.email : '',
+      phone: typeof item.phone === 'string' ? item.phone : '',
+      address: typeof item.address === 'string' ? item.address : '',
+      tier: isValidClientTier(item.tier) ? item.tier : 'retail',
+      defaultDiscountPct:
+        typeof item.defaultDiscountPct === 'number' && Number.isFinite(item.defaultDiscountPct)
+          ? Math.min(100, Math.max(0, item.defaultDiscountPct))
+          : 0,
+      notes: typeof item.notes === 'string' ? item.notes : '',
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+    }));
+}
+
 function normalizeCompanyProfile(raw: unknown): CompanyProfile {
   const base = createDefaultCompanyProfile();
   if (!isRecord(raw)) return base;
@@ -166,6 +299,49 @@ function normalizeCompanyProfile(raw: unknown): CompanyProfile {
     iban: typeof raw.iban === 'string' ? raw.iban : '',
     defaultTerms: typeof raw.defaultTerms === 'string' ? raw.defaultTerms : '',
     logoDataUrl: typeof raw.logoDataUrl === 'string' ? raw.logoDataUrl : '',
+  };
+}
+
+export function normalizeLineItem(raw: Partial<LineItemInput>): LineItemInput {
+  const base = createDefaultLineItem(isValidUnit(raw.unit) ? raw.unit : 'cm', raw.name ?? '');
+  return {
+    ...base,
+    ...raw,
+    id: raw.id || base.id,
+    substrateType: raw.substrateType === 'sheet' ? 'sheet' : 'roll',
+    sheetId: raw.sheetId ?? '',
+    sheetBillingMode:
+      raw.sheetBillingMode === 'fractional_sheet' || raw.sheetBillingMode === 'net_area'
+        ? raw.sheetBillingMode
+        : 'full_sheet',
+    doubleSided: Boolean(raw.doubleSided),
+    machineId: raw.machineId ?? '',
+    finishings: Array.isArray(raw.finishings) ? raw.finishings : [],
+    extras: Array.isArray(raw.extras) && raw.extras.length > 0 ? raw.extras : base.extras,
+  };
+}
+
+export function normalizeQuoteDraft(raw: Partial<QuoteDraft>): QuoteDraft {
+  const items =
+    Array.isArray(raw.items) && raw.items.length > 0
+      ? raw.items.map((it) => normalizeLineItem(it))
+      : [createDefaultLineItem('cm')];
+
+  return {
+    id: raw.id ?? null,
+    quoteNumber: raw.quoteNumber || 'ORC-0001',
+    clientId: raw.clientId ?? null,
+    clientName: raw.clientName ?? '',
+    clientEmail: raw.clientEmail ?? '',
+    clientPhone: raw.clientPhone ?? '',
+    clientTaxId: raw.clientTaxId ?? '',
+    clientDiscountPct: raw.clientDiscountPct ?? '0',
+    status: raw.status ?? 'draft',
+    validUntil: raw.validUntil ?? '',
+    taxRate: raw.taxRate ?? '23',
+    clientNotes: raw.clientNotes ?? '',
+    internalNotes: raw.internalNotes ?? '',
+    items,
   };
 }
 
@@ -185,7 +361,6 @@ export function migrateLegacyJobToSavedQuote(
   item.height = job.specs?.height ? String(job.specs.height) : '';
   item.piecesSold = String(safePieces);
 
-  // Preserve historical v0.0.41 calculation behavior for migrated records
   item.rollMode = 'net_area';
   item.extraWastePct = '0';
   item.inkMode = 'total_ml';
@@ -247,10 +422,12 @@ export function migrateLegacyJobToSavedQuote(
   const draft: QuoteDraft = {
     id: createId('quote'),
     quoteNumber,
+    clientId: null,
     clientName: job.nome || `Job #${index + 1}`,
     clientEmail: '',
     clientPhone: '',
     clientTaxId: '',
+    clientDiscountPct: '0',
     status: 'completed',
     validUntil: validDate.toISOString().slice(0, 10),
     taxRate: job.taxRate ? String(job.taxRate) : '0',
@@ -259,12 +436,13 @@ export function migrateLegacyJobToSavedQuote(
     items: [item],
   };
 
-  const snapshot = calculateQuote(draft, materials, logistics);
-  // Preserve historical financial totals from the legacy record if catalog prices drifted or materials were deleted
+  const snapshot = calculateQuote(draft, materials, logistics, [], DEFAULT_BUSINESS_SETTINGS);
   if (typeof job.totalCusto === 'number' && Number.isFinite(job.totalCusto) && job.totalCusto >= 0) {
     snapshot.totalCost = job.totalCusto;
+    snapshot.grossSalePrice = totalSale;
     snapshot.totalSalePrice = totalSale;
-    snapshot.totalProfit = typeof job.lucro === 'number' && Number.isFinite(job.lucro) ? job.lucro : totalSale - job.totalCusto;
+    snapshot.totalProfit =
+      typeof job.lucro === 'number' && Number.isFinite(job.lucro) ? job.lucro : totalSale - job.totalCusto;
     snapshot.margin = totalSale > 0 ? (snapshot.totalProfit / totalSale) * 100 : 0;
     snapshot.taxAmount = totalSale * (snapshot.taxRate / 100);
     snapshot.totalPriceWithTax = totalSale + snapshot.taxAmount;
@@ -295,16 +473,18 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
     return { ok: false, error: 'invalid_schema' };
   }
 
-  // Case 1: Modern BackupPayloadV1
-  if (parsed.schemaVersion === 1) {
+  // Case 1: Schema v1 or v2
+  if (parsed.schemaVersion === 1 || parsed.schemaVersion === 2) {
     if (!isRecord(parsed.materials) || !isRecord(parsed.logistics) || !Array.isArray(parsed.quotes)) {
       return { ok: false, error: 'invalid_schema' };
     }
 
     const materials: MaterialsCatalog = {
       vinil: normalizeRollList(parsed.materials.vinil),
+      chapas: normalizeSheetList(parsed.materials.chapas),
       laminacao: normalizeRollList(parsed.materials.laminacao),
       tinta: normalizeLiquidList(parsed.materials.tinta),
+      acabamentos: normalizeFinishingList(parsed.materials.acabamentos),
       extras: normalizeUnitList(parsed.materials.extras),
     };
 
@@ -312,6 +492,10 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
       shipping: normalizeShippingList(parsed.logistics.shipping),
       packaging: normalizePackagingList(parsed.logistics.packaging),
     };
+
+    const machines = normalizeMachineList(parsed.machines);
+    const businessSettings = normalizeBusinessSettings(parsed.businessSettings);
+    const clients = normalizeClientList(parsed.clients);
 
     const rawPrefs = isRecord(parsed.preferences) ? parsed.preferences : {};
     const preferences: UserPreferences = {
@@ -326,18 +510,23 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
       if (!isRecord(q) || !isRecord(q.draft) || !Array.isArray(q.draft.items) || q.draft.items.length === 0) {
         continue;
       }
-      const draft = q.draft as unknown as QuoteDraft;
-      const snapshot = isRecord(q.snapshot)
-        ? (q.snapshot as unknown as SavedQuote['snapshot'])
-        : calculateQuote(draft, materials, logistics);
+      const draft = normalizeQuoteDraft(q.draft as unknown as Partial<QuoteDraft>);
+      const computedSnapshot = calculateQuote(draft, materials, logistics, machines, businessSettings);
+      const rawSnap = isRecord(q.snapshot) ? q.snapshot : null;
+      const snapshot = rawSnap
+        ? {
+            ...computedSnapshot,
+            ...(rawSnap as unknown as Partial<SavedQuote['snapshot']>),
+          }
+        : computedSnapshot;
 
       validQuotes.push({
         id: typeof q.id === 'string' && q.id ? q.id : createId('quote'),
-        quoteNumber: typeof q.quoteNumber === 'string' && q.quoteNumber ? q.quoteNumber : 'ORC-0001',
+        quoteNumber: typeof q.quoteNumber === 'string' && q.quoteNumber ? q.quoteNumber : draft.quoteNumber,
         createdAt: typeof q.createdAt === 'string' ? q.createdAt : new Date().toISOString(),
         updatedAt: typeof q.updatedAt === 'string' ? q.updatedAt : new Date().toISOString(),
-        validUntil: typeof q.validUntil === 'string' ? q.validUntil : '',
-        status: typeof q.status === 'string' ? (q.status as SavedQuote['status']) : 'draft',
+        validUntil: typeof q.validUntil === 'string' ? q.validUntil : draft.validUntil,
+        status: typeof q.status === 'string' ? (q.status as SavedQuote['status']) : draft.status,
         currency: isValidCurrency(q.currency) ? q.currency : preferences.currency,
         draft,
         snapshot,
@@ -348,12 +537,15 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
       ok: true,
       migratedFromLegacy: false,
       payload: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
         preferences,
         companyProfile: normalizeCompanyProfile(parsed.companyProfile),
         materials,
         logistics,
+        machines,
+        businessSettings,
+        clients,
         quotes: validQuotes,
       },
     };
@@ -372,8 +564,10 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
 
   const materials: MaterialsCatalog = {
     vinil: normalizeRollList(parsed.vinis),
+    chapas: [],
     laminacao: normalizeRollList(parsed.laminations),
     tinta: normalizeLiquidList(parsed.inks),
+    acabamentos: [],
     extras: normalizeUnitList(parsed.extras),
   };
 
@@ -391,7 +585,7 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
     ok: true,
     migratedFromLegacy: true,
     payload: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       preferences: {
         lang: 'pt',
@@ -402,6 +596,9 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
       companyProfile: createDefaultCompanyProfile(),
       materials,
       logistics,
+      machines: [],
+      businessSettings: createDefaultBusinessSettings(),
+      clients: [],
       quotes,
     },
   };

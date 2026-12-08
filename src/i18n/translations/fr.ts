@@ -611,4 +611,7 @@ export const fr: Record<TranslationKey, string> = {
   toast_pdf_downloaded_whatsapp: 'PDF {filename} téléchargé. Joignez-le dans la fenêtre WhatsApp ouverte.',
   toast_pdf_downloaded_email: 'PDF {filename} téléchargé. Joignez-le au brouillon d\'e-mail ouvert.',
   toast_pdf_error: 'Impossible de générer le devis PDF.',
+  settings_menu_btn: 'Paramètres',
+  settings_menu_section_workspace: 'Configuration',
+  settings_menu_section_backup: 'Sauvegarde & Données (JSON)',
 };

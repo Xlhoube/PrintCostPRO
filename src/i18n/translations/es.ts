@@ -611,4 +611,7 @@ export const es: Record<TranslationKey, string> = {
   toast_pdf_downloaded_whatsapp: 'PDF {filename} descargado. Adjúntelo en el chat de WhatsApp abierto.',
   toast_pdf_downloaded_email: 'PDF {filename} descargado. Adjúntelo en el borrador de correo abierto.',
   toast_pdf_error: 'No se pudo generar el PDF del presupuesto.',
+  settings_menu_btn: 'Ajustes',
+  settings_menu_section_workspace: 'Configuración',
+  settings_menu_section_backup: 'Copia de Seguridad (JSON)',
 };

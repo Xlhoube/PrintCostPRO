@@ -611,4 +611,7 @@ export const en: Record<TranslationKey, string> = {
   toast_pdf_downloaded_whatsapp: 'PDF {filename} downloaded. Attach it in the opened WhatsApp chat to send.',
   toast_pdf_downloaded_email: 'PDF {filename} downloaded. Attach it to the opened email draft.',
   toast_pdf_error: 'Could not generate the quote PDF.',
+  settings_menu_btn: 'Settings',
+  settings_menu_section_workspace: 'Workspace & Setup',
+  settings_menu_section_backup: 'Backup & Data (JSON)',
 };

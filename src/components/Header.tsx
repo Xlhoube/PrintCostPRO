@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   ChevronDown,
@@ -12,6 +12,7 @@ import {
   LogOut,
   Moon,
   RefreshCw,
+  Settings,
   Sun,
   Upload,
   Users,
@@ -114,6 +115,37 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   onNavigate,
 }) => {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+
+    const handleMouseDown = (event: MouseEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) {
+        setSettingsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSettingsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [settingsOpen]);
+
+  const runMenuAction = (action: () => void) => {
+    setSettingsOpen(false);
+    action();
+  };
+
   const langOptions: { value: Language; label: string }[] = [
     { value: 'pt', label: '🇵🇹 PT' },
     { value: 'en', label: '🇬🇧 EN' },
@@ -256,6 +288,126 @@ export const Header: React.FC<HeaderProps> = ({
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
 
+          <div ref={settingsRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((prev) => !prev)}
+              title={t('settings_menu_btn')}
+              aria-label={t('settings_menu_btn')}
+              aria-haspopup="menu"
+              aria-expanded={settingsOpen}
+              className={`h-9 w-9 flex items-center justify-center rounded-lg border transition-colors ${
+                settingsOpen
+                  ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'
+              }`}
+            >
+              <Settings
+                className={`w-4 h-4 transition-transform duration-200 ${settingsOpen ? 'rotate-45' : ''}`}
+              />
+            </button>
+
+            {settingsOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40 bg-black/25 sm:hidden"
+                  aria-hidden="true"
+                  onClick={() => setSettingsOpen(false)}
+                />
+                <div
+                  role="menu"
+                  aria-label={t('settings_menu_btn')}
+                  className="fixed inset-x-4 top-20 mx-auto max-w-[320px] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 sm:max-w-none sm:mx-0 z-50 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl py-2 text-left"
+                >
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    {t('settings_menu_section_workspace')}
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runMenuAction(onOpenMachinesSettings)}
+                    className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Cpu className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                      <span>{t('machines_settings_btn')}</span>
+                    </span>
+                    {!entitlements.machinesAndOverhead && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                        <Lock className="w-2.5 h-2.5" />
+                        {t('pro_lock_badge')}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runMenuAction(onOpenCompanyProfile)}
+                    className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Building2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                      <span>{t('company_profile')}</span>
+                    </span>
+                    {hasCompanyProfile && (
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runMenuAction(onOpenTeam)}
+                    className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Users className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                      <span>{t('team_btn')}</span>
+                    </span>
+                    {entitlements.maxTeamMembers <= 1 && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                        <Lock className="w-2.5 h-2.5" />
+                        {t('cloud_lock_badge')}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="my-1.5 border-t border-[var(--border-color)]" />
+
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    {t('settings_menu_section_backup')}
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runMenuAction(onBackup)}
+                    className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                      <span>{t('backup_export')}</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runMenuAction(onRestoreClick)}
+                    className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Upload className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                      <span>{t('backup_restore')}</span>
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
           {user ? (
             <button
               type="button"
@@ -277,68 +429,6 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
         </div>
-      </div>
-
-      <div className="flex justify-end gap-2 sm:gap-3 mt-3 items-center flex-wrap">
-        <button
-          type="button"
-          onClick={onOpenMachinesSettings}
-          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
-        >
-          <Cpu className="w-3.5 h-3.5" />
-          <span>{t('machines_settings_btn')}</span>
-          {!entitlements.machinesAndOverhead && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
-              <Lock className="w-2.5 h-2.5" />
-              {t('pro_lock_badge')}
-            </span>
-          )}
-        </button>
-        <span className="text-[var(--border-color)]">|</span>
-        <button
-          type="button"
-          onClick={onOpenCompanyProfile}
-          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
-        >
-          <Building2 className="w-3.5 h-3.5" />
-          <span>{t('company_profile')}</span>
-          {hasCompanyProfile && (
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-          )}
-        </button>
-        <span className="text-[var(--border-color)]">|</span>
-        <button
-          type="button"
-          onClick={onOpenTeam}
-          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
-        >
-          <Users className="w-3.5 h-3.5" />
-          <span>{t('team_btn')}</span>
-          {entitlements.maxTeamMembers <= 1 && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-              <Lock className="w-2.5 h-2.5" />
-              {t('cloud_lock_badge')}
-            </span>
-          )}
-        </button>
-        <span className="text-[var(--border-color)]">|</span>
-        <button
-          type="button"
-          onClick={onBackup}
-          className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>{t('backup_export')}</span>
-        </button>
-        <span className="text-[var(--border-color)]">|</span>
-        <button
-          type="button"
-          onClick={onRestoreClick}
-          className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
-        >
-          <Upload className="w-3.5 h-3.5" />
-          <span>{t('backup_restore')}</span>
-        </button>
       </div>
     </header>
   );

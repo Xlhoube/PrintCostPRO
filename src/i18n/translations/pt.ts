@@ -637,6 +637,9 @@ export const pt = {
   toast_pdf_downloaded_whatsapp: 'PDF {filename} transferido. Anexe-o no WhatsApp aberto para enviar ao cliente.',
   toast_pdf_downloaded_email: 'PDF {filename} transferido. Anexe-o no rascunho de email aberto.',
   toast_pdf_error: 'Não foi possível gerar o PDF do orçamento.',
+  settings_menu_btn: 'Definições',
+  settings_menu_section_workspace: 'Configuração',
+  settings_menu_section_backup: 'Cópia de Segurança (JSON)',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

@@ -15,7 +15,17 @@ export interface QuoteShareParams {
   companyProfile: CompanyProfile;
   lang: Language;
   currency: CurrencyCode;
+  approvalUrl?: string | null;
   t: TranslatorFn;
+}
+
+export function toSafeApprovalUrl(raw?: string | null): string | null {
+  const cleaned = String(raw ?? '').trim();
+  if (!cleaned) return null;
+  if (/^(https?:\/\/|\/)/i.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
 }
 
 export function buildQuoteShareText({
@@ -24,6 +34,7 @@ export function buildQuoteShareText({
   companyProfile,
   lang,
   currency,
+  approvalUrl,
   t,
 }: QuoteShareParams): string {
   const fmt = (val: number) => formatCurrency(val, currency, lang);
@@ -69,11 +80,17 @@ export function buildQuoteShareText({
     lines.push(draft.clientNotes.trim());
   }
 
+  const safeUrl = toSafeApprovalUrl(approvalUrl);
+  if (safeUrl) {
+    lines.push('');
+    lines.push(t('share_approval_link_line', { url: safeUrl }));
+  }
+
   return lines.join('\n');
 }
 
 export function buildPdfCoverMessage(params: QuoteShareParams): string {
-  const { draft, result, companyProfile, lang, currency, t } = params;
+  const { draft, result, companyProfile, lang, currency, approvalUrl, t } = params;
   const sender = (companyProfile.name ?? '').trim() || 'PrintCost Pro';
   const formattedTotal = formatCurrency(result.totalPriceWithTax, currency, lang)
     .replace(/[\u00A0\u202F]/g, ' ');
@@ -87,6 +104,10 @@ export function buildPdfCoverMessage(params: QuoteShareParams): string {
   const validUntil = (draft.validUntil ?? '').trim();
   if (validUntil) {
     lines.push(t('share_pdf_cover_validity', { validUntil }));
+  }
+  const safeUrl = toSafeApprovalUrl(approvalUrl);
+  if (safeUrl) {
+    lines.push(t('share_approval_link_line', { url: safeUrl }));
   }
   return lines.join('\n');
 }

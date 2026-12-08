@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   ClipboardCheck,
@@ -25,7 +25,12 @@ import type {
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { openPrintReport, type ReportType } from '@/utils/printReport';
-import { buildPdfCoverMessage, buildQuoteShareText, shareQuotePdfChannel } from '@/utils/share';
+import {
+  buildPdfCoverMessage,
+  buildQuoteShareText,
+  shareQuotePdfChannel,
+  toSafeApprovalUrl,
+} from '@/utils/share';
 import { HelpTip } from './HelpTip';
 
 interface SummaryProps {
@@ -37,7 +42,9 @@ interface SummaryProps {
   formatCurrency: (val: number) => string;
   entitlements?: PlanEntitlements;
   onOpenBilling?: () => void;
-  onPublishPublicQuote?: () => Promise<string | null>;
+  onPublishPublicQuote?: (opts?: { silent?: boolean }) => Promise<string | null>;
+  /** Already-published `/q/<token>` path for the active saved quote (Cloud Pro only). */
+  existingPublicPath?: string | null;
   onOpenPublicUrl?: (path: string) => void;
   t: TranslatorFn;
   showToast: (message: string, type?: ToastType) => void;
@@ -79,11 +86,13 @@ export const Summary: React.FC<SummaryProps> = ({
   entitlements,
   onOpenBilling,
   onPublishPublicQuote,
+  existingPublicPath = null,
   onOpenPublicUrl,
   t,
   showToast,
 }) => {
-  const [publishedPath, setPublishedPath] = useState<string | null>(null);
+  const [publishedPath, setPublishedPath] = useState<string | null>(existingPublicPath);
+  const [includeApprovalLink, setIncludeApprovalLink] = useState(true);
   const [publishingPublic, setPublishingPublic] = useState(false);
   const [sharingChannel, setSharingChannel] = useState<'whatsapp' | 'email' | null>(null);
 
@@ -92,6 +101,37 @@ export const Summary: React.FC<SummaryProps> = ({
   const productionPdfAllowed = entitlements ? entitlements.productionOrderPdf : true;
   const shareAllowed = entitlements ? entitlements.csvAndShare : true;
   const publicPortalAllowed = entitlements ? entitlements.publicPortal : true;
+  const approvalLinkActive = publicPortalAllowed && includeApprovalLink && Boolean(onPublishPublicQuote);
+
+  useEffect(() => {
+    setPublishedPath(publicPortalAllowed ? existingPublicPath : null);
+  }, [existingPublicPath, publicPortalAllowed, draft.id]);
+
+  const toAbsoluteUrl = (path: string | null): string | null => {
+    const safe = toSafeApprovalUrl(path);
+    if (!safe) return null;
+    if (/^https?:\/\//i.test(safe)) return safe;
+    return typeof window !== 'undefined' ? `${window.location.origin}${safe}` : safe;
+  };
+
+  /**
+   * Cloud Pro only: silently publishes (or re-publishes) the quote to the public
+   * approval portal and returns the absolute `/q/<token>` URL. Never throws, never
+   * writes to the clipboard, never shows paywall toasts - share flows keep working.
+   */
+  const resolveApprovalUrl = async (): Promise<string | null> => {
+    if (!approvalLinkActive || !onPublishPublicQuote) return null;
+    try {
+      const path = await onPublishPublicQuote({ silent: true });
+      if (path) {
+        setPublishedPath(path);
+        return toAbsoluteUrl(path);
+      }
+    } catch (error) {
+      console.warn('Silent public quote publish failed:', error);
+    }
+    return null;
+  };
 
   const handleLockedFeature = () => {
     showToast(t('paywall_feature_locked'), 'info');
@@ -129,6 +169,7 @@ export const Summary: React.FC<SummaryProps> = ({
       lang,
       currency,
       whiteLabelAllowed,
+      approvalUrl: reportType === 'client' && approvalLinkActive ? toAbsoluteUrl(publishedPath) : null,
       t,
     });
     if (!res.ok) {
@@ -136,20 +177,21 @@ export const Summary: React.FC<SummaryProps> = ({
     }
   };
 
-  const shareText = buildQuoteShareText({
-    draft,
-    result,
-    companyProfile,
-    lang,
-    currency,
-    t,
-  });
-
   const handleCopySummary = async () => {
     if (!shareAllowed) {
       handleLockedFeature();
       return;
     }
+    const approvalUrl = await resolveApprovalUrl();
+    const shareText = buildQuoteShareText({
+      draft,
+      result,
+      companyProfile,
+      lang,
+      currency,
+      approvalUrl,
+      t,
+    });
     try {
       await navigator.clipboard.writeText(shareText);
       showToast(t('toast_summary_copied'), 'success');
@@ -166,7 +208,10 @@ export const Summary: React.FC<SummaryProps> = ({
     if (sharingChannel) return;
     setSharingChannel(channel);
     try {
-      const { generateClientQuotePdfFile } = await import('@/utils/quotePdf');
+      const [approvalUrl, { generateClientQuotePdfFile }] = await Promise.all([
+        resolveApprovalUrl(),
+        import('@/utils/quotePdf'),
+      ]);
       const pdfFile = await generateClientQuotePdfFile({
         draft,
         result,
@@ -174,6 +219,7 @@ export const Summary: React.FC<SummaryProps> = ({
         lang,
         currency,
         whiteLabelAllowed,
+        approvalUrl,
         t,
       });
       const coverMessage = buildPdfCoverMessage({
@@ -182,6 +228,7 @@ export const Summary: React.FC<SummaryProps> = ({
         companyProfile,
         lang,
         currency,
+        approvalUrl,
         t,
       });
       const subject = `${t('pdf_quote_title')} ${draft.quoteNumber} - ${companyProfile.name.trim() || 'PrintCost Pro'}`;
@@ -195,7 +242,12 @@ export const Summary: React.FC<SummaryProps> = ({
       });
 
       if (outcome.mode === 'native_share') {
-        showToast(t('toast_pdf_shared_success', { filename: outcome.filename }), 'success');
+        showToast(
+          t(approvalUrl ? 'toast_pdf_shared_with_link' : 'toast_pdf_shared_success', {
+            filename: outcome.filename,
+          }),
+          'success'
+        );
       } else if (outcome.mode === 'fallback_download') {
         showToast(
           t(channel === 'whatsapp' ? 'toast_pdf_downloaded_whatsapp' : 'toast_pdf_downloaded_email', {
@@ -477,6 +529,36 @@ export const Summary: React.FC<SummaryProps> = ({
             <Printer className="w-4 h-4" />
             <span>{t('internal_report_pdf')}</span>
           </button>
+
+          {/* Cloud Pro: auto-attach online approval link to WhatsApp / Email / Copy / Client PDF */}
+          {onPublishPublicQuote &&
+            (publicPortalAllowed ? (
+              <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeApprovalLink}
+                  onChange={(e) => setIncludeApprovalLink(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span className="flex-1">{t('share_include_approval_link')}</span>
+              </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  showToast(t('paywall_cloud_feature_locked'), 'info');
+                  onOpenBilling?.();
+                }}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-emerald-500/40 text-xs font-semibold text-[var(--text-secondary)] hover:bg-emerald-500/10 transition-colors text-left"
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span className="flex-1">{t('share_include_approval_link')}</span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                  {t('cloud_lock_badge')}
+                </span>
+              </button>
+            ))}
 
           {/* Quick Share Row */}
           <div className="grid grid-cols-3 gap-2 pt-1">

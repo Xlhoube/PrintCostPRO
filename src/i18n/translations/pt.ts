@@ -530,7 +530,7 @@ export const pt = {
   landing_local_feat_5: 'Sem Appwrite Cloud — 100% offline no navegador (chave de licença)',
   landing_cloud_feat_1: 'Tudo da Licença Local + Sincronização Appwrite Cloud (UE)',
   landing_cloud_feat_2: 'Até 5 utilizadores na equipa (Appwrite Teams & permissões)',
-  landing_cloud_feat_3: 'Portal Público de Aprovação Online (/q/token) para clientes',
+  landing_cloud_feat_3: 'Aprovação online com 1 clique (/q/token) enviada automaticamente no WhatsApp, Email e PDF',
   landing_cloud_feat_4: 'Backup automático multi-dispositivo & alojamento de logótipo',
   landing_cloud_feat_5: 'Atualizações contínuas & suporte prioritário na cloud',
   landing_popular_badge: 'Mais Popular',
@@ -629,7 +629,7 @@ export const pt = {
   help_billing_mode: 'Por Trabalho: soma 1× o valor fixo ao lote inteiro. Por Peça: multiplica o valor pela quantidade de peças.',
   help_target_margin: 'Margem de lucro desejada sobre o preço de venda — usada para calcular o Preço Recomendado (PVP).',
   help_client_discount: 'Desconto comercial global aplicado sobre o subtotal do orçamento antes do IVA (ex.: tabela de revendedor).',
-  help_documents_pdf: 'Cliente (PDF): mostra só preços de venda; Folha de Obra: ficha técnica sem valores para a oficina; Interno: todos os custos e lucros; WhatsApp/Email: envia o orçamento em PDF; Link Cliente: aprovação online.',
+  help_documents_pdf: 'Cliente (PDF): mostra só preços de venda; Folha de Obra: ficha técnica sem valores para a oficina; Interno: todos os custos e lucros; WhatsApp/Email: envia o orçamento em PDF (no Cloud Pro inclui automaticamente o link de aprovação online); Link Cliente: aprovação online.',
   share_pdf_cover_greeting: 'Olá! Segue em anexo o orçamento em PDF ({quoteNumber}) da {company} no valor total de {total}.',
   share_pdf_cover_validity: 'Orçamento válido até {validUntil}. Qualquer questão, estamos ao dispor!',
   share_pdf_generating: 'A gerar PDF...',
@@ -763,6 +763,11 @@ export const pt = {
   toast_pwa_up_to_date: 'Já tem a versão mais recente instalada.',
   toast_pwa_update_found: 'Nova atualização encontrada! Clique em Atualizar Agora.',
   toast_pwa_updating: 'A aplicar atualização e a recarregar...',
+  share_include_approval_link: 'Incluir link de aprovação online no envio',
+  share_approval_link_line: 'Aprove ou recuse o orçamento online com 1 clique: {url}',
+  pdf_online_approval_title: 'Aprovação Online',
+  pdf_online_approval_hint: 'Aprove ou recuse este orçamento online com 1 clique, sem precisar de responder por email:',
+  toast_pdf_shared_with_link: 'PDF {filename} partilhado com link de aprovação online.',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

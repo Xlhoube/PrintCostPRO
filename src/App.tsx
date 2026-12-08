@@ -1015,8 +1015,12 @@ export const App: React.FC = () => {
     showToast(isUpdating ? t('toast_quote_updated') : t('toast_quote_saved'), 'success');
   };
 
-  const handlePublishPublicQuote = async (): Promise<string | null> => {
+  const handlePublishPublicQuote = async (
+    opts?: { silent?: boolean }
+  ): Promise<string | null> => {
+    const silent = Boolean(opts?.silent);
     if (!entitlements.publicPortal) {
+      if (silent) return null;
       showToast(t('paywall_cloud_feature_locked'), 'info');
       setIsBillingModalOpen(true);
       return null;
@@ -1028,7 +1032,7 @@ export const App: React.FC = () => {
         Boolean(draft.clientName.trim()) || draft.items.some((item) => Boolean(item.name.trim()));
       const hasValue = quoteResult.totalCost > 0 || quoteResult.totalSalePrice > 0;
       if (!hasNameOrClient || !hasValue) {
-        showToast(t('toast_validation_quote'), 'error');
+        if (!silent) showToast(t('toast_validation_quote'), 'error');
         return null;
       }
       const now = new Date().toISOString();
@@ -1059,6 +1063,7 @@ export const App: React.FC = () => {
         approvedByName: null,
       };
       if (!canCreateQuote(entitlements, quotes)) {
+        if (silent) return null;
         showToast(t('paywall_quotes_limit'), 'info');
         setIsBillingModalOpen(true);
         return null;
@@ -1089,10 +1094,15 @@ export const App: React.FC = () => {
       existingApprovedByName: targetQuote.approvedByName ?? null,
     });
 
-    await publishPublicQuote(
-      record,
-      isCloudSyncEnabled && cloudWorkspace ? cloudWorkspace.teamId : undefined
-    );
+    try {
+      await publishPublicQuote(
+        record,
+        isCloudSyncEnabled && cloudWorkspace ? cloudWorkspace.teamId : undefined
+      );
+    } catch (err) {
+      if (silent) return null;
+      throw err;
+    }
 
     const updatedSavedQuote: SavedQuote = {
       ...targetQuote,
@@ -1109,6 +1119,7 @@ export const App: React.FC = () => {
     }
 
     const path = `/q/${record.token}`;
+    if (silent) return path;
     const fullUrl =
       typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
     try {
@@ -1119,6 +1130,12 @@ export const App: React.FC = () => {
     showToast(t('public_portal_copied'), 'success');
     return path;
   };
+
+  const currentPublicToken = draft.id
+    ? quotes.find((q) => q.id === draft.id)?.publicToken ?? null
+    : null;
+  const currentPublicPath =
+    entitlements.publicPortal && currentPublicToken ? `/q/${currentPublicToken}` : null;
 
   const handlePublicQuoteDecisionSync = (updated: PublicQuoteRecord) => {
     const nextStatus: QuoteStatus =
@@ -1682,6 +1699,7 @@ export const App: React.FC = () => {
                   entitlements={entitlements}
                   onOpenBilling={() => setIsBillingModalOpen(true)}
                   onPublishPublicQuote={handlePublishPublicQuote}
+                  existingPublicPath={currentPublicPath}
                   onOpenPublicUrl={(path) => navigate(path)}
                   t={t}
                   showToast={showToast}

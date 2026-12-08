@@ -19,6 +19,7 @@ export interface QuotePdfParams {
   lang: Language;
   currency: CurrencyCode;
   whiteLabelAllowed?: boolean;
+  approvalUrl?: string | null;
   t: TranslatorFn;
 }
 
@@ -50,7 +51,7 @@ export function buildQuotePdfFilename(quoteNumber: string): string {
 }
 
 export async function buildClientQuotePdfBytes(params: QuotePdfParams): Promise<Uint8Array> {
-  const { draft, result, companyProfile, lang, currency, whiteLabelAllowed = false, t } = params;
+  const { draft, result, companyProfile, lang, currency, whiteLabelAllowed = false, approvalUrl, t } = params;
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -379,6 +380,52 @@ export async function buildClientQuotePdfBytes(params: QuotePdfParams): Promise<
     doc.setFontSize(8.5);
     doc.setTextColor(51, 65, 85);
     doc.text(wrappedParagraphs, margin + 4, cursorY + 10.5);
+    cursorY += neededHeight + 6;
+  }
+
+  // --- Cloud Pro: Online Approval Link (absolute http(s) only) ---
+  const cleanApprovalUrl = safeTrim(approvalUrl ?? '');
+  if (cleanApprovalUrl && /^https?:\/\//i.test(cleanApprovalUrl)) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    const wrappedUrl: string[] = doc.splitTextToSize(sanitizePdfText(cleanApprovalUrl), contentWidth - 8);
+    const boxHeight = 15 + wrappedUrl.length * 4.2;
+
+    if (cursorY + boxHeight > pageHeight - 22) {
+      doc.addPage();
+      cursorY = 18;
+    }
+
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(16, 185, 129);
+    doc.roundedRect(margin, cursorY, contentWidth, boxHeight, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(4, 120, 87);
+    doc.text(sanitizePdfText(t('pdf_online_approval_title')).toUpperCase(), margin + 4, cursorY + 5.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    doc.text(sanitizePdfText(t('pdf_online_approval_hint')), margin + 4, cursorY + 10);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(5, 150, 105);
+    let linkY = cursorY + 15;
+    for (const line of wrappedUrl) {
+      const withLink = (doc as unknown as {
+        textWithLink?: (text: string, x: number, y: number, opts: { url: string }) => number;
+      }).textWithLink;
+      if (typeof withLink === 'function') {
+        withLink.call(doc, line, margin + 4, linkY, { url: cleanApprovalUrl });
+      } else {
+        doc.text(line, margin + 4, linkY);
+      }
+      linkY += 4.2;
+    }
+    cursorY += boxHeight + 6;
   }
 
   // --- Page Footers ---

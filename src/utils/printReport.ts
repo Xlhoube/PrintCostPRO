@@ -20,6 +20,7 @@ export interface BuildReportHtmlParams {
   currency: CurrencyCode;
   t: TranslatorFn;
   whiteLabelAllowed?: boolean;
+  approvalUrl?: string | null;
 }
 
 const RASTER_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -57,12 +58,16 @@ export function buildReportHtml({
   currency,
   t,
   whiteLabelAllowed = true,
+  approvalUrl,
 }: BuildReportHtmlParams): string {
   const isInternal = reportType === 'internal';
   const isProduction = reportType === 'production';
   const locale = getLocaleForLang(lang);
   const fmt = (val: number) => escapeHtml(formatCurrency(val, currency, lang));
   const safeLogo = getSafeRasterLogoUrl(companyProfile.logoDataUrl);
+  const trimmedApproval = String(approvalUrl ?? '').trim();
+  const safeApprovalUrl =
+    reportType === 'client' && /^https?:\/\//i.test(trimmedApproval) ? trimmedApproval : '';
 
   const companyName = companyProfile.name.trim() || 'PrintCost Pro';
   const issueDate = new Date().toLocaleDateString(locale);
@@ -688,6 +693,16 @@ export function buildReportHtml({
         ? `<div class="notes-box">
             <div class="section-label">${escapeHtml(t('pdf_terms_title'))}</div>
             <div>${escapeHtml(clientTermsCombined)}</div>
+          </div>`
+        : ''
+    }
+
+    ${
+      safeApprovalUrl
+        ? `<div class="notes-box" style="background: #ecfdf5; border: 1px solid #10b981;">
+            <div class="section-label" style="color: #047857;">${escapeHtml(t('pdf_online_approval_title'))}</div>
+            <div style="margin-bottom: 4px;">${escapeHtml(t('pdf_online_approval_hint'))}</div>
+            <a href="${escapeHtml(safeApprovalUrl)}" target="_blank" rel="noopener noreferrer" style="color: #059669; font-weight: 700; word-break: break-all;">${escapeHtml(safeApprovalUrl)}</a>
           </div>`
         : ''
     }

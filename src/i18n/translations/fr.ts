@@ -603,5 +603,12 @@ export const fr: Record<TranslationKey, string> = {
   help_billing_mode: 'Par Travail : ajoute 1× le montant au lot entier. Par Pièce : multiplie par la quantité produite.',
   help_target_margin: 'Marge brute souhaitée sur le prix de vente — sert à calculer le Prix Conseillé (PVP).',
   help_client_discount: 'Remise commerciale globale déduite du sous-total HT du devis (ex. tarif revendeur).',
-  help_documents_pdf: 'Devis Client : prix de vente seuls ; Fiche Atelier : technique sans prix ; Rapport Interne : coûts & marges ; Lien Client : validation en ligne.',
+  help_documents_pdf: 'Devis Client : prix de vente seuls ; Fiche Atelier : technique sans prix ; Rapport Interne : coûts & marges ; WhatsApp/Email : envoie le devis en PDF ; Lien Client : validation en ligne.',
+  share_pdf_cover_greeting: 'Bonjour ! Veuillez trouver ci-joint le devis PDF ({quoteNumber}) de {company} d\'un montant total de {total}.',
+  share_pdf_cover_validity: 'Devis valable jusqu\'au {validUntil}. N\'hésitez pas pour toute question !',
+  share_pdf_generating: 'Génération du PDF...',
+  toast_pdf_shared_success: 'PDF {filename} partagé avec succès.',
+  toast_pdf_downloaded_whatsapp: 'PDF {filename} téléchargé. Joignez-le dans la fenêtre WhatsApp ouverte.',
+  toast_pdf_downloaded_email: 'PDF {filename} téléchargé. Joignez-le au brouillon d\'e-mail ouvert.',
+  toast_pdf_error: 'Impossible de générer le devis PDF.',
 };

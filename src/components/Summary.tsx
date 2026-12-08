@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  Loader2,
   Lock,
   Mail,
   MessageCircle,
@@ -24,7 +25,7 @@ import type {
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { openPrintReport, type ReportType } from '@/utils/printReport';
-import { buildMailtoUrl, buildQuoteShareText, buildWhatsAppUrl } from '@/utils/share';
+import { buildPdfCoverMessage, buildQuoteShareText, shareQuotePdfChannel } from '@/utils/share';
 import { HelpTip } from './HelpTip';
 
 interface SummaryProps {
@@ -84,6 +85,7 @@ export const Summary: React.FC<SummaryProps> = ({
 }) => {
   const [publishedPath, setPublishedPath] = useState<string | null>(null);
   const [publishingPublic, setPublishingPublic] = useState(false);
+  const [sharingChannel, setSharingChannel] = useState<'whatsapp' | 'email' | null>(null);
 
   const profitPositive = result.totalProfit >= 0;
   const whiteLabelAllowed = entitlements ? entitlements.whiteLabelPdf : true;
@@ -156,23 +158,66 @@ export const Summary: React.FC<SummaryProps> = ({
     }
   };
 
-  const handleWhatsAppShare = () => {
+  const handleSharePdf = async (channel: 'whatsapp' | 'email') => {
     if (!shareAllowed) {
       handleLockedFeature();
       return;
     }
-    const url = buildWhatsAppUrl(draft.clientPhone, shareText);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    if (sharingChannel) return;
+    setSharingChannel(channel);
+    try {
+      const { generateClientQuotePdfFile } = await import('@/utils/quotePdf');
+      const pdfFile = await generateClientQuotePdfFile({
+        draft,
+        result,
+        companyProfile,
+        lang,
+        currency,
+        whiteLabelAllowed,
+        t,
+      });
+      const coverMessage = buildPdfCoverMessage({
+        draft,
+        result,
+        companyProfile,
+        lang,
+        currency,
+        t,
+      });
+      const subject = `${t('pdf_quote_title')} ${draft.quoteNumber} - ${companyProfile.name.trim() || 'PrintCost Pro'}`;
+      const outcome = await shareQuotePdfChannel({
+        channel,
+        pdfFile,
+        draft,
+        title: subject,
+        coverMessage,
+        subject,
+      });
+
+      if (outcome.mode === 'native_share') {
+        showToast(t('toast_pdf_shared_success', { filename: outcome.filename }), 'success');
+      } else if (outcome.mode === 'fallback_download') {
+        showToast(
+          t(channel === 'whatsapp' ? 'toast_pdf_downloaded_whatsapp' : 'toast_pdf_downloaded_email', {
+            filename: outcome.filename,
+          }),
+          'info'
+        );
+      }
+    } catch (error) {
+      console.error('Failed to generate or share quote PDF:', error);
+      showToast(t('toast_pdf_error'), 'error');
+    } finally {
+      setSharingChannel(null);
+    }
+  };
+
+  const handleWhatsAppShare = () => {
+    void handleSharePdf('whatsapp');
   };
 
   const handleEmailShare = () => {
-    if (!shareAllowed) {
-      handleLockedFeature();
-      return;
-    }
-    const subject = `${t('pdf_quote_title')} ${draft.quoteNumber} - ${companyProfile.name.trim() || 'PrintCost Pro'}`;
-    const url = buildMailtoUrl(draft.clientEmail, subject, shareText);
-    window.location.href = url;
+    void handleSharePdf('email');
   };
 
   interface TableRow {
@@ -437,19 +482,33 @@ export const Summary: React.FC<SummaryProps> = ({
           <div className="grid grid-cols-3 gap-2 pt-1">
             <button
               type="button"
+              disabled={sharingChannel !== null}
               onClick={handleWhatsAppShare}
-              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400"
+              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400 disabled:opacity-60"
             >
-              {shareAllowed ? <MessageCircle className="w-3.5 h-3.5" /> : <Lock className="w-3 h-3 text-amber-500" />}
-              <span>{t('share_whatsapp')}</span>
+              {sharingChannel === 'whatsapp' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : shareAllowed ? (
+                <MessageCircle className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3 h-3 text-amber-500" />
+              )}
+              <span>{sharingChannel === 'whatsapp' ? t('share_pdf_generating') : `${t('share_whatsapp')} PDF`}</span>
             </button>
             <button
               type="button"
+              disabled={sharingChannel !== null}
               onClick={handleEmailShare}
-              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1"
+              className="btn-outline btn-sm text-xs flex items-center justify-center gap-1 disabled:opacity-60"
             >
-              {shareAllowed ? <Mail className="w-3.5 h-3.5" /> : <Lock className="w-3 h-3 text-amber-500" />}
-              <span>{t('share_email')}</span>
+              {sharingChannel === 'email' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : shareAllowed ? (
+                <Mail className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3 h-3 text-amber-500" />
+              )}
+              <span>{sharingChannel === 'email' ? t('share_pdf_generating') : `${t('share_email')} PDF`}</span>
             </button>
             <button
               type="button"

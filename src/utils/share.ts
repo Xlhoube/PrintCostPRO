@@ -72,15 +72,144 @@ export function buildQuoteShareText({
   return lines.join('\n');
 }
 
+export function buildPdfCoverMessage(params: QuoteShareParams): string {
+  const { draft, result, companyProfile, lang, currency, t } = params;
+  const sender = (companyProfile.name ?? '').trim() || 'PrintCost Pro';
+  const formattedTotal = formatCurrency(result.totalPriceWithTax, currency, lang)
+    .replace(/[\u00A0\u202F]/g, ' ');
+  const lines: string[] = [
+    t('share_pdf_cover_greeting', {
+      quoteNumber: draft.quoteNumber ?? '',
+      company: sender,
+      total: formattedTotal,
+    }),
+  ];
+  const validUntil = (draft.validUntil ?? '').trim();
+  if (validUntil) {
+    lines.push(t('share_pdf_cover_validity', { validUntil }));
+  }
+  return lines.join('\n');
+}
+
 export function buildWhatsAppUrl(phone: string, text: string): string {
-  const digits = phone.replace(/\D+/g, '');
-  const encoded = encodeURIComponent(text);
+  const digits = String(phone ?? '').replace(/\D+/g, '');
+  const encoded = encodeURIComponent(String(text ?? ''));
   return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
 export function buildMailtoUrl(email: string, subject: string, body: string): string {
-  const cleanEmail = email.trim();
-  const qSubject = encodeURIComponent(subject);
-  const qBody = encodeURIComponent(body);
+  const cleanEmail = String(email ?? '').trim();
+  const qSubject = encodeURIComponent(String(subject ?? ''));
+  const qBody = encodeURIComponent(String(body ?? ''));
   return `mailto:${cleanEmail}?subject=${qSubject}&body=${qBody}`;
 }
+
+export type SharePdfChannel = 'whatsapp' | 'email';
+
+export interface ShareNavigatorLike {
+  canShare?: (data?: ShareData) => boolean;
+  share?: (data?: ShareData) => Promise<void>;
+}
+
+export interface ShareQuotePdfOptions {
+  channel: SharePdfChannel;
+  pdfFile: File;
+  draft: Pick<QuoteShareParams['draft'], 'quoteNumber' | 'clientPhone' | 'clientEmail'>;
+  title: string;
+  coverMessage: string;
+  subject: string;
+}
+
+export interface ShareQuotePdfDeps {
+  navigator?: ShareNavigatorLike;
+  downloadFile?: (file: File) => void;
+  openWindow?: (url: string, target?: string, features?: string) => unknown;
+  navigateMailto?: (url: string) => void;
+}
+
+export type ShareQuotePdfOutcome =
+  | { mode: 'native_share'; filename: string }
+  | { mode: 'cancelled'; filename: string }
+  | { mode: 'fallback_download'; filename: string; url: string };
+
+export function canSharePdfFile(
+  file: File,
+  nav: ShareNavigatorLike | undefined = typeof navigator !== 'undefined' ? navigator : undefined
+): boolean {
+  if (!nav || typeof nav.share !== 'function' || typeof nav.canShare !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(nav.canShare({ files: [file] }));
+  } catch {
+    return false;
+  }
+}
+
+export function downloadPdfFile(file: File): void {
+  const objectUrl = URL.createObjectURL(file);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = file.name;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 1000);
+}
+
+export async function shareQuotePdfChannel(
+  options: ShareQuotePdfOptions,
+  deps: ShareQuotePdfDeps = {}
+): Promise<ShareQuotePdfOutcome> {
+  const { channel, pdfFile, draft, title, coverMessage, subject } = options;
+  const nav = deps.navigator ?? (typeof navigator !== 'undefined' ? navigator : undefined);
+  const triggerDownload = deps.downloadFile ?? downloadPdfFile;
+  const openWin =
+    deps.openWindow ?? ((url: string, target?: string, features?: string) => window.open(url, target, features));
+  const triggerMailto =
+    deps.navigateMailto ??
+    ((url: string) => {
+      window.location.href = url;
+    });
+
+  if (canSharePdfFile(pdfFile, nav)) {
+    try {
+      await nav!.share!({
+        files: [pdfFile],
+        title,
+        text: coverMessage,
+      });
+      return { mode: 'native_share', filename: pdfFile.name };
+    } catch (error) {
+      const errName = error && typeof error === 'object' ? (error as { name?: string }).name : undefined;
+      if (errName === 'AbortError') {
+        return { mode: 'cancelled', filename: pdfFile.name };
+      }
+      // Non-abort error (e.g., NotAllowedError on desktop): fall through to download + channel open
+    }
+  }
+
+  triggerDownload(pdfFile);
+
+  if (channel === 'whatsapp') {
+    const url = buildWhatsAppUrl(draft.clientPhone, coverMessage);
+    try {
+      openWin(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      /* ignore popup blocker errors after PDF download */
+    }
+    return { mode: 'fallback_download', filename: pdfFile.name, url };
+  }
+
+  const url = buildMailtoUrl(draft.clientEmail, subject, coverMessage);
+  try {
+    triggerMailto(url);
+  } catch {
+    /* ignore protocol handler restrictions after PDF download */
+  }
+  return { mode: 'fallback_download', filename: pdfFile.name, url };
+}
+

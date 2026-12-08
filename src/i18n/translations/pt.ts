@@ -629,7 +629,14 @@ export const pt = {
   help_billing_mode: 'Por Trabalho: soma 1× o valor fixo ao lote inteiro. Por Peça: multiplica o valor pela quantidade de peças.',
   help_target_margin: 'Margem de lucro desejada sobre o preço de venda — usada para calcular o Preço Recomendado (PVP).',
   help_client_discount: 'Desconto comercial global aplicado sobre o subtotal do orçamento antes do IVA (ex.: tabela de revendedor).',
-  help_documents_pdf: 'Cliente (PDF): mostra só preços de venda; Folha de Obra: ficha técnica sem valores para a oficina; Interno: todos os custos e lucros; Link Cliente: aprovação online.',
+  help_documents_pdf: 'Cliente (PDF): mostra só preços de venda; Folha de Obra: ficha técnica sem valores para a oficina; Interno: todos os custos e lucros; WhatsApp/Email: envia o orçamento em PDF; Link Cliente: aprovação online.',
+  share_pdf_cover_greeting: 'Olá! Segue em anexo o orçamento em PDF ({quoteNumber}) da {company} no valor total de {total}.',
+  share_pdf_cover_validity: 'Orçamento válido até {validUntil}. Qualquer questão, estamos ao dispor!',
+  share_pdf_generating: 'A gerar PDF...',
+  toast_pdf_shared_success: 'PDF {filename} partilhado com sucesso.',
+  toast_pdf_downloaded_whatsapp: 'PDF {filename} transferido. Anexe-o no WhatsApp aberto para enviar ao cliente.',
+  toast_pdf_downloaded_email: 'PDF {filename} transferido. Anexe-o no rascunho de email aberto.',
+  toast_pdf_error: 'Não foi possível gerar o PDF do orçamento.',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

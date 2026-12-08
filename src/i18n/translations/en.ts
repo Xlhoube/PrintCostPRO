@@ -603,5 +603,12 @@ export const en: Record<TranslationKey, string> = {
   help_billing_mode: 'Per Job: adds the fixed cost once to the whole batch. Per Unit: multiplies the cost by piece quantity.',
   help_target_margin: 'Target gross profit margin on sell price — used to compute the Suggested Sell Price (PVP).',
   help_client_discount: 'Overall commercial discount applied to the quote subtotal before VAT/tax (e.g. reseller discount).',
-  help_documents_pdf: 'Client PDF: customer prices only; Work Order: price-free shop floor sheet; Internal Report: full costs & margins; Client Link: online approval.',
+  help_documents_pdf: 'Client PDF: customer prices only; Work Order: price-free shop floor sheet; Internal Report: full costs & margins; WhatsApp/Email: sends quote as PDF; Client Link: online approval.',
+  share_pdf_cover_greeting: 'Hello! Please find attached quote PDF ({quoteNumber}) from {company} totaling {total}.',
+  share_pdf_cover_validity: 'Quote valid until {validUntil}. Let us know if you have any questions!',
+  share_pdf_generating: 'Generating PDF...',
+  toast_pdf_shared_success: 'PDF {filename} shared successfully.',
+  toast_pdf_downloaded_whatsapp: 'PDF {filename} downloaded. Attach it in the opened WhatsApp chat to send.',
+  toast_pdf_downloaded_email: 'PDF {filename} downloaded. Attach it to the opened email draft.',
+  toast_pdf_error: 'Could not generate the quote PDF.',
 };

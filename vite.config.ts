@@ -27,6 +27,9 @@ export default defineConfig({
           if (id.includes('node_modules/appwrite/')) {
             return 'appwrite';
           }
+          if (id.includes('node_modules/jspdf')) {
+            return 'pdf-export';
+          }
           return undefined;
         },
       },

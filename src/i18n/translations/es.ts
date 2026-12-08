@@ -603,5 +603,12 @@ export const es: Record<TranslationKey, string> = {
   help_billing_mode: 'Por Trabajo: suma 1× el coste fijo al lote. Por Pieza: multiplica el coste por el número de unidades.',
   help_target_margin: 'Margen de beneficio objetivo sobre el precio de venta para calcular el PVP Recomendado.',
   help_client_discount: 'Descuento comercial global aplicado al subtotal del presupuesto antes de impuestos.',
-  help_documents_pdf: 'PDF Cliente: solo precios de venta; Hoja de Taller: orden técnica sin precios; Interno: costes y márgenes; Enlace Cliente: aprobación online.',
+  help_documents_pdf: 'PDF Cliente: solo precios de venta; Hoja de Taller: orden técnica sin precios; Interno: costes y márgenes; WhatsApp/Email: envía el presupuesto en PDF; Enlace Cliente: aprobación online.',
+  share_pdf_cover_greeting: '¡Hola! Adjuntamos el presupuesto en PDF ({quoteNumber}) de {company} por un total de {total}.',
+  share_pdf_cover_validity: 'Presupuesto válido hasta {validUntil}. ¡Estamos a su disposición para cualquier consulta!',
+  share_pdf_generating: 'Generando PDF...',
+  toast_pdf_shared_success: 'PDF {filename} compartido correctamente.',
+  toast_pdf_downloaded_whatsapp: 'PDF {filename} descargado. Adjúntelo en el chat de WhatsApp abierto.',
+  toast_pdf_downloaded_email: 'PDF {filename} descargado. Adjúntelo en el borrador de correo abierto.',
+  toast_pdf_error: 'No se pudo generar el PDF del presupuesto.',
 };

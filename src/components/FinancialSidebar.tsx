@@ -12,6 +12,7 @@ import {
 import type { ClientRecord, QuoteCalculationResult, QuoteDraft, QuoteStatus } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import { Card } from './Card';
+import { HelpTip } from './HelpTip';
 
 interface FinancialSidebarProps {
   draft: QuoteDraft;
@@ -183,8 +184,9 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_discount">
-                  {t('client_discount_label')}
+                <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="client_discount">
+                  <span>{t('client_discount_label')}</span>
+                  <HelpTip title={t('client_discount_label')} text={t('help_client_discount')} />
                 </label>
                 <input
                   id="client_discount"
@@ -201,30 +203,48 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                value={draft.clientTaxId}
-                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientTaxId: e.target.value }))}
-                placeholder={t('client_tax_id')}
-                aria-label={t('client_tax_id')}
-                className="w-full h-8 px-2 text-xs"
-              />
-              <input
-                type="email"
-                value={draft.clientEmail}
-                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientEmail: e.target.value }))}
-                placeholder={t('client_email')}
-                aria-label={t('client_email')}
-                className="w-full h-8 px-2 text-xs"
-              />
-              <input
-                type="text"
-                value={draft.clientPhone}
-                onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientPhone: e.target.value }))}
-                placeholder={t('client_phone')}
-                aria-label={t('client_phone')}
-                className="w-full h-8 px-2 text-xs"
-              />
+              <div>
+                <label className="block text-[10px] font-semibold text-[var(--text-muted)] mb-1 truncate" htmlFor="sidebar_client_tax_id">
+                  {t('client_tax_id')}
+                </label>
+                <input
+                  id="sidebar_client_tax_id"
+                  type="text"
+                  value={draft.clientTaxId}
+                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientTaxId: e.target.value }))}
+                  placeholder={t('client_tax_id')}
+                  aria-label={t('client_tax_id')}
+                  className="w-full h-8 px-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-[var(--text-muted)] mb-1 truncate" htmlFor="sidebar_client_email">
+                  {t('client_email')}
+                </label>
+                <input
+                  id="sidebar_client_email"
+                  type="email"
+                  value={draft.clientEmail}
+                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientEmail: e.target.value }))}
+                  placeholder={t('client_email')}
+                  aria-label={t('client_email')}
+                  className="w-full h-8 px-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-[var(--text-muted)] mb-1 truncate" htmlFor="sidebar_client_phone">
+                  {t('client_phone')}
+                </label>
+                <input
+                  id="sidebar_client_phone"
+                  type="text"
+                  value={draft.clientPhone}
+                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, clientPhone: e.target.value }))}
+                  placeholder={t('client_phone')}
+                  aria-label={t('client_phone')}
+                  className="w-full h-8 px-2 text-xs"
+                />
+              </div>
             </div>
           </div>
 

@@ -25,6 +25,7 @@ import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { openPrintReport, type ReportType } from '@/utils/printReport';
 import { buildMailtoUrl, buildQuoteShareText, buildWhatsAppUrl } from '@/utils/share';
+import { HelpTip } from './HelpTip';
 
 interface SummaryProps {
   draft: QuoteDraft;
@@ -396,6 +397,12 @@ export const Summary: React.FC<SummaryProps> = ({
         </div>
 
         <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between px-0.5 pt-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              PDF &amp; Portal
+            </span>
+            <HelpTip title="PDF & Portal" text={t('help_documents_pdf')} />
+          </div>
           <button
             type="button"
             onClick={() => handlePrint('client')}

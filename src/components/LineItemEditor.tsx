@@ -35,6 +35,7 @@ import { Card } from './Card';
 import { RollNestingPreview } from './RollNestingPreview';
 import { SheetNestingPreview } from './SheetNestingPreview';
 import { QuantityTiersCard } from './QuantityTiersCard';
+import { HelpTip } from './HelpTip';
 
 interface LineItemEditorProps {
   item: LineItemInput;
@@ -334,15 +335,18 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             />
           </div>
 
-          <label className="h-10 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={item.doubleSided}
-              onChange={(e) => handleField('doubleSided', e.target.checked)}
-              className="w-4 h-4 accent-[var(--accent-primary)] rounded"
-            />
-            <span className="truncate">{t('double_sided')}</span>
-          </label>
+          <div className="h-10 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none min-w-0 flex-1">
+              <input
+                type="checkbox"
+                checked={item.doubleSided}
+                onChange={(e) => handleField('doubleSided', e.target.checked)}
+                className="w-4 h-4 accent-[var(--accent-primary)] rounded shrink-0"
+              />
+              <span className="truncate">{t('double_sided')}</span>
+            </label>
+            <HelpTip title={t('double_sided')} text={t('help_double_sided')} />
+          </div>
 
           <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
             <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
@@ -354,8 +358,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           </div>
 
           <div className="px-3.5 py-2 rounded-lg bg-blue-500/5 border border-blue-500/20">
-            <div className="text-[10px] font-bold uppercase text-[var(--accent-primary)]">
-              {t('billed_roll_area')}
+            <div className="text-[10px] font-bold uppercase text-[var(--accent-primary)] flex items-center justify-between gap-1">
+              <span className="truncate">{t('billed_roll_area')}</span>
+              <HelpTip title={t('billed_roll_area')} text={t('help_billed_area')} />
             </div>
             <div className="text-sm font-bold text-[var(--accent-primary)] tabular-nums">
               {calc.billedAreaM2.toFixed(3)} m²
@@ -381,8 +386,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
       >
         {/* Substrate Type Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-[var(--border-color)]">
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-            {t('substrate_type')}
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            <span>{t('substrate_type')}</span>
+            <HelpTip title={t('substrate_type')} text={t('help_substrate_type')} />
           </span>
           <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
             <button
@@ -493,8 +499,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         <div className="mt-5 pt-4 border-t border-[var(--border-color)] space-y-4">
           {item.substrateType === 'roll' ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                {t('roll_mode_label')}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                <span>{t('roll_mode_label')}</span>
+                <HelpTip title={t('roll_mode_label')} text={t('help_roll_mode')} />
               </span>
               <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
                 <button
@@ -523,8 +530,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                {t('sheet_billing_label')}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                <span>{t('sheet_billing_label')}</span>
+                <HelpTip title={t('sheet_billing_label')} text={t('help_sheet_billing')} />
               </span>
               <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
                 {(['full_sheet', 'fractional_sheet', 'net_area'] as SheetBillingMode[]).map((mode) => (
@@ -555,8 +563,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             {(item.substrateType === 'sheet' || item.rollMode === 'roll_nesting') && (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                    {t('roll_gap_mm')}
+                  <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                    <span>{t('roll_gap_mm')}</span>
+                    <HelpTip title={t('roll_gap_mm')} text={t('help_roll_gap')} />
                   </label>
                   <input
                     type="text"
@@ -568,8 +577,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                    {t('roll_margin_mm')}
+                  <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                    <span>{t('roll_margin_mm')}</span>
+                    <HelpTip title={t('roll_margin_mm')} text={t('help_roll_margin')} />
                   </label>
                   <input
                     type="text"
@@ -583,8 +593,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               </>
             )}
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                {t('extra_waste_pct')}
+              <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                <span>{t('extra_waste_pct')}</span>
+                <HelpTip title={t('extra_waste_pct')} text={t('help_extra_waste')} />
               </label>
               <input
                 type="text"
@@ -596,15 +607,18 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               />
             </div>
             {(item.substrateType === 'sheet' || item.rollMode === 'roll_nesting') && (
-              <label className="h-9 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={item.allowRotation}
-                  onChange={(e) => handleField('allowRotation', e.target.checked)}
-                  className="w-4 h-4 accent-[var(--accent-primary)] rounded"
-                />
-                <span>{t('allow_rotation')}</span>
-              </label>
+              <div className="h-9 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    checked={item.allowRotation}
+                    onChange={(e) => handleField('allowRotation', e.target.checked)}
+                    className="w-4 h-4 accent-[var(--accent-primary)] rounded shrink-0"
+                  />
+                  <span className="truncate">{t('allow_rotation')}</span>
+                </label>
+                <HelpTip title={t('allow_rotation')} text={t('help_allow_rotation')} />
+              </div>
             )}
           </div>
 
@@ -630,8 +644,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         {/* Ink Consumption Controls */}
         <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              {t('ink_consumption')}
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              <span>{t('ink_consumption')}</span>
+              <HelpTip title={t('ink_consumption')} text={t('help_ink_consumption')} />
             </span>
             <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
               <button
@@ -680,8 +695,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         {/* Finishings */}
         <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
           <div className="flex items-center justify-between mb-3">
-            <label className="text-xs font-bold uppercase text-[var(--text-secondary)] tracking-wider">
-              {t('finishings_title')}
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-secondary)] tracking-wider">
+              <span>{t('finishings_title')}</span>
+              <HelpTip title={t('finishings_title')} text={t('help_finishings')} />
             </label>
             <button
               type="button"
@@ -765,8 +781,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
         {/* Extras */}
         <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
-          <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-3 tracking-wider">
-            {t('extras')}
+          <label className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-secondary)] mb-3 tracking-wider">
+            <span>{t('extras')}</span>
+            <HelpTip title={t('extras')} text={t('help_extras')} />
           </label>
           <div className="space-y-2.5">
             {item.extras.map((extra, idx) => (
@@ -866,8 +883,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         <div className="space-y-4">
           <div className="p-3.5 rounded-xl bg-[var(--bg-tertiary)]/40 border border-[var(--border-color)]">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                {t('labor_label')}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                <span>{t('labor_label')}</span>
+                <HelpTip title={t('labor_label')} text={t('help_billing_mode')} />
               </span>
               <BillingModeToggle
                 value={item.laborMode}
@@ -998,8 +1016,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="desired_margin">
-              {t('target_margin_pct')}
+            <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="desired_margin">
+              <span>{t('target_margin_pct')}</span>
+              <HelpTip title={t('target_margin_pct')} text={t('help_target_margin')} />
             </label>
             <input
               id="desired_margin"

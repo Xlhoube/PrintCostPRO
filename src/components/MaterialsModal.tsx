@@ -17,6 +17,7 @@ import { CURRENCIES, UNITS } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { createId, parseNum } from '@/engine/numbers';
 import { downloadSupplierCsvTemplate, parseSupplierCatalogCsv } from '@/utils/catalogImport';
+import { InfoBanner } from './HelpTip';
 
 interface MaterialsModalProps {
   isOpen: boolean;
@@ -43,6 +44,22 @@ const TAB_KEYS: Record<
   tinta: 'tab_ink',
   acabamentos: 'tab_finishings',
   extras: 'tab_extras',
+};
+
+const MATERIAL_HELP_KEYS: Record<
+  MaterialType,
+  | 'help_mat_roll_intro'
+  | 'help_mat_sheet_intro'
+  | 'help_mat_ink_intro'
+  | 'help_mat_finishing_intro'
+  | 'help_mat_extras_intro'
+> = {
+  vinil: 'help_mat_roll_intro',
+  laminacao: 'help_mat_roll_intro',
+  chapas: 'help_mat_sheet_intro',
+  tinta: 'help_mat_ink_intro',
+  acabamentos: 'help_mat_finishing_intro',
+  extras: 'help_mat_extras_intro',
 };
 
 const FINISHING_MODES: Array<{ value: FinishingCalcMode; key: 'fin_mode_linear' | 'fin_mode_spacing' | 'fin_mode_m2' | 'fin_mode_unit' }> = [
@@ -408,6 +425,8 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
             ))}
           </div>
 
+          <InfoBanner>{t(MATERIAL_HELP_KEYS[activeTab])}</InfoBanner>
+
           <form
             onSubmit={handleSubmit}
             className="p-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl space-y-4"
@@ -430,125 +449,196 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <input
-                name="nome"
-                value={formState.nome}
-                onChange={handleFormChange}
-                placeholder={t('item_label_name')}
-                className="modal-input"
-                required
-              />
-              <input
-                name="preco"
-                value={formState.preco}
-                onChange={handleFormChange}
-                placeholder={`${t('price_label')} (${curSymbol})`}
-                type="text"
-                inputMode="decimal"
-                className="modal-input"
-                required
-              />
-              <input
-                name="discount"
-                value={formState.discount}
-                onChange={handleFormChange}
-                placeholder={t('supplier_discount_pct')}
-                type="text"
-                inputMode="decimal"
-                className="modal-input"
-              />
-
-              {(activeTab === 'vinil' || activeTab === 'laminacao' || activeTab === 'chapas') && (
-                <>
-                  <input
-                    name="largura"
-                    value={formState.largura}
-                    onChange={handleFormChange}
-                    placeholder={`${t('roll_width')} (${unitConfig.defaultUnit})`}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                    required
-                  />
-                  <input
-                    name="comprimento"
-                    value={formState.comprimento}
-                    onChange={handleFormChange}
-                    placeholder={`${t('roll_length')} (${unitConfig.defaultUnit})`}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                    required
-                  />
-                </>
-              )}
-
-              {activeTab === 'chapas' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_nome">
+                  {t('item_label_name')} *
+                </label>
                 <input
-                  name="espessuraMm"
-                  value={formState.espessuraMm}
+                  id="mat_nome"
+                  name="nome"
+                  value={formState.nome}
                   onChange={handleFormChange}
-                  placeholder={t('sheet_thickness_mm')}
-                  type="text"
-                  inputMode="decimal"
+                  placeholder={t('item_label_name')}
                   className="modal-input"
+                  required
                 />
-              )}
+              </div>
 
-              {activeTab === 'tinta' && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_preco">
+                  {t('price_label')} ({curSymbol}) *
+                </label>
                 <input
-                  name="ml"
-                  value={formState.ml}
+                  id="mat_preco"
+                  name="preco"
+                  value={formState.preco}
                   onChange={handleFormChange}
-                  placeholder={t('volume_ml')}
+                  placeholder="0.00"
                   type="text"
                   inputMode="decimal"
                   className="modal-input"
                   required
                 />
-              )}
+              </div>
 
-              {activeTab === 'acabamentos' && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_discount">
+                  {t('supplier_discount_pct')}
+                </label>
+                <input
+                  id="mat_discount"
+                  name="discount"
+                  value={formState.discount}
+                  onChange={handleFormChange}
+                  placeholder="0"
+                  type="text"
+                  inputMode="decimal"
+                  className="modal-input"
+                />
+                <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                  {t('help_supplier_discount')}
+                </p>
+              </div>
+
+              {(activeTab === 'vinil' || activeTab === 'laminacao' || activeTab === 'chapas') && (
                 <>
-                  <select
-                    name="finMode"
-                    value={formState.finMode}
-                    onChange={handleFormChange}
-                    className="modal-input"
-                  >
-                    {FINISHING_MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {t(m.key)}
-                      </option>
-                    ))}
-                  </select>
-                  {formState.finMode === 'per_spacing_perimeter' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_largura">
+                      {t('roll_width')} ({unitConfig.defaultUnit}) *
+                    </label>
                     <input
-                      name="spacingCm"
-                      value={formState.spacingCm}
+                      id="mat_largura"
+                      name="largura"
+                      value={formState.largura}
                       onChange={handleFormChange}
-                      placeholder={t('spacing_cm_label')}
+                      placeholder="0.00"
                       type="text"
                       inputMode="decimal"
                       className="modal-input"
                       required
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_comprimento">
+                      {t('roll_length')} ({unitConfig.defaultUnit}) *
+                    </label>
+                    <input
+                      id="mat_comprimento"
+                      name="comprimento"
+                      value={formState.comprimento}
+                      onChange={handleFormChange}
+                      placeholder="0.00"
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                      required
+                    />
+                  </div>
+                </>
+              )}
+
+              {activeTab === 'chapas' && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_espessura">
+                    {t('sheet_thickness_mm')}
+                  </label>
+                  <input
+                    id="mat_espessura"
+                    name="espessuraMm"
+                    value={formState.espessuraMm}
+                    onChange={handleFormChange}
+                    placeholder="5"
+                    type="text"
+                    inputMode="decimal"
+                    className="modal-input"
+                  />
+                </div>
+              )}
+
+              {activeTab === 'tinta' && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_ml">
+                    {t('volume_ml')} *
+                  </label>
+                  <input
+                    id="mat_ml"
+                    name="ml"
+                    value={formState.ml}
+                    onChange={handleFormChange}
+                    placeholder="1000"
+                    type="text"
+                    inputMode="decimal"
+                    className="modal-input"
+                    required
+                  />
+                </div>
+              )}
+
+              {activeTab === 'acabamentos' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_finMode">
+                      {t('finishing_mode_label')}
+                    </label>
+                    <select
+                      id="mat_finMode"
+                      name="finMode"
+                      value={formState.finMode}
+                      onChange={handleFormChange}
+                      className="modal-input"
+                    >
+                      {FINISHING_MODES.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {t(m.key)}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                      {t('help_finishing_mode')}
+                    </p>
+                  </div>
+                  {formState.finMode === 'per_spacing_perimeter' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_spacingCm">
+                        {t('spacing_cm_label')} *
+                      </label>
+                      <input
+                        id="mat_spacingCm"
+                        name="spacingCm"
+                        value={formState.spacingCm}
+                        onChange={handleFormChange}
+                        placeholder="50"
+                        type="text"
+                        inputMode="decimal"
+                        className="modal-input"
+                        required
+                      />
+                      <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                        {t('help_spacing_cm')}
+                      </p>
+                    </div>
                   )}
                 </>
               )}
 
               {activeTab === 'extras' && (
-                <input
-                  name="qtd"
-                  value={formState.qtd}
-                  onChange={handleFormChange}
-                  placeholder={t('pack_qty')}
-                  type="text"
-                  inputMode="numeric"
-                  className="modal-input"
-                  required
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="mat_qtd">
+                    {t('pack_qty')} *
+                  </label>
+                  <input
+                    id="mat_qtd"
+                    name="qtd"
+                    value={formState.qtd}
+                    onChange={handleFormChange}
+                    placeholder="1"
+                    type="text"
+                    inputMode="numeric"
+                    className="modal-input"
+                    required
+                  />
+                </div>
               )}
             </div>
 

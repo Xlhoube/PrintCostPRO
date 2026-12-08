@@ -5,6 +5,7 @@ import type { TranslatorFn } from '@/i18n';
 import { CURRENCIES } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { createId, parseNum } from '@/engine/numbers';
+import { InfoBanner } from './HelpTip';
 
 interface ShippingModalProps {
   isOpen: boolean;
@@ -204,6 +205,10 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
             ))}
           </div>
 
+          <InfoBanner>
+            {activeTab === 'shipping' ? t('help_shipping_intro') : t('help_packaging_intro')}
+          </InfoBanner>
+
           <form
             onSubmit={handleSubmit}
             className="p-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl space-y-4"
@@ -226,46 +231,75 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                name="nome"
-                value={formState.nome}
-                onChange={handleFormChange}
-                placeholder={t('item_label_name')}
-                className="modal-input"
-                required
-              />
-              <input
-                name="preco"
-                value={formState.preco}
-                onChange={handleFormChange}
-                placeholder={`${t('price_label')} (${curSymbol})`}
-                type="text"
-                inputMode="decimal"
-                className="modal-input"
-                required
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="ship_nome">
+                  {t('item_label_name')} *
+                </label>
+                <input
+                  id="ship_nome"
+                  name="nome"
+                  value={formState.nome}
+                  onChange={handleFormChange}
+                  placeholder={t('item_label_name')}
+                  className="modal-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="ship_preco">
+                  {t('price_label')} ({curSymbol}) *
+                </label>
+                <input
+                  id="ship_preco"
+                  name="preco"
+                  value={formState.preco}
+                  onChange={handleFormChange}
+                  placeholder="0.00"
+                  type="text"
+                  inputMode="decimal"
+                  className="modal-input"
+                  required
+                />
+              </div>
+
               {activeTab === 'packaging' && (
                 <>
-                  <input
-                    name="qtd"
-                    value={formState.qtd}
-                    onChange={handleFormChange}
-                    placeholder={t('pack_qty')}
-                    type="text"
-                    inputMode="numeric"
-                    className="modal-input"
-                    required
-                  />
-                  <input
-                    name="discount"
-                    value={formState.discount}
-                    onChange={handleFormChange}
-                    placeholder={t('supplier_discount_pct')}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                  />
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="ship_qtd">
+                      {t('pack_qty')} *
+                    </label>
+                    <input
+                      id="ship_qtd"
+                      name="qtd"
+                      value={formState.qtd}
+                      onChange={handleFormChange}
+                      placeholder="1"
+                      type="text"
+                      inputMode="numeric"
+                      className="modal-input"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="ship_discount">
+                      {t('supplier_discount_pct')}
+                    </label>
+                    <input
+                      id="ship_discount"
+                      name="discount"
+                      value={formState.discount}
+                      onChange={handleFormChange}
+                      placeholder="0"
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                    />
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                      {t('help_supplier_discount')}
+                    </p>
+                  </div>
                 </>
               )}
             </div>

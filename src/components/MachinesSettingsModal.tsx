@@ -5,6 +5,7 @@ import type { TranslatorFn } from '@/i18n';
 import { CURRENCIES } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { createId, parseNum } from '@/engine/numbers';
+import { InfoBanner } from './HelpTip';
 
 interface MachinesSettingsModalProps {
   isOpen: boolean;
@@ -215,6 +216,8 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
 
           {activeTab === 'machines' ? (
             <>
+              <InfoBanner>{t('help_machines_intro')}</InfoBanner>
+
               <form
                 onSubmit={handleMachineSubmit}
                 className="p-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl space-y-4"
@@ -237,49 +240,95 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  <input
-                    value={machineForm.nome}
-                    onChange={(e) => setMachineForm((p) => ({ ...p, nome: e.target.value }))}
-                    placeholder={t('item_label_name')}
-                    className="modal-input"
-                    required
-                  />
-                  <input
-                    value={machineForm.hourlyCost}
-                    onChange={(e) => setMachineForm((p) => ({ ...p, hourlyCost: e.target.value }))}
-                    placeholder={`${t('machine_hourly_cost')} (${curSymbol}/h)`}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                    required
-                  />
-                  <input
-                    value={machineForm.speedM2PerHour}
-                    onChange={(e) => setMachineForm((p) => ({ ...p, speedM2PerHour: e.target.value }))}
-                    placeholder={t('machine_speed_m2h')}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                    required
-                  />
-                  <input
-                    value={machineForm.setupMinutes}
-                    onChange={(e) => setMachineForm((p) => ({ ...p, setupMinutes: e.target.value }))}
-                    placeholder={t('machine_setup_min')}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                    required
-                  />
-                  <input
-                    value={machineForm.defaultInkMlPerM2}
-                    onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkMlPerM2: e.target.value }))}
-                    placeholder={t('machine_default_ink')}
-                    type="text"
-                    inputMode="decimal"
-                    className="modal-input"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_name">
+                      {t('item_label_name')} *
+                    </label>
+                    <input
+                      id="machine_name"
+                      value={machineForm.nome}
+                      onChange={(e) => setMachineForm((p) => ({ ...p, nome: e.target.value }))}
+                      placeholder="Ex: Impressora Eco-Solvente 1.60m"
+                      className="modal-input"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_hourly_cost">
+                      {t('machine_hourly_cost')} ({curSymbol}/h) *
+                    </label>
+                    <input
+                      id="machine_hourly_cost"
+                      value={machineForm.hourlyCost}
+                      onChange={(e) => setMachineForm((p) => ({ ...p, hourlyCost: e.target.value }))}
+                      placeholder="18.00"
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                      required
+                    />
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                      {t('help_machine_hourly_cost')}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_speed">
+                      {t('machine_speed_m2h')} *
+                    </label>
+                    <input
+                      id="machine_speed"
+                      value={machineForm.speedM2PerHour}
+                      onChange={(e) => setMachineForm((p) => ({ ...p, speedM2PerHour: e.target.value }))}
+                      placeholder="12"
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                      required
+                    />
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                      {t('help_machine_speed')}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_setup">
+                      {t('machine_setup_min')} *
+                    </label>
+                    <input
+                      id="machine_setup"
+                      value={machineForm.setupMinutes}
+                      onChange={(e) => setMachineForm((p) => ({ ...p, setupMinutes: e.target.value }))}
+                      placeholder="10"
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                      required
+                    />
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                      {t('help_machine_setup')}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_default_ink">
+                      {t('machine_default_ink')}
+                    </label>
+                    <input
+                      id="machine_default_ink"
+                      value={machineForm.defaultInkMlPerM2}
+                      onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkMlPerM2: e.target.value }))}
+                      placeholder="12"
+                      type="text"
+                      inputMode="decimal"
+                      className="modal-input"
+                    />
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                      {t('help_machine_default_ink')}
+                    </p>
+                  </div>
                 </div>
 
                 <button type="submit" className="btn-primary w-full text-sm font-semibold">
@@ -333,54 +382,72 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
             </>
           ) : (
             <form onSubmit={handleSettingsSubmit} className="space-y-4">
+              <InfoBanner>{t('help_settings_intro')}</InfoBanner>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="settings_overhead">
                     {t('overhead_pct_label')}
                   </label>
                   <input
+                    id="settings_overhead"
                     type="text"
                     inputMode="decimal"
                     value={overheadPct}
                     onChange={(e) => setOverheadPct(e.target.value)}
                     className="modal-input"
                   />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                    {t('help_overhead_pct')}
+                  </p>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="settings_min_order">
                     {t('minimum_order_label')} ({curSymbol})
                   </label>
                   <input
+                    id="settings_min_order"
                     type="text"
                     inputMode="decimal"
                     value={minOrder}
                     onChange={(e) => setMinOrder(e.target.value)}
                     className="modal-input"
                   />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                    {t('help_minimum_order')}
+                  </p>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="settings_labor_rate">
                     {t('default_labor_rate_label')} ({curSymbol}/h)
                   </label>
                   <input
+                    id="settings_labor_rate"
                     type="text"
                     inputMode="decimal"
                     value={defaultLaborRate}
                     onChange={(e) => setDefaultLaborRate(e.target.value)}
                     className="modal-input"
                   />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                    {t('help_default_labor_rate')}
+                  </p>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="settings_tax_rate">
                     {t('default_tax_rate_label')}
                   </label>
                   <input
+                    id="settings_tax_rate"
                     type="text"
                     inputMode="decimal"
                     value={defaultTaxRate}
                     onChange={(e) => setDefaultTaxRate(e.target.value)}
                     className="modal-input"
                   />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                    {t('help_default_tax_rate')}
+                  </p>
                 </div>
               </div>
 

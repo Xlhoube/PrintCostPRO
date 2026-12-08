@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowLeft, Globe, Moon, Printer, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowLeft, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 import type { TranslatorFn } from '../i18n';
 import type { AppRoute, Language, ThemeMode } from '../types';
 
@@ -37,9 +38,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
             onClick={() => navigate('/')}
             className="flex items-center gap-2.5"
           >
-            <div className="p-2 bg-emerald-600 rounded-lg text-white">
-              <Printer className="w-5 h-5" />
-            </div>
+            <BrandLogo className="w-9 h-9 shrink-0 shadow-sm" />
             <span className="font-bold text-lg">{t('app_name')}</span>
           </button>
 

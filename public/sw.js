@@ -1,4 +1,4 @@
-const CACHE_NAME = 'printcost-pro-v4-shell';
+const CACHE_NAME = 'printcost-pro-v4-1';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {

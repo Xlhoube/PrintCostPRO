@@ -12,12 +12,12 @@ import {
   HardDrive,
   Layers,
   Moon,
-  Printer,
   Settings2,
   Sparkles,
   Sun,
   TrendingUp,
 } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 import type { TranslatorFn } from '../i18n';
 import { getCloudCyclePrice, getLocalizedPricing } from '../engine/plans';
 import { BILLING_CONFIG } from '../services/appwrite/config';
@@ -170,9 +170,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             onClick={() => navigate('/')}
             className="flex items-center gap-2.5 text-left"
           >
-            <div className="p-2 bg-emerald-600 rounded-lg text-white shadow-sm">
-              <Printer className="w-5 h-5" />
-            </div>
+            <BrandLogo className="w-10 h-10 shrink-0 shadow-sm" />
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-white">

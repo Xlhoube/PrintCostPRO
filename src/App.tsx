@@ -86,6 +86,9 @@ import { FinancialSidebar } from '@/components/FinancialSidebar';
 import { Summary } from '@/components/Summary';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ToastContainer } from '@/components/ToastContainer';
+import { PwaBanner } from '@/components/PwaBanner';
+import { usePwa } from '@/hooks/usePwa';
+import { APP_VERSION } from '@/data/changelog';
 
 const HistoryTable = lazy(() =>
   import('@/components/HistoryTable').then((m) => ({ default: m.HistoryTable }))
@@ -122,6 +125,9 @@ const TeamModal = lazy(() =>
 );
 const SupportModal = lazy(() =>
   import('@/components/SupportModal').then((m) => ({ default: m.SupportModal }))
+);
+const WhatsNewModal = lazy(() =>
+  import('@/components/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal }))
 );
 const LegalPages = lazy(() =>
   import('@/components/LegalPages').then((m) => ({ default: m.LegalPages }))
@@ -414,12 +420,27 @@ export const App: React.FC = () => {
   const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
+  const [isWhatsNewModalOpen, setIsWhatsNewModalOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState>({
     isOpen: false,
     message: '',
     danger: false,
     onConfirm: () => {},
   });
+
+  const pwa = usePwa(() => {
+    showToast(t('toast_pwa_installed'), 'success');
+  });
+
+  const handleInstallPwaFromUi = async () => {
+    if (pwa.canInstallPrompt) {
+      const choice = await pwa.promptInstall();
+      if (choice === 'accepted') {
+        return;
+      }
+    }
+    setIsWhatsNewModalOpen(true);
+  };
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [demoSimulatedPlan, setDemoSimulatedPlan] = useLocalStorage<PlanTier>(
@@ -1415,7 +1436,38 @@ export const App: React.FC = () => {
               showToast={showToast}
             />
           )}
+          {isWhatsNewModalOpen && (
+            <WhatsNewModal
+              isOpen={isWhatsNewModalOpen}
+              onClose={() => setIsWhatsNewModalOpen(false)}
+              isInstalled={pwa.isInstalled}
+              canInstallPrompt={pwa.canInstallPrompt}
+              isIosInstallable={pwa.isIosInstallable}
+              updateAvailable={pwa.updateAvailable}
+              checkingUpdate={pwa.checkingUpdate}
+              onInstall={pwa.promptInstall}
+              onCheckForUpdates={pwa.checkForUpdates}
+              onApplyUpdate={pwa.applyUpdate}
+              onMarkSeen={pwa.markChangelogSeen}
+              t={t}
+              showToast={showToast}
+            />
+          )}
         </Suspense>
+        <PwaBanner
+          isInstalled={pwa.isInstalled}
+          canInstallPrompt={pwa.canInstallPrompt}
+          isIosInstallable={pwa.isIosInstallable}
+          installBannerDismissed={pwa.installBannerDismissed}
+          updateAvailable={pwa.updateAvailable}
+          onDismissInstall={pwa.dismissInstallBanner}
+          onInstall={() => {
+            void handleInstallPwaFromUi();
+          }}
+          onApplyUpdate={pwa.applyUpdate}
+          onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
+          t={t}
+        />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </ErrorBoundary>
     );
@@ -1525,6 +1577,13 @@ export const App: React.FC = () => {
             onOpenBilling={() => setIsBillingModalOpen(true)}
             onOpenTeam={() => setIsTeamModalOpen(true)}
             onOpenSupport={() => setIsSupportModalOpen(true)}
+            onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
+            onInstallPwa={() => {
+              void handleInstallPwaFromUi();
+            }}
+            isPwaInstalled={pwa.isInstalled}
+            hasPwaUpdate={pwa.updateAvailable}
+            hasUnseenChangelog={pwa.hasUnseenChangelog}
             user={user}
             onLogout={handleLogout}
             onNavigate={navigate}
@@ -1684,8 +1743,11 @@ export const App: React.FC = () => {
 
         <footer className="text-center px-6 py-6 text-[var(--text-muted)] text-xs border-t border-[var(--border-color)] bg-[var(--bg-tertiary)]/30">
           <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>© {new Date().getFullYear()} PrintCost Pro v4.0.0 • {t('footer_rights')}</span>
+            <span>© {new Date().getFullYear()} PrintCost Pro v{APP_VERSION} • {t('footer_rights')}</span>
             <div className="flex flex-wrap items-center justify-center gap-4">
+              <button type="button" onClick={() => setIsWhatsNewModalOpen(true)} className="hover:underline">
+                {t('pwa_updates_menu_btn')}
+              </button>
               <button type="button" onClick={() => setIsSupportModalOpen(true)} className="hover:underline">
                 {t('support_menu_btn')}
               </button>
@@ -1822,7 +1884,40 @@ export const App: React.FC = () => {
               showToast={showToast}
             />
           )}
+
+          {isWhatsNewModalOpen && (
+            <WhatsNewModal
+              isOpen={isWhatsNewModalOpen}
+              onClose={() => setIsWhatsNewModalOpen(false)}
+              isInstalled={pwa.isInstalled}
+              canInstallPrompt={pwa.canInstallPrompt}
+              isIosInstallable={pwa.isIosInstallable}
+              updateAvailable={pwa.updateAvailable}
+              checkingUpdate={pwa.checkingUpdate}
+              onInstall={pwa.promptInstall}
+              onCheckForUpdates={pwa.checkForUpdates}
+              onApplyUpdate={pwa.applyUpdate}
+              onMarkSeen={pwa.markChangelogSeen}
+              t={t}
+              showToast={showToast}
+            />
+          )}
         </Suspense>
+
+        <PwaBanner
+          isInstalled={pwa.isInstalled}
+          canInstallPrompt={pwa.canInstallPrompt}
+          isIosInstallable={pwa.isIosInstallable}
+          installBannerDismissed={pwa.installBannerDismissed}
+          updateAvailable={pwa.updateAvailable}
+          onDismissInstall={pwa.dismissInstallBanner}
+          onInstall={() => {
+            void handleInstallPwaFromUi();
+          }}
+          onApplyUpdate={pwa.applyUpdate}
+          onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
+          t={t}
+        />
 
         <ConfirmDialog
           isOpen={confirmState.isOpen}

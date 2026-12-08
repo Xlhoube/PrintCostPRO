@@ -179,7 +179,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {t('app_name')}
                 </span>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
-                  v4.0
+                  v4.1
                 </span>
               </div>
             </div>
@@ -745,7 +745,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            © {new Date().getFullYear()} PrintCost Pro v4.0.0 • {t('footer_rights')}
+            © {new Date().getFullYear()} PrintCost Pro v4.1.0 • {t('footer_rights')}
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <button

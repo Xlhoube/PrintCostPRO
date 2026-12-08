@@ -1,0 +1,60 @@
+import type { TranslationKey } from '@/i18n';
+
+export const APP_VERSION =
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '4.1.0';
+
+export const APP_BUILD_ID =
+  typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '4.1.0-dev';
+
+export const SEEN_VERSION_STORAGE_KEY = 'pcp_v4_seen_version';
+
+export interface ReleaseEntry {
+  version: string;
+  date: string;
+  titleKey: TranslationKey;
+  highlightKeys: readonly TranslationKey[];
+}
+
+export const RELEASE_NOTES: readonly ReleaseEntry[] = [
+  {
+    version: '4.1.0',
+    date: '2026-12-08',
+    titleKey: 'pwa_release_v41_title',
+    highlightKeys: [
+      'pwa_release_v41_item_pwa',
+      'pwa_release_v41_item_support',
+      'pwa_release_v41_item_pdf',
+      'pwa_release_v41_item_brand',
+      'pwa_release_v41_item_ux',
+      'pwa_release_v41_item_plans',
+    ],
+  },
+  {
+    version: '4.0.0',
+    date: '2026-12-01',
+    titleKey: 'pwa_release_v40_title',
+    highlightKeys: ['pwa_release_v40_item_core'],
+  },
+];
+
+export function hasUnseenUpdate(
+  seenVersion: string | null | undefined,
+  currentVersion: string = APP_VERSION
+): boolean {
+  const cleanSeen = String(seenVersion ?? '').trim();
+  const cleanCurrent = String(currentVersion ?? '').trim();
+  if (!cleanSeen || !cleanCurrent) return false;
+  return cleanSeen !== cleanCurrent;
+}
+
+export function isRemoteBuildNewer(
+  localBuildId: string,
+  remoteBuildId: string | null | undefined
+): boolean {
+  const cleanLocal = String(localBuildId ?? '').trim();
+  const cleanRemote = String(remoteBuildId ?? '').trim();
+  if (!cleanLocal || !cleanRemote || cleanLocal.endsWith('-dev')) {
+    return false;
+  }
+  return cleanLocal !== cleanRemote;
+}

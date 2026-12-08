@@ -14,6 +14,8 @@ import {
   Moon,
   RefreshCw,
   Settings,
+  Smartphone,
+  Sparkles,
   Sun,
   Upload,
   Users,
@@ -30,6 +32,7 @@ import type {
   UnitKey,
 } from '@/types';
 import type { TranslatorFn } from '@/i18n';
+import { APP_VERSION } from '@/data/changelog';
 import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
@@ -53,6 +56,11 @@ interface HeaderProps {
   onOpenBilling: () => void;
   onOpenTeam: () => void;
   onOpenSupport?: () => void;
+  onOpenWhatsNew?: () => void;
+  onInstallPwa?: () => void;
+  isPwaInstalled?: boolean;
+  hasPwaUpdate?: boolean;
+  hasUnseenChangelog?: boolean;
   user: AuthUser | null;
   onLogout: () => void;
   onNavigate: (to: AppRoute | string) => void;
@@ -114,6 +122,11 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenBilling,
   onOpenTeam,
   onOpenSupport,
+  onOpenWhatsNew,
+  onInstallPwa,
+  isPwaInstalled = false,
+  hasPwaUpdate = false,
+  hasUnseenChangelog = false,
   user,
   onLogout,
   onNavigate,
@@ -256,7 +269,7 @@ export const Header: React.FC<HeaderProps> = ({
                 {t('app_name')}
               </h1>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                v4.0
+                v{APP_VERSION.split('.').slice(0, 2).join('.')}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
@@ -299,7 +312,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label={t('settings_menu_btn')}
               aria-haspopup="menu"
               aria-expanded={settingsOpen}
-              className={`h-9 w-9 flex items-center justify-center rounded-lg border transition-colors ${
+              className={`relative h-9 w-9 flex items-center justify-center rounded-lg border transition-colors ${
                 settingsOpen
                   ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                   : 'border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'
@@ -308,6 +321,12 @@ export const Header: React.FC<HeaderProps> = ({
               <Settings
                 className={`w-4 h-4 transition-transform duration-200 ${settingsOpen ? 'rotate-45' : ''}`}
               />
+              {(hasPwaUpdate || hasUnseenChangelog) && (
+                <span
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--bg-secondary)]"
+                  aria-hidden="true"
+                />
+              )}
             </button>
 
             {settingsOpen && (
@@ -407,7 +426,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </span>
                   </button>
 
-                  {onOpenSupport && (
+                  {(onOpenSupport || onOpenWhatsNew || (!isPwaInstalled && onInstallPwa)) && (
                     <>
                       <div className="my-1.5 border-t border-[var(--border-color)]" />
 
@@ -415,17 +434,53 @@ export const Header: React.FC<HeaderProps> = ({
                         {t('support_section_help')}
                       </div>
 
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => runMenuAction(onOpenSupport)}
-                        className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
-                      >
-                        <span className="flex items-center gap-2">
-                          <LifeBuoy className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>{t('support_menu_btn')}</span>
-                        </span>
-                      </button>
+                      {!isPwaInstalled && onInstallPwa && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => runMenuAction(onInstallPwa)}
+                          className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>{t('pwa_install_menu_btn')}</span>
+                          </span>
+                        </button>
+                      )}
+
+                      {onOpenWhatsNew && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => runMenuAction(onOpenWhatsNew)}
+                          className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>{t('pwa_updates_menu_btn')}</span>
+                          </span>
+                          {(hasPwaUpdate || hasUnseenChangelog) && (
+                            <span
+                              className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      )}
+
+                      {onOpenSupport && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => runMenuAction(onOpenSupport)}
+                          className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <span className="flex items-center gap-2">
+                            <LifeBuoy className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>{t('support_menu_btn')}</span>
+                          </span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>

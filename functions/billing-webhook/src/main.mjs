@@ -33,20 +33,17 @@ export default async ({ req, res, log, error }) => {
   }
 
   const variantMap = {};
-  if (process.env.LEMONSQUEEZY_VARIANT_SOLO_MONTHLY) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_SOLO_MONTHLY] = 'solo';
+  if (process.env.LEMONSQUEEZY_VARIANT_CLOUD_QUARTERLY) {
+    variantMap[process.env.LEMONSQUEEZY_VARIANT_CLOUD_QUARTERLY] = 'cloud';
   }
-  if (process.env.LEMONSQUEEZY_VARIANT_SOLO_ANNUAL) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_SOLO_ANNUAL] = 'solo';
+  if (process.env.LEMONSQUEEZY_VARIANT_CLOUD_SEMIANNUAL) {
+    variantMap[process.env.LEMONSQUEEZY_VARIANT_CLOUD_SEMIANNUAL] = 'cloud';
   }
-  if (process.env.LEMONSQUEEZY_VARIANT_PRO_MONTHLY) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_PRO_MONTHLY] = 'pro';
+  if (process.env.LEMONSQUEEZY_VARIANT_CLOUD_ANNUAL) {
+    variantMap[process.env.LEMONSQUEEZY_VARIANT_CLOUD_ANNUAL] = 'cloud';
   }
-  if (process.env.LEMONSQUEEZY_VARIANT_PRO_ANNUAL) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_PRO_ANNUAL] = 'pro';
-  }
-  if (process.env.LEMONSQUEEZY_VARIANT_FOUNDING) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_FOUNDING] = 'founding';
+  if (process.env.LEMONSQUEEZY_VARIANT_LOCAL_LIFETIME) {
+    variantMap[process.env.LEMONSQUEEZY_VARIANT_LOCAL_LIFETIME] = 'lifetime';
   }
 
   const parsed = parseBillingWebhookEvent(payload, variantMap);

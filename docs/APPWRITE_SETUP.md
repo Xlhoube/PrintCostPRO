@@ -38,17 +38,19 @@ O script `scripts/setup-appwrite.mjs` cria automaticamente de forma idempotente:
 
 ## 3. Configurar Pagamentos (Lemon Squeezy) & Webhook no Appwrite
 
-1. Cria os produtos/variantes na Lemon Squeezy:
-   - **Solo Mensal** (`€19/mês`) e **Solo Anual** (`€179/ano`)
-   - **Oficina Pro Mensal** (`€39/mês`) e **Oficina Pro Anual** (`€390/ano`)
-   - **Founding Partner** (`€149/ano` pagamento único anual)
-2. Copia os links de checkout para as variáveis públicas `VITE_LEMONSQUEEZY_*` no teu `.env.local` e no painel da Vercel/Cloudflare.
+1. Cria os 2 produtos na Lemon Squeezy:
+   - **Licença Local (Pagamento Único — `€99`)**: produto "Single payment" com **License Keys ativadas** (sem depender de conta Appwrite; recomenda-se limite de 5+ ativações por chave para troca de computador/browser).
+   - **Cloud Pro (Subscrição com Appwrite Cloud)**: produto recorrente com 3 variantes:
+     - **Trimestral** (`€59/trimestre`)
+     - **Semestral** (`€105/semestre`)
+     - **Anual** (`€179/ano`)
+2. Copia os links de checkout para as variáveis públicas `VITE_LEMONSQUEEZY_*` no teu `.env.local` e no painel da Vercel/Cloudflare (e opcionalmente `VITE_LEMONSQUEEZY_LOCAL_STORE_ID` / `PRODUCT_ID` / `VARIANT_ID` para validar estritamente a chave de licença).
 3. Faz deploy da função em `functions/billing-webhook/` no Appwrite (**Runtime: Node.js 22**, **Execute: `any`**) e define as variáveis de ambiente da Function:
    - `APPWRITE_ENDPOINT`
    - `APPWRITE_PROJECT_ID`
    - `APPWRITE_API_KEY` (com permissão `documents.write` na coleção `workspaces`)
    - `LEMONSQUEEZY_WEBHOOK_SECRET`
-   - `LEMONSQUEEZY_VARIANT_SOLO_MONTHLY`, `LEMONSQUEEZY_VARIANT_SOLO_ANNUAL`, `LEMONSQUEEZY_VARIANT_PRO_MONTHLY`, `LEMONSQUEEZY_VARIANT_PRO_ANNUAL`, `LEMONSQUEEZY_VARIANT_FOUNDING`
+   - `LEMONSQUEEZY_VARIANT_CLOUD_QUARTERLY`, `LEMONSQUEEZY_VARIANT_CLOUD_SEMIANNUAL`, `LEMONSQUEEZY_VARIANT_CLOUD_ANNUAL`
 4. Na Lemon Squeezy (**Settings -> Webhooks**), aponta o URL público da Function do Appwrite para os eventos:
    - `order_created`
    - `subscription_created`

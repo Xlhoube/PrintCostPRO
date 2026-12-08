@@ -16,9 +16,24 @@ export type AppRoute =
   | '/q';
 export type SyncStatus = 'local' | 'idle' | 'syncing' | 'synced' | 'error';
 
-export type PlanTier = 'free' | 'solo' | 'pro' | 'founding';
+export type PlanTier = 'free' | 'lifetime' | 'cloud';
 export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | 'expired';
-export type BillingCycle = 'monthly' | 'annual';
+export type BillingCycle = 'quarterly' | 'semiannual' | 'annual';
+
+export interface LocalLicenseState {
+  licenseKey: string;
+  instanceId: string;
+  instanceName: string;
+  status: 'active' | 'disabled' | 'expired';
+  activatedAt: string;
+  lastValidatedAt: string;
+  expiresAt: string | null;
+  productName?: string;
+  customerName?: string;
+  customerEmail?: string;
+  activationUsage?: number;
+  activationLimit?: number;
+}
 
 export interface AuthUser {
   id: string;
@@ -63,6 +78,7 @@ export interface PlanEntitlements {
   machinesAndOverhead: boolean;
   analyticsDashboard: boolean;
   csvAndShare: boolean;
+  cloudSync: boolean;
   publicPortal: boolean;
 }
 

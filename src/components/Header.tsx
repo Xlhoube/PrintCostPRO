@@ -46,6 +46,7 @@ interface HeaderProps {
   theme: ThemeMode;
   toggleTheme: () => void;
   syncStatus: SyncStatus;
+  hasActiveLocalLicense?: boolean;
   entitlements: PlanEntitlements;
   onOpenBilling: () => void;
   onOpenTeam: () => void;
@@ -83,11 +84,10 @@ function SelectControl<T extends string>({ value, onChange, options, ariaLabel }
   );
 }
 
-const PLAN_KEY: Record<PlanTier, 'plan_free' | 'plan_solo' | 'plan_pro' | 'plan_founding'> = {
+const PLAN_KEY: Record<PlanTier, 'plan_free' | 'plan_lifetime' | 'plan_cloud'> = {
   free: 'plan_free',
-  solo: 'plan_solo',
-  pro: 'plan_pro',
-  founding: 'plan_founding',
+  lifetime: 'plan_lifetime',
+  cloud: 'plan_cloud',
 };
 
 export const Header: React.FC<HeaderProps> = ({
@@ -106,6 +106,7 @@ export const Header: React.FC<HeaderProps> = ({
   theme,
   toggleTheme,
   syncStatus,
+  hasActiveLocalLicense = false,
   entitlements,
   onOpenBilling,
   onOpenTeam,
@@ -140,6 +141,19 @@ export const Header: React.FC<HeaderProps> = ({
     : t(PLAN_KEY[entitlements.effectivePlan]);
 
   const renderSyncPill = () => {
+    if (syncStatus === 'local' && hasActiveLocalLicense) {
+      return (
+        <button
+          type="button"
+          onClick={onOpenBilling}
+          className="h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border-indigo-500/30 hover:border-indigo-500/60"
+        >
+          <CloudOff className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">{t('sync_local_licensed')}</span>
+        </button>
+      );
+    }
+
     const config: Record<
       SyncStatus,
       { label: string; badgeClass: string; icon: React.ReactNode }
@@ -301,9 +315,9 @@ export const Header: React.FC<HeaderProps> = ({
           <Users className="w-3.5 h-3.5" />
           <span>{t('team_btn')}</span>
           {entitlements.maxTeamMembers <= 1 && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
               <Lock className="w-2.5 h-2.5" />
-              {t('pro_lock_badge')}
+              {t('cloud_lock_badge')}
             </span>
           )}
         </button>

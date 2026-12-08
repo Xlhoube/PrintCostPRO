@@ -16,12 +16,17 @@ export const APPWRITE_CONFIG = {
 };
 
 export const BILLING_CONFIG = {
-  soloMonthlyUrl: (import.meta.env.VITE_LEMONSQUEEZY_SOLO_MONTHLY_URL ?? '').trim(),
-  soloAnnualUrl: (import.meta.env.VITE_LEMONSQUEEZY_SOLO_ANNUAL_URL ?? '').trim(),
-  proMonthlyUrl: (import.meta.env.VITE_LEMONSQUEEZY_PRO_MONTHLY_URL ?? '').trim(),
-  proAnnualUrl: (import.meta.env.VITE_LEMONSQUEEZY_PRO_ANNUAL_URL ?? '').trim(),
-  foundingAnnualUrl: (import.meta.env.VITE_LEMONSQUEEZY_FOUNDING_URL ?? '').trim(),
+  localLifetimeUrl: (import.meta.env.VITE_LEMONSQUEEZY_LOCAL_LIFETIME_URL ?? '').trim(),
+  cloudQuarterlyUrl: (import.meta.env.VITE_LEMONSQUEEZY_CLOUD_QUARTERLY_URL ?? '').trim(),
+  cloudSemiannualUrl: (import.meta.env.VITE_LEMONSQUEEZY_CLOUD_SEMIANNUAL_URL ?? '').trim(),
+  cloudAnnualUrl: (import.meta.env.VITE_LEMONSQUEEZY_CLOUD_ANNUAL_URL ?? '').trim(),
   customerPortalUrl: (import.meta.env.VITE_BILLING_PORTAL_URL ?? '').trim(),
+  licenseApiBaseUrl: (
+    import.meta.env.VITE_LEMONSQUEEZY_LICENSE_API_URL ?? 'https://api.lemonsqueezy.com/v1/licenses'
+  ).trim(),
+  localLicenseStoreId: (import.meta.env.VITE_LEMONSQUEEZY_LOCAL_STORE_ID ?? '').trim(),
+  localLicenseProductId: (import.meta.env.VITE_LEMONSQUEEZY_LOCAL_PRODUCT_ID ?? '').trim(),
+  localLicenseVariantId: (import.meta.env.VITE_LEMONSQUEEZY_LOCAL_VARIANT_ID ?? '').trim(),
 };
 
 export function isAppwriteConfigured(): boolean {

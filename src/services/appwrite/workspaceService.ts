@@ -23,6 +23,7 @@ import {
 } from '@/data/defaultCatalog';
 import { normalizeQuoteDraft } from '@/utils/migration';
 import { calculateQuote } from '@/engine/calculator';
+import { normalizePlanTier } from '@/engine/plans';
 import { APPWRITE_CONFIG } from './config';
 import { getAppwriteServices } from './client';
 
@@ -113,8 +114,7 @@ function safeJsonParse<T>(raw: string | undefined | null, fallback: T): T {
 }
 
 function toPlanTier(val: string | undefined): PlanTier {
-  if (val === 'solo' || val === 'pro' || val === 'founding') return val;
-  return 'free';
+  return normalizePlanTier(val);
 }
 
 function toSubscriptionStatus(val: string | undefined): SubscriptionStatus {
@@ -180,7 +180,7 @@ export async function getOrCreateWorkspace(
       name: teamName,
       ownerId: user.id,
       teamId: team.$id,
-      plan: 'pro',
+      plan: 'cloud',
       planStatus: 'trialing',
       trialEndsAt: trialEnds.toISOString(),
       validUntil: null,

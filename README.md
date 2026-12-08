@@ -14,8 +14,9 @@ Software B2B profissional (Micro-SaaS) de orçamentação industrial, cálculo d
   - **Relatório Técnico Interno (PDF)** com decomposição de custos e lucros;
   - Partilha direta por **WhatsApp**, **Email** e exportação **CSV**.
 - **Mini-CRM & Dashboard de Rentabilidade**: Gestão de clientes (`Cliente Final`, `Revendedor`, `Agência`, `VIP`), métricas de faturação aprovada, lucro realizado, taxa de conversão e gráficos mensais.
-- **Cloud Multi-Tenant com Appwrite + Billing Lemon Squeezy**:
-  - Autenticação (`Auth`), recuperação de palavra-passe (`/reset-password`), sincronização na cloud (`Databases`), upload de logotipos (`Storage`), gestão de equipa até 5 utilizadores (`Teams`), planos (`Free`, `Solo`, `Oficina Pro`, `Fundador`) com Trial Pro de 14 dias, preços PPP (`EUR`, `USD`, `BRL`, `GBP`) e webhooks Lemon Squeezy.
+- **2 Planos Claros (Licença Local + Cloud Pro Appwrite + Billing Lemon Squeezy)**:
+  - **Licença Local (`€99` pagamento único, sem Appwrite Cloud)**: funciona 100% no navegador com backup JSON e chave de licença Lemon Squeezy, desbloqueando orçamentos multi-artigo ilimitados, clientes, máquinas/overhead, escalas, Analytics e PDFs profissionais.
+  - **Cloud Pro (Trimestral / Semestral / Anual com Appwrite Cloud + Trial de 14 dias)**: adiciona autenticação (`Auth`), recuperação de palavra-passe (`/reset-password`), sincronização multi-dispositivo (`Databases`), alojamento de logótipos (`Storage`), equipa até 5 utilizadores (`Teams`) e Portal Público de Aprovação (`/q/:token`), com preços PPP (`EUR`, `USD`, `BRL`, `GBP`) e webhooks Lemon Squeezy.
   - **Modo Demo Local Automático**: Funciona integralmente offline/local no navegador caso as variáveis `VITE_APPWRITE_*` não estejam configuradas, com migração em 1 clique para a cloud após criar conta.
 - **PWA Instalável, SEO, Open Graph & Code-Splitting**: Manifesto web (`manifest.webmanifest`), Service Worker offline (`sw.js`), Open Graph (`og-card.svg`), `robots.txt`, `sitemap.xml` e carregamento modular por rota/modal.
 

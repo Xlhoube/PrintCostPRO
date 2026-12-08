@@ -5,9 +5,11 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Cloud,
   FileText,
   Globe,
   Grid,
+  HardDrive,
   Layers,
   Moon,
   Printer,
@@ -17,7 +19,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import type { TranslatorFn } from '../i18n';
-import { getLocalizedPricing } from '../engine/plans';
+import { getCloudCyclePrice, getLocalizedPricing } from '../engine/plans';
 import { BILLING_CONFIG } from '../services/appwrite/config';
 import type {
   AppRoute,
@@ -426,10 +428,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* Interactive PPP Pricing Section */}
+      {/* Interactive 2-Plan PPP Pricing Section */}
       <section id="pricing" className="py-20 scroll-mt-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
+          <div className="text-center max-w-2xl mx-auto mb-8 space-y-3">
             <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 dark:text-white">
               {t('landing_pricing_title')}
             </h2>
@@ -438,41 +440,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </p>
           </div>
 
-          {/* Billing Cycle + PPP Currency Bar */}
-          <div className="flex flex-wrap items-center justify-center gap-4 mb-10">
-            <div className="inline-flex items-center p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setBillingCycle('monthly')}
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  billingCycle === 'monthly'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {t('billing_cycle_monthly')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle('annual')}
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${
-                  billingCycle === 'annual'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <span>{t('billing_cycle_annual')}</span>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
-                  {t('billing_save_pct')}
-                </span>
-              </button>
-            </div>
-
+          {/* PPP Currency Bar */}
+          <div className="flex items-center justify-center mb-10">
             <select
               aria-label="Currency"
               value={currency}
               onChange={(e) => onCurrencyChange(e.target.value as CurrencyCode)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-200"
+              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-200 shadow-sm"
             >
               <option value="EUR">{t('currency_eur')}</option>
               <option value="USD">{t('currency_usd')}</option>
@@ -481,175 +455,230 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </select>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-            {/* Free Tier */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 flex flex-col justify-between">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                  {t('plan_free')}
-                </h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  {t('landing_plan_free_desc')}
-                </p>
-                <div className="mt-6 flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-slate-900 dark:text-white">
-                    {pricing.symbol}0
-                  </span>
-                  <span className="text-sm text-slate-500">{t('billing_per_month')}</span>
-                </div>
-                <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>5 × {t('billing_usage_quotes')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>10 × {t('billing_usage_clients')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('nesting_title')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('client_quote_pdf')}</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                onClick={handlePlanCta}
-                className="mt-8 w-full py-3 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-              >
-                {t('landing_nav_start_free')}
-              </button>
-            </div>
+          {(() => {
+            const cloudCycle = getCloudCyclePrice(pricing, billingCycle);
+            const semiannualSavings = getCloudCyclePrice(pricing, 'semiannual').savingsPct;
+            const annualSavings = getCloudCyclePrice(pricing, 'annual').savingsPct;
+            const cloudPeriodLabel =
+              billingCycle === 'quarterly'
+                ? t('billing_per_quarter')
+                : billingCycle === 'semiannual'
+                ? t('billing_per_semester')
+                : t('billing_per_year');
 
-            {/* Solo Tier */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 flex flex-col justify-between">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                  {t('plan_solo')}
-                </h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  {t('landing_plan_solo_desc')}
-                </p>
-                <div className="mt-6 flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-slate-900 dark:text-white">
-                    {pricing.symbol}
-                    {billingCycle === 'annual' ? pricing.soloAnnual : pricing.soloMonthly}
-                  </span>
-                  <span className="text-sm text-slate-500">
-                    {billingCycle === 'annual' ? t('billing_per_year') : t('billing_per_month')}
-                  </span>
-                </div>
-                <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('billing_unlimited')} ({t('client_quotes_count')} & {t('nav_clients')})</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('company_modal_title')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('landing_feat4_title')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('export_csv')} & {t('share_whatsapp')}</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                onClick={handlePlanCta}
-                className="mt-8 w-full py-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-sm transition-colors"
-              >
-                {t('landing_hero_cta_primary')}
-              </button>
-            </div>
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-5xl mx-auto items-stretch">
+                {/* Plan 1: Local Lifetime (One-Time, No Appwrite Cloud) */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 flex flex-col justify-between shadow-sm">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <div className="p-2 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+                          <HardDrive className="w-5 h-5" />
+                        </div>
+                        <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                          {t('plan_lifetime')}
+                        </h3>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 text-xs font-bold">
+                        {t('landing_plan_local_badge')}
+                      </span>
+                    </div>
 
-            {/* Pro Tier (Popular) */}
-            <div className="relative bg-white dark:bg-slate-900 border-2 border-emerald-500 rounded-2xl p-7 shadow-xl shadow-emerald-500/10 flex flex-col justify-between">
-              <div className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold shadow">
-                {t('landing_popular_badge')}
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                  {t('plan_pro')}
-                </h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  {t('landing_plan_pro_desc')}
-                </p>
-                <div className="mt-6 flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                    {pricing.symbol}
-                    {billingCycle === 'annual' ? pricing.proAnnual : pricing.proMonthly}
-                  </span>
-                  <span className="text-sm text-slate-500">
-                    {billingCycle === 'annual' ? t('billing_per_year') : t('billing_per_month')}
-                  </span>
-                </div>
-                <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('team_modal_title')} (5)</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('machines_settings_btn')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('production_order_pdf')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t('nav_analytics')}</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                onClick={handlePlanCta}
-                className="mt-8 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition-colors"
-              >
-                {t('landing_hero_cta_primary')}
-              </button>
-            </div>
-          </div>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-3">
+                      {t('landing_plan_local_desc')}
+                    </p>
 
-          {/* Founding Member Banner */}
-          <div className="mt-10 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-emerald-700/40">
+                    <div className="mt-6 flex items-baseline gap-2">
+                      <span className="text-4xl font-extrabold text-slate-900 dark:text-white">
+                        {pricing.symbol}
+                        {pricing.localOneTime}
+                      </span>
+                      <span className="text-sm font-medium text-slate-500">
+                        {t('billing_one_time')}
+                      </span>
+                    </div>
+
+                    <ul className="mt-7 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                        <span>{t('landing_local_feat_1')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                        <span>{t('landing_local_feat_2')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                        <span>{t('landing_local_feat_3')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                        <span>{t('landing_local_feat_4')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                        <span>{t('landing_local_feat_5')}</span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (BILLING_CONFIG.localLifetimeUrl) {
+                        window.open(BILLING_CONFIG.localLifetimeUrl, '_blank', 'noopener,noreferrer');
+                      } else {
+                        navigate('/app');
+                      }
+                    }}
+                    className="mt-8 w-full py-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-sm transition-colors"
+                  >
+                    {t('billing_buy_lifetime_btn')}
+                  </button>
+                </div>
+
+                {/* Plan 2: Cloud Pro (Quarterly / Semiannual / Annual Subscription) */}
+                <div className="relative bg-white dark:bg-slate-900 border-2 border-emerald-500 rounded-2xl p-8 shadow-xl shadow-emerald-500/10 flex flex-col justify-between">
+                  <div className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold shadow">
+                    {t('landing_popular_badge')}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                        <Cloud className="w-5 h-5" />
+                      </div>
+                      <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                        {t('plan_cloud')}
+                      </h3>
+                    </div>
+
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-3">
+                      {t('landing_plan_cloud_desc')}
+                    </p>
+
+                    {/* 3-Way Billing Cycle Selector */}
+                    <div className="mt-5 grid grid-cols-3 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setBillingCycle('quarterly')}
+                        className={`px-2 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                          billingCycle === 'quarterly'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {t('billing_cycle_quarterly')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillingCycle('semiannual')}
+                        className={`px-2 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
+                          billingCycle === 'semiannual'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <span>{t('billing_cycle_semiannual')}</span>
+                        {semiannualSavings > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 text-[10px] font-bold">
+                            {t('billing_save_dynamic', { pct: semiannualSavings })}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillingCycle('annual')}
+                        className={`px-2 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
+                          billingCycle === 'annual'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <span>{t('billing_cycle_annual')}</span>
+                        {annualSavings > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 text-[10px] font-bold">
+                            {t('billing_save_dynamic', { pct: annualSavings })}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="mt-5">
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-4xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                          {pricing.symbol}
+                          {cloudCycle.monthlyEquivalent.toFixed(2)}
+                        </span>
+                        <span className="text-sm text-slate-500">{t('billing_per_month')}</span>
+                      </div>
+                      <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
+                        {t('billing_billed_cycle', {
+                          amount: `${pricing.symbol}${cloudCycle.total}`,
+                          period: cloudPeriodLabel,
+                        })}
+                      </div>
+                    </div>
+
+                    <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{t('landing_cloud_feat_1')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{t('landing_cloud_feat_2')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{t('landing_cloud_feat_3')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{t('landing_cloud_feat_4')}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{t('landing_cloud_feat_5')}</span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handlePlanCta}
+                    className="mt-8 w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition-colors"
+                  >
+                    {t('landing_hero_cta_primary')}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Free Demo & 14-Day Cloud Trial Entry Strip */}
+          <div className="mt-10 max-w-5xl mx-auto rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-emerald-700/40">
             <div className="space-y-2 max-w-2xl">
-              <span className="inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold">
-                {t('landing_founding_badge')}
+              <span className="inline-block px-3 py-1 rounded-full bg-emerald-400/20 text-emerald-300 text-xs font-bold">
+                {t('landing_free_strip_badge')}
               </span>
-              <h3 className="text-xl sm:text-2xl font-bold">{t('landing_founding_title')}</h3>
-              <p className="text-sm text-slate-300">{t('landing_founding_desc')}</p>
+              <h3 className="text-xl sm:text-2xl font-bold">{t('landing_free_strip_title')}</h3>
+              <p className="text-sm text-slate-300">{t('landing_free_strip_desc')}</p>
             </div>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 shrink-0">
-              <div className="text-left sm:text-right">
-                <div className="text-3xl font-extrabold text-emerald-400">
-                  {pricing.symbol}
-                  {pricing.foundingAnnual}
-                </div>
-                <div className="text-xs text-slate-400">{t('billing_per_year')}</div>
-              </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full md:w-auto">
               <button
                 type="button"
-                onClick={() => {
-                  if (BILLING_CONFIG.foundingAnnualUrl) {
-                    window.open(BILLING_CONFIG.foundingAnnualUrl, '_blank', 'noopener,noreferrer');
-                  } else {
-                    handlePlanCta();
-                  }
-                }}
-                className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors"
+                onClick={() => navigate('/app')}
+                className="px-5 py-3 rounded-xl border border-slate-500 hover:border-white text-white font-semibold text-sm transition-colors text-center"
               >
-                {t('landing_founding_cta')}
+                {t('landing_free_strip_demo_cta')}
+              </button>
+              <button
+                type="button"
+                onClick={handlePlanCta}
+                className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors text-center"
+              >
+                {t('landing_free_strip_trial_cta')}
               </button>
             </div>
           </div>

@@ -2,7 +2,7 @@ export interface ParsedBillingWebhookResult {
   eventName: string;
   workspaceId: string;
   update: {
-    plan?: 'free' | 'solo' | 'pro' | 'founding';
+    plan?: 'free' | 'lifetime' | 'cloud';
     planStatus: 'active' | 'trialing' | 'past_due' | 'canceled' | 'expired';
     subscriptionId?: string;
     trialEndsAt?: string | null;
@@ -19,5 +19,5 @@ export function verifyLemonSqueezySignature(
 
 export function parseBillingWebhookEvent(
   payload: unknown,
-  variantMap?: Record<string, 'solo' | 'pro' | 'founding'>
+  variantMap?: Record<string, 'lifetime' | 'cloud'>
 ): ParsedBillingWebhookResult | null;

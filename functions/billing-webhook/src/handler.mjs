@@ -31,10 +31,15 @@ function resolvePlanFromVariant(variantId, variantName, productName, variantMap)
     return variantMap[variantId];
   }
   const combined = `${variantName || ''} ${productName || ''}`.toLowerCase();
-  if (combined.includes('founding') || combined.includes('fundador')) return 'founding';
-  if (combined.includes('solo')) return 'solo';
-  if (combined.includes('pro') || combined.includes('oficina')) return 'pro';
-  return 'pro';
+  if (
+    combined.includes('local') ||
+    combined.includes('lifetime') ||
+    combined.includes('vitalici') ||
+    combined.includes('vitalíc')
+  ) {
+    return 'lifetime';
+  }
+  return 'cloud';
 }
 
 function mapLemonSqueezyStatus(lsStatus) {
@@ -60,7 +65,7 @@ function mapLemonSqueezyStatus(lsStatus) {
 /**
  * Parse a Lemon Squeezy webhook payload into a workspace update payload.
  * @param {any} payload
- * @param {Record<string, 'solo' | 'pro' | 'founding'>} variantMap
+ * @param {Record<string, 'lifetime' | 'cloud'>} variantMap
  */
 export function parseBillingWebhookEvent(payload, variantMap = {}) {
   const eventName = payload?.meta?.event_name;
@@ -83,13 +88,17 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
     if (String(attrs?.status || '').toLowerCase() !== 'paid') {
       return null;
     }
+    // Local Lifetime licenses run without Appwrite Cloud and are activated via License Keys
+    if (resolvedPlan === 'lifetime') {
+      return null;
+    }
     const validUntil = new Date();
     validUntil.setDate(validUntil.getDate() + 365);
     return {
       eventName,
       workspaceId: String(workspaceId),
       update: {
-        plan: resolvedPlan === 'solo' || resolvedPlan === 'pro' ? resolvedPlan : 'founding',
+        plan: 'cloud',
         planStatus: 'active',
         subscriptionId: String(payload?.data?.id ?? ''),
         validUntil: validUntil.toISOString(),
@@ -109,7 +118,7 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
       eventName,
       workspaceId: String(workspaceId),
       update: {
-        plan: resolvedPlan,
+        plan: 'cloud',
         planStatus: mapLemonSqueezyStatus(attrs?.status),
         subscriptionId: String(payload?.data?.id ?? ''),
         trialEndsAt: attrs?.trial_ends_at ?? null,
@@ -124,7 +133,7 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
       eventName,
       workspaceId: String(workspaceId),
       update: {
-        plan: resolvedPlan,
+        plan: 'cloud',
         planStatus: 'canceled',
         subscriptionId: String(payload?.data?.id ?? ''),
         validUntil: attrs?.ends_at ?? null,

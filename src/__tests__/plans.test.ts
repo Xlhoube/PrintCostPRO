@@ -3,8 +3,10 @@ import {
   buildCheckoutUrl,
   canCreateQuote,
   countQuotesInCurrentMonth,
+  getCloudCyclePrice,
   getEntitlementsForTier,
   getLocalizedPricing,
+  normalizePlanTier,
   resolveEntitlements,
 } from '@/engine/plans';
 import { calculateQuote, createEmptyQuoteDraft } from '@/engine/calculator';
@@ -29,8 +31,8 @@ function makeSavedQuote(id: string, createdAt: string): SavedQuote {
   };
 }
 
-describe('SaaS Plans, Entitlements & PPP Pricing', () => {
-  it('returns accurate entitlements for free, solo, pro, and founding tiers', () => {
+describe('2-Plan Monetization, Entitlements & PPP Pricing', () => {
+  it('returns accurate entitlements for free, lifetime (Local), and cloud (Cloud Pro) tiers', () => {
     const free = getEntitlementsForTier('free');
     expect(free.maxQuotesPerMonth).toBe(5);
     expect(free.maxItemsPerQuote).toBe(1);
@@ -42,35 +44,49 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
     expect(free.machinesAndOverhead).toBe(false);
     expect(free.analyticsDashboard).toBe(false);
     expect(free.csvAndShare).toBe(false);
+    expect(free.cloudSync).toBe(false);
     expect(free.publicPortal).toBe(false);
 
-    const solo = getEntitlementsForTier('solo');
-    expect(solo.maxQuotesPerMonth).toBeNull();
-    expect(solo.maxItemsPerQuote).toBeNull();
-    expect(solo.maxClients).toBeNull();
-    expect(solo.maxTeamMembers).toBe(1);
-    expect(solo.whiteLabelPdf).toBe(true);
-    expect(solo.quantityTiers).toBe(true);
-    expect(solo.csvAndShare).toBe(true);
-    expect(solo.publicPortal).toBe(true);
-    expect(solo.productionOrderPdf).toBe(false);
-    expect(solo.machinesAndOverhead).toBe(false);
-    expect(solo.analyticsDashboard).toBe(false);
+    const lifetime = getEntitlementsForTier('lifetime');
+    expect(lifetime.effectivePlan).toBe('lifetime');
+    expect(lifetime.maxQuotesPerMonth).toBeNull();
+    expect(lifetime.maxItemsPerQuote).toBeNull();
+    expect(lifetime.maxClients).toBeNull();
+    expect(lifetime.maxTeamMembers).toBe(1);
+    expect(lifetime.whiteLabelPdf).toBe(true);
+    expect(lifetime.productionOrderPdf).toBe(true);
+    expect(lifetime.quantityTiers).toBe(true);
+    expect(lifetime.machinesAndOverhead).toBe(true);
+    expect(lifetime.analyticsDashboard).toBe(true);
+    expect(lifetime.csvAndShare).toBe(true);
+    // Strict boundary: Local Lifetime does NOT include Cloud Sync or Online Portal
+    expect(lifetime.cloudSync).toBe(false);
+    expect(lifetime.publicPortal).toBe(false);
 
-    const pro = getEntitlementsForTier('pro');
-    expect(pro.maxTeamMembers).toBe(5);
-    expect(pro.productionOrderPdf).toBe(true);
-    expect(pro.machinesAndOverhead).toBe(true);
-    expect(pro.analyticsDashboard).toBe(true);
-    expect(pro.publicPortal).toBe(true);
-
-    const founding = getEntitlementsForTier('founding');
-    expect(founding.maxTeamMembers).toBe(5);
-    expect(founding.productionOrderPdf).toBe(true);
-    expect(founding.publicPortal).toBe(true);
+    const cloud = getEntitlementsForTier('cloud');
+    expect(cloud.effectivePlan).toBe('cloud');
+    expect(cloud.maxQuotesPerMonth).toBeNull();
+    expect(cloud.maxItemsPerQuote).toBeNull();
+    expect(cloud.maxClients).toBeNull();
+    expect(cloud.maxTeamMembers).toBe(5);
+    expect(cloud.whiteLabelPdf).toBe(true);
+    expect(cloud.productionOrderPdf).toBe(true);
+    expect(cloud.quantityTiers).toBe(true);
+    expect(cloud.machinesAndOverhead).toBe(true);
+    expect(cloud.analyticsDashboard).toBe(true);
+    expect(cloud.csvAndShare).toBe(true);
+    expect(cloud.cloudSync).toBe(true);
+    expect(cloud.publicPortal).toBe(true);
   });
 
-  it('resolves active 14-day trial to pro, expired trial to free, and honors canceled validUntil', () => {
+  it('normalizes legacy tiers safely and resolves 14-day Cloud trial, canceled validUntil, and expired statuses', () => {
+    expect(normalizePlanTier('lifetime')).toBe('lifetime');
+    expect(normalizePlanTier('cloud')).toBe('cloud');
+    expect(normalizePlanTier('pro')).toBe('cloud');
+    expect(normalizePlanTier('solo')).toBe('cloud');
+    expect(normalizePlanTier('founding')).toBe('cloud');
+    expect(normalizePlanTier('unknown')).toBe('free');
+
     const now = new Date('2026-06-15T12:00:00.000Z');
 
     const activeTrial = resolveEntitlements(
@@ -82,10 +98,11 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
       },
       now
     );
-    expect(activeTrial.effectivePlan).toBe('pro');
+    expect(activeTrial.effectivePlan).toBe('cloud');
     expect(activeTrial.isTrialActive).toBe(true);
     expect(activeTrial.trialDaysRemaining).toBe(14);
-    expect(activeTrial.productionOrderPdf).toBe(true);
+    expect(activeTrial.cloudSync).toBe(true);
+    expect(activeTrial.publicPortal).toBe(true);
 
     const expiredTrial = resolveEntitlements(
       {
@@ -98,22 +115,23 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
     );
     expect(expiredTrial.effectivePlan).toBe('free');
     expect(expiredTrial.isTrialActive).toBe(false);
-    expect(expiredTrial.maxQuotesPerMonth).toBe(5);
+    expect(expiredTrial.cloudSync).toBe(false);
 
     const canceledStillValid = resolveEntitlements(
       {
-        plan: 'solo',
+        plan: 'cloud',
         planStatus: 'canceled',
         trialEndsAt: null,
         validUntil: '2026-06-30T00:00:00.000Z',
       },
       now
     );
-    expect(canceledStillValid.effectivePlan).toBe('solo');
+    expect(canceledStillValid.effectivePlan).toBe('cloud');
+    expect(canceledStillValid.cloudSync).toBe(true);
 
     const canceledExpired = resolveEntitlements(
       {
-        plan: 'solo',
+        plan: 'cloud',
         planStatus: 'canceled',
         trialEndsAt: null,
         validUntil: '2026-06-01T00:00:00.000Z',
@@ -124,7 +142,7 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
 
     const expiredStatus = resolveEntitlements(
       {
-        plan: 'pro',
+        plan: 'cloud',
         planStatus: 'expired',
         trialEndsAt: null,
         validUntil: null,
@@ -152,28 +170,61 @@ describe('SaaS Plans, Entitlements & PPP Pricing', () => {
     expect(countQuotesInCurrentMonth(quotes, now)).toBe(5);
     expect(canCreateQuote(free, quotes, now)).toBe(false);
 
-    const solo = getEntitlementsForTier('solo');
-    expect(canCreateQuote(solo, quotes, now)).toBe(true);
+    expect(canCreateQuote(getEntitlementsForTier('lifetime'), quotes, now)).toBe(true);
+    expect(canCreateQuote(getEntitlementsForTier('cloud'), quotes, now)).toBe(true);
   });
 
-  it('returns localized PPP pricing across EUR, USD, BRL, and GBP', () => {
-    expect(getLocalizedPricing('EUR')).toMatchObject({ symbol: '€', soloMonthly: 19, proMonthly: 39, foundingAnnual: 149 });
-    expect(getLocalizedPricing('USD')).toMatchObject({ symbol: '$', soloMonthly: 19, proMonthly: 39 });
-    expect(getLocalizedPricing('BRL')).toMatchObject({ symbol: 'R$', soloMonthly: 59, proMonthly: 119, foundingAnnual: 449 });
-    expect(getLocalizedPricing('GBP')).toMatchObject({ symbol: '£', soloMonthly: 17, proMonthly: 35 });
+  it('returns localized PPP pricing and quarterly/semiannual/annual cycle math across EUR, USD, BRL, and GBP', () => {
+    const eur = getLocalizedPricing('EUR');
+    expect(eur).toMatchObject({
+      symbol: '€',
+      localOneTime: 99,
+      cloudQuarterly: 59,
+      cloudSemiannual: 105,
+      cloudAnnual: 179,
+    });
+    expect(getCloudCyclePrice(eur, 'quarterly')).toEqual({
+      total: 59,
+      monthlyEquivalent: 19.67,
+      months: 3,
+      savingsPct: 0,
+    });
+    expect(getCloudCyclePrice(eur, 'semiannual')).toEqual({
+      total: 105,
+      monthlyEquivalent: 17.5,
+      months: 6,
+      savingsPct: 11,
+    });
+    expect(getCloudCyclePrice(eur, 'annual')).toEqual({
+      total: 179,
+      monthlyEquivalent: 14.92,
+      months: 12,
+      savingsPct: 24,
+    });
+
+    expect(getLocalizedPricing('USD')).toMatchObject({ symbol: '$', localOneTime: 99, cloudQuarterly: 59 });
+    expect(getLocalizedPricing('BRL')).toMatchObject({ symbol: 'R$', localOneTime: 299, cloudQuarterly: 179, cloudAnnual: 549 });
+    expect(getLocalizedPricing('GBP')).toMatchObject({ symbol: '£', localOneTime: 89, cloudQuarterly: 52, cloudAnnual: 159 });
   });
 
-  it('builds Lemon Squeezy checkout URLs with workspace custom data and skips empty base URL', () => {
+  it('builds Lemon Squeezy checkout URLs with or without workspace custom data', () => {
     expect(buildCheckoutUrl('', { workspaceId: 'ws-1' })).toBe('');
 
-    const urlStr = buildCheckoutUrl('https://store.lemonsqueezy.com/checkout/buy/abc', {
+    const cloudUrl = buildCheckoutUrl('https://store.lemonsqueezy.com/checkout/buy/cloud', {
       workspaceId: 'ws-42',
       userEmail: 'owner@grafica.pt',
       userName: 'Grafica Central',
     });
-    const parsed = new URL(urlStr);
-    expect(parsed.searchParams.get('checkout[custom][workspace_id]')).toBe('ws-42');
-    expect(parsed.searchParams.get('checkout[email]')).toBe('owner@grafica.pt');
-    expect(parsed.searchParams.get('checkout[name]')).toBe('Grafica Central');
+    const parsedCloud = new URL(cloudUrl);
+    expect(parsedCloud.searchParams.get('checkout[custom][workspace_id]')).toBe('ws-42');
+    expect(parsedCloud.searchParams.get('checkout[email]')).toBe('owner@grafica.pt');
+    expect(parsedCloud.searchParams.get('checkout[name]')).toBe('Grafica Central');
+
+    const localUrl = buildCheckoutUrl('https://store.lemonsqueezy.com/checkout/buy/local', {
+      userEmail: 'freelancer@grafica.pt',
+    });
+    const parsedLocal = new URL(localUrl);
+    expect(parsedLocal.searchParams.get('checkout[custom][workspace_id]')).toBeNull();
+    expect(parsedLocal.searchParams.get('checkout[email]')).toBe('freelancer@grafica.pt');
   });
 });

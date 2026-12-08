@@ -10,6 +10,7 @@ import type {
   CurrencyCode,
   Language,
   LineItemInput,
+  LocalLicenseState,
   LogisticsCatalog,
   MachineProfile,
   MaterialsCatalog,
@@ -34,6 +35,8 @@ import {
   createEmptyQuoteDraft,
   createId,
   formatCurrency as formatCurrencyEngine,
+  getEntitlementsForTier,
+  normalizePlanTier,
   parseNonNegative,
   resolveEntitlements,
 } from '@/engine';
@@ -53,6 +56,14 @@ import { useRoute } from '@/router';
 import { isAppwriteConfigured } from '@/services/appwrite/config';
 import { getCurrentUser, logout } from '@/services/appwrite/authService';
 import { publishPublicQuote } from '@/services/appwrite/publicQuoteService';
+import {
+  activateLocalLicense,
+  deactivateLocalLicense,
+  isLocalLicenseActive,
+  LICENSE_STORAGE_KEY,
+  needsLicenseRevalidation,
+  validateLocalLicense,
+} from '@/services/licenseService';
 import {
   clearAllQuotesInCloud,
   deleteClientInCloud,
@@ -120,6 +131,7 @@ const STORAGE_KEYS = {
   initialized: 'pcp_v1_initialized',
   upgradedV2: 'pcp_v2_upgraded',
   demoPlan: 'pcp_v3_demo_plan',
+  localLicense: LICENSE_STORAGE_KEY,
   lang: 'pcp_v1_lang',
   unit: 'pcp_v1_unit',
   currency: 'pcp_v1_currency',
@@ -134,6 +146,7 @@ const STORAGE_KEYS = {
 };
 
 function createLocalDemoWorkspace(plan: PlanTier): WorkspaceMeta {
+  const normalized = normalizePlanTier(plan);
   const trialEnd = new Date();
   trialEnd.setDate(trialEnd.getDate() + 14);
   return {
@@ -141,9 +154,9 @@ function createLocalDemoWorkspace(plan: PlanTier): WorkspaceMeta {
     name: 'Demo Local',
     ownerId: 'local-user',
     teamId: 'local-team',
-    plan: plan === 'pro' ? 'free' : plan,
-    planStatus: plan === 'pro' ? 'trialing' : 'active',
-    trialEndsAt: plan === 'pro' ? trialEnd.toISOString() : null,
+    plan: normalized === 'cloud' ? 'free' : normalized,
+    planStatus: normalized === 'cloud' ? 'trialing' : 'active',
+    trialEndsAt: normalized === 'cloud' ? trialEnd.toISOString() : null,
     validUntil: null,
     subscriptionId: null,
     customerPortalUrl: null,
@@ -407,7 +420,12 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [demoSimulatedPlan, setDemoSimulatedPlan] = useLocalStorage<PlanTier>(
     STORAGE_KEYS.demoPlan,
-    'pro',
+    'cloud',
+    handleStorageError
+  );
+  const [localLicense, setLocalLicense] = useLocalStorage<LocalLicenseState | null>(
+    STORAGE_KEYS.localLicense,
+    null,
     handleStorageError
   );
   const [cloudWorkspace, setCloudWorkspace] = useState<WorkspaceMeta | null>(null);
@@ -417,15 +435,37 @@ export const App: React.FC = () => {
 
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
-  const effectiveWorkspace = useMemo(
-    () => (user && cloudWorkspace ? cloudWorkspace : createLocalDemoWorkspace(demoSimulatedPlan)),
-    [user, cloudWorkspace, demoSimulatedPlan]
+  const normalizedDemoPlan = normalizePlanTier(demoSimulatedPlan);
+  const hasActiveLocalLicense = useMemo(
+    () => isLocalLicenseActive(localLicense),
+    [localLicense]
   );
 
-  const entitlements = useMemo(
-    () => resolveEntitlements(effectiveWorkspace),
-    [effectiveWorkspace]
+  const effectiveWorkspace = useMemo(
+    () => (user && cloudWorkspace ? cloudWorkspace : createLocalDemoWorkspace(normalizedDemoPlan)),
+    [user, cloudWorkspace, normalizedDemoPlan]
   );
+
+  const entitlements = useMemo(() => {
+    if (user && cloudWorkspace) {
+      const cloudEnt = resolveEntitlements(cloudWorkspace);
+      if (cloudEnt.effectivePlan === 'cloud') {
+        return cloudEnt;
+      }
+      if (hasActiveLocalLicense) {
+        return getEntitlementsForTier('lifetime', false, 0);
+      }
+      return cloudEnt;
+    }
+
+    if (hasActiveLocalLicense) {
+      return getEntitlementsForTier('lifetime', false, 0);
+    }
+
+    return resolveEntitlements(effectiveWorkspace);
+  }, [user, cloudWorkspace, hasActiveLocalLicense, effectiveWorkspace]);
+
+  const isCloudSyncEnabled = Boolean(user && cloudWorkspace && entitlements.cloudSync);
 
   const quotesThisMonth = useMemo(() => countQuotesInCurrentMonth(quotes), [quotes]);
 
@@ -434,6 +474,73 @@ export const App: React.FC = () => {
       setActiveTab('quote');
     }
   }, [activeTab, entitlements.analyticsDashboard]);
+
+  // 72h background revalidation for activated Local License (offline-resilient)
+  const didLicenseCheckRef = useRef(false);
+  useEffect(() => {
+    if (didLicenseCheckRef.current) return;
+    if (!localLicense || !needsLicenseRevalidation(localLicense)) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    didLicenseCheckRef.current = true;
+
+    validateLocalLicense(localLicense)
+      .then((res) => {
+        if (res.ok) {
+          setLocalLicense(res.license);
+        } else if (res.revoked) {
+          setLocalLicense((prev) =>
+            prev ? { ...prev, status: 'disabled', lastValidatedAt: new Date().toISOString() } : null
+          );
+          showToast(t('license_revoked_notice'), 'warning');
+        }
+      })
+      .catch(() => {
+        // Offline or unreachable network never revokes an active local license
+      });
+  }, [localLicense, setLocalLicense, showToast, t]);
+
+  const handleActivateLicense = useCallback(
+    async (rawKey: string): Promise<boolean> => {
+      const res = await activateLocalLicense(rawKey);
+      if (res.ok) {
+        setLocalLicense(res.license);
+        showToast(t('license_activated_toast'), 'success');
+        return true;
+      }
+      if (res.code === 'wrong_product') {
+        showToast(t('license_wrong_product_toast'), 'error');
+      } else if (res.code === 'network_error') {
+        showToast(t('license_network_error_toast'), 'error');
+      } else {
+        showToast(t('license_invalid_toast'), 'error');
+      }
+      return false;
+    },
+    [setLocalLicense, showToast, t]
+  );
+
+  const handleRevalidateLicense = useCallback(async () => {
+    if (!localLicense) return;
+    const res = await validateLocalLicense(localLicense);
+    if (res.ok) {
+      setLocalLicense(res.license);
+      showToast(t('license_revalidated_toast'), 'success');
+    } else if (res.revoked) {
+      setLocalLicense((prev) =>
+        prev ? { ...prev, status: 'disabled', lastValidatedAt: new Date().toISOString() } : null
+      );
+      showToast(t('license_revoked_notice'), 'warning');
+    } else {
+      showToast(t('license_network_error_toast'), 'error');
+    }
+  }, [localLicense, setLocalLicense, showToast, t]);
+
+  const handleDeactivateLicense = useCallback(async () => {
+    if (!localLicense) return;
+    await deactivateLocalLicense(localLicense);
+    setLocalLicense(null);
+    showToast(t('license_deactivated_toast'), 'info');
+  }, [localLicense, setLocalLicense, showToast, t]);
 
   const runCloudSync = useCallback(async (task: () => Promise<void>) => {
     setSyncStatus('syncing');
@@ -474,7 +581,7 @@ export const App: React.FC = () => {
           if (snap.preferences.currency) setCurrency(snap.preferences.currency);
           if (snap.preferences.theme) setTheme(snap.preferences.theme);
         }
-        setSyncStatus('synced');
+        setSyncStatus(resolveEntitlements(snap.workspace).cloudSync ? 'synced' : 'local');
       } catch {
         setSyncStatus('error');
       } finally {
@@ -519,7 +626,7 @@ export const App: React.FC = () => {
 
   // Debounced sync for profile, business settings & preferences
   useEffect(() => {
-    if (!user || !cloudWorkspace || isHydratingCloudRef.current) return;
+    if (!isCloudSyncEnabled || !cloudWorkspace || isHydratingCloudRef.current) return;
     const timer = window.setTimeout(() => {
       void runCloudSync(() =>
         saveWorkspaceProfileAndSettings(cloudWorkspace.id, {
@@ -531,7 +638,7 @@ export const App: React.FC = () => {
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [
-    user,
+    isCloudSyncEnabled,
     cloudWorkspace,
     companyProfile,
     businessSettings,
@@ -544,17 +651,17 @@ export const App: React.FC = () => {
 
   // Debounced sync for materials, logistics & machines catalog
   useEffect(() => {
-    if (!user || !cloudWorkspace || isHydratingCloudRef.current) return;
+    if (!isCloudSyncEnabled || !cloudWorkspace || isHydratingCloudRef.current) return;
     const timer = window.setTimeout(() => {
       void runCloudSync(() =>
         syncCatalogToCloud(cloudWorkspace.id, cloudWorkspace.teamId, materials, logistics, machines)
       );
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [user, cloudWorkspace, materials, logistics, machines, runCloudSync]);
+  }, [isCloudSyncEnabled, cloudWorkspace, materials, logistics, machines, runCloudSync]);
 
   const handleMigrateToCloud = async () => {
-    if (!user || !cloudWorkspace) return;
+    if (!isCloudSyncEnabled || !cloudWorkspace) return;
     await runCloudSync(() =>
       migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
         companyProfile,
@@ -741,7 +848,7 @@ export const App: React.FC = () => {
     };
     setClients((prev) => [newClient, ...prev]);
     setDraft((prev) => ({ ...prev, clientId: newClient.id }));
-    if (user && cloudWorkspace) {
+    if (isCloudSyncEnabled && cloudWorkspace) {
       void runCloudSync(() => upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, newClient));
     }
     showToast(t('toast_client_saved'), 'success');
@@ -869,7 +976,7 @@ export const App: React.FC = () => {
         setDraft(savedDraft);
       }
 
-      if (user && cloudWorkspace) {
+      if (isCloudSyncEnabled && cloudWorkspace) {
         void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, savedQuote));
       }
 
@@ -885,7 +992,7 @@ export const App: React.FC = () => {
 
   const handlePublishPublicQuote = async (): Promise<string | null> => {
     if (!entitlements.publicPortal) {
-      showToast(t('paywall_feature_locked'), 'info');
+      showToast(t('paywall_cloud_feature_locked'), 'info');
       setIsBillingModalOpen(true);
       return null;
     }
@@ -957,7 +1064,10 @@ export const App: React.FC = () => {
       existingApprovedByName: targetQuote.approvedByName ?? null,
     });
 
-    await publishPublicQuote(record, user && cloudWorkspace ? cloudWorkspace.teamId : undefined);
+    await publishPublicQuote(
+      record,
+      isCloudSyncEnabled && cloudWorkspace ? cloudWorkspace.teamId : undefined
+    );
 
     const updatedSavedQuote: SavedQuote = {
       ...targetQuote,
@@ -967,7 +1077,7 @@ export const App: React.FC = () => {
     };
     setQuotes((prev) => prev.map((q) => (q.id === updatedSavedQuote.id ? updatedSavedQuote : q)));
 
-    if (user && cloudWorkspace) {
+    if (isCloudSyncEnabled && cloudWorkspace) {
       void runCloudSync(() =>
         upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, updatedSavedQuote)
       );
@@ -1012,7 +1122,7 @@ export const App: React.FC = () => {
       setDraft((prev) => ({ ...prev, status: nextStatus }));
     }
 
-    if (user && cloudWorkspace && syncedQuote) {
+    if (isCloudSyncEnabled && cloudWorkspace && syncedQuote) {
       const target = syncedQuote;
       void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
     }
@@ -1087,7 +1197,7 @@ export const App: React.FC = () => {
         if (draft.id === id) {
           setDraft((prev) => ({ ...prev, id: null }));
         }
-        if (user && cloudWorkspace) {
+        if (isCloudSyncEnabled && cloudWorkspace) {
           void runCloudSync(() => deleteQuoteInCloud(cloudWorkspace.id, id));
         }
         showToast(t('toast_quote_deleted'), 'success');
@@ -1110,7 +1220,7 @@ export const App: React.FC = () => {
     if (draft.id === id) {
       setDraft((prev) => ({ ...prev, status }));
     }
-    if (user && cloudWorkspace && updatedQuote) {
+    if (isCloudSyncEnabled && cloudWorkspace && updatedQuote) {
       const target = updatedQuote;
       void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
     }
@@ -1124,7 +1234,7 @@ export const App: React.FC = () => {
         if (draft.id) {
           setDraft((prev) => ({ ...prev, id: null }));
         }
-        if (user && cloudWorkspace) {
+        if (isCloudSyncEnabled && cloudWorkspace) {
           void runCloudSync(() => clearAllQuotesInCloud(cloudWorkspace.id));
         }
         showToast(t('toast_history_cleared'), 'success');
@@ -1188,7 +1298,7 @@ export const App: React.FC = () => {
           setCurrency(payload.preferences.currency);
           setTheme(payload.preferences.theme);
         }
-        if (user && cloudWorkspace) {
+        if (isCloudSyncEnabled && cloudWorkspace) {
           void runCloudSync(() =>
             migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
               companyProfile: payload.companyProfile,
@@ -1389,6 +1499,7 @@ export const App: React.FC = () => {
             theme={theme}
             toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
             syncStatus={syncStatus}
+            hasActiveLocalLicense={hasActiveLocalLicense}
             entitlements={entitlements}
             onOpenBilling={() => setIsBillingModalOpen(true)}
             onOpenTeam={() => setIsTeamModalOpen(true)}
@@ -1397,7 +1508,7 @@ export const App: React.FC = () => {
             onNavigate={navigate}
           />
 
-          {user && showMigrateBanner && (
+          {isCloudSyncEnabled && showMigrateBanner && (
             <div className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[var(--text-primary)]">
                 <CloudUpload className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1525,14 +1636,14 @@ export const App: React.FC = () => {
                 maxClients={entitlements.maxClients}
                 onUpgradeRequest={() => setIsBillingModalOpen(true)}
                 onClientSaved={(client) => {
-                  if (user && cloudWorkspace) {
+                  if (isCloudSyncEnabled && cloudWorkspace) {
                     void runCloudSync(() =>
                       upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, client)
                     );
                   }
                 }}
                 onClientDeleted={(clientId) => {
-                  if (user && cloudWorkspace) {
+                  if (isCloudSyncEnabled && cloudWorkspace) {
                     void runCloudSync(() => deleteClientInCloud(cloudWorkspace.id, clientId));
                   }
                 }}
@@ -1617,7 +1728,7 @@ export const App: React.FC = () => {
               profile={companyProfile}
               onSave={setCompanyProfile}
               onUploadLogoFile={
-                user && cloudWorkspace
+                isCloudSyncEnabled && cloudWorkspace
                   ? async (file) => {
                       const uploaded = await uploadLogoToAppwriteStorage(file, cloudWorkspace.teamId);
                       return uploaded?.viewUrl ?? null;
@@ -1641,8 +1752,17 @@ export const App: React.FC = () => {
               userEmail={user?.email}
               userName={user?.name}
               isLocalDemo={!user}
-              demoSimulatedPlan={demoSimulatedPlan}
+              demoSimulatedPlan={normalizedDemoPlan}
               onChangeDemoPlan={setDemoSimulatedPlan}
+              localLicense={localLicense}
+              hasActiveLocalLicense={hasActiveLocalLicense}
+              onActivateLicense={handleActivateLicense}
+              onRevalidateLicense={handleRevalidateLicense}
+              onDeactivateLicense={handleDeactivateLicense}
+              onRequireCloudAuth={() => {
+                setIsBillingModalOpen(false);
+                navigate('/register');
+              }}
               t={t}
               showToast={showToast}
             />

@@ -464,8 +464,8 @@ export const Summary: React.FC<SummaryProps> = ({
               {publicPortalAllowed ? <Globe className="w-4 h-4" /> : <Lock className="w-4 h-4 text-amber-500" />}
               <span>{t('public_portal_btn')}</span>
               {!publicPortalAllowed && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
-                  {t('pro_lock_badge')}
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                  {t('cloud_lock_badge')}
                 </span>
               )}
             </button>

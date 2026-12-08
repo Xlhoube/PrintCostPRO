@@ -1,4 +1,5 @@
 import type {
+  BillingCycle,
   CurrencyCode,
   PlanEntitlements,
   PlanTier,
@@ -9,54 +10,99 @@ import type {
 export interface LocalizedPlanPricing {
   currency: CurrencyCode;
   symbol: string;
-  soloMonthly: number;
-  soloAnnual: number;
-  proMonthly: number;
-  proAnnual: number;
-  foundingAnnual: number;
+  localOneTime: number;
+  cloudQuarterly: number;
+  cloudSemiannual: number;
+  cloudAnnual: number;
+}
+
+export interface CloudCyclePrice {
+  total: number;
+  monthlyEquivalent: number;
+  months: 3 | 6 | 12;
+  savingsPct: number;
 }
 
 const PRICING_TABLE: Record<CurrencyCode, LocalizedPlanPricing> = {
   EUR: {
     currency: 'EUR',
     symbol: '€',
-    soloMonthly: 19,
-    soloAnnual: 179,
-    proMonthly: 39,
-    proAnnual: 390,
-    foundingAnnual: 149,
+    localOneTime: 99,
+    cloudQuarterly: 59,
+    cloudSemiannual: 105,
+    cloudAnnual: 179,
   },
   USD: {
     currency: 'USD',
     symbol: '$',
-    soloMonthly: 19,
-    soloAnnual: 179,
-    proMonthly: 39,
-    proAnnual: 390,
-    foundingAnnual: 149,
+    localOneTime: 99,
+    cloudQuarterly: 59,
+    cloudSemiannual: 105,
+    cloudAnnual: 179,
   },
   BRL: {
     currency: 'BRL',
     symbol: 'R$',
-    soloMonthly: 59,
-    soloAnnual: 549,
-    proMonthly: 119,
-    proAnnual: 1149,
-    foundingAnnual: 449,
+    localOneTime: 299,
+    cloudQuarterly: 179,
+    cloudSemiannual: 319,
+    cloudAnnual: 549,
   },
   GBP: {
     currency: 'GBP',
     symbol: '£',
-    soloMonthly: 17,
-    soloAnnual: 159,
-    proMonthly: 35,
-    proAnnual: 349,
-    foundingAnnual: 129,
+    localOneTime: 89,
+    cloudQuarterly: 52,
+    cloudSemiannual: 94,
+    cloudAnnual: 159,
   },
 };
 
 export function getLocalizedPricing(currency: CurrencyCode): LocalizedPlanPricing {
   return PRICING_TABLE[currency] ?? PRICING_TABLE.EUR;
+}
+
+export function getCloudCyclePrice(
+  pricing: LocalizedPlanPricing,
+  cycle: BillingCycle
+): CloudCyclePrice {
+  const baseMonthly = pricing.cloudQuarterly / 3;
+  switch (cycle) {
+    case 'quarterly': {
+      const total = pricing.cloudQuarterly;
+      return {
+        total,
+        monthlyEquivalent: Number((total / 3).toFixed(2)),
+        months: 3,
+        savingsPct: 0,
+      };
+    }
+    case 'semiannual': {
+      const total = pricing.cloudSemiannual;
+      return {
+        total,
+        monthlyEquivalent: Number((total / 6).toFixed(2)),
+        months: 6,
+        savingsPct: Math.max(0, Math.round((1 - (total / 6) / baseMonthly) * 100)),
+      };
+    }
+    case 'annual':
+    default: {
+      const total = pricing.cloudAnnual;
+      return {
+        total,
+        monthlyEquivalent: Number((total / 12).toFixed(2)),
+        months: 12,
+        savingsPct: Math.max(0, Math.round((1 - (total / 12) / baseMonthly) * 100)),
+      };
+    }
+  }
+}
+
+export function normalizePlanTier(raw: string | undefined | null): PlanTier {
+  if (raw === 'lifetime') return 'lifetime';
+  if (raw === 'cloud' || raw === 'pro' || raw === 'founding' || raw === 'solo') return 'cloud';
+  return 'free';
 }
 
 export function getEntitlementsForTier(
@@ -65,10 +111,9 @@ export function getEntitlementsForTier(
   trialDaysRemaining = 0
 ): PlanEntitlements {
   switch (effectivePlan) {
-    case 'founding':
-    case 'pro':
+    case 'cloud':
       return {
-        effectivePlan,
+        effectivePlan: 'cloud',
         isTrialActive,
         trialDaysRemaining,
         maxQuotesPerMonth: null,
@@ -81,11 +126,12 @@ export function getEntitlementsForTier(
         machinesAndOverhead: true,
         analyticsDashboard: true,
         csvAndShare: true,
+        cloudSync: true,
         publicPortal: true,
       };
-    case 'solo':
+    case 'lifetime':
       return {
-        effectivePlan: 'solo',
+        effectivePlan: 'lifetime',
         isTrialActive: false,
         trialDaysRemaining: 0,
         maxQuotesPerMonth: null,
@@ -93,12 +139,13 @@ export function getEntitlementsForTier(
         maxClients: null,
         maxTeamMembers: 1,
         whiteLabelPdf: true,
-        productionOrderPdf: false,
+        productionOrderPdf: true,
         quantityTiers: true,
-        machinesAndOverhead: false,
-        analyticsDashboard: false,
+        machinesAndOverhead: true,
+        analyticsDashboard: true,
         csvAndShare: true,
-        publicPortal: true,
+        cloudSync: false,
+        publicPortal: false,
       };
     case 'free':
     default:
@@ -116,6 +163,7 @@ export function getEntitlementsForTier(
         machinesAndOverhead: false,
         analyticsDashboard: false,
         csvAndShare: false,
+        cloudSync: false,
         publicPortal: false,
       };
   }
@@ -131,7 +179,7 @@ export function resolveEntitlements(
     const trialEndMs = workspace.trialEndsAt ? Date.parse(workspace.trialEndsAt) : NaN;
     if (Number.isFinite(trialEndMs) && trialEndMs > nowMs) {
       const daysLeft = Math.max(1, Math.ceil((trialEndMs - nowMs) / (24 * 60 * 60 * 1000)));
-      return getEntitlementsForTier('pro', true, daysLeft);
+      return getEntitlementsForTier('cloud', true, daysLeft);
     }
     return getEntitlementsForTier('free', false, 0);
   }
@@ -147,7 +195,7 @@ export function resolveEntitlements(
     }
   }
 
-  return getEntitlementsForTier(workspace.plan, false, 0);
+  return getEntitlementsForTier(normalizePlanTier(workspace.plan), false, 0);
 }
 
 export function countQuotesInCurrentMonth(quotes: SavedQuote[], now: Date = new Date()): number {
@@ -175,7 +223,7 @@ export function canCreateQuote(
 
 export function buildCheckoutUrl(
   baseUrl: string,
-  params: { workspaceId: string; userEmail?: string; userName?: string }
+  params: { workspaceId?: string; userEmail?: string; userName?: string }
 ): string {
   const trimmed = baseUrl.trim();
   if (!trimmed) return '';

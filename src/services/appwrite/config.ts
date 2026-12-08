@@ -8,11 +8,18 @@ export const APPWRITE_CONFIG = {
     clients: (import.meta.env.VITE_APPWRITE_COLLECTION_CLIENTS ?? 'clients').trim(),
     quotes: (import.meta.env.VITE_APPWRITE_COLLECTION_QUOTES ?? 'quotes').trim(),
     publicQuotes: (import.meta.env.VITE_APPWRITE_COLLECTION_PUBLIC_QUOTES ?? 'public_quotes').trim(),
+    supportTickets: (import.meta.env.VITE_APPWRITE_COLLECTION_SUPPORT_TICKETS ?? 'support_tickets').trim(),
   },
   buckets: {
     companyLogos: (import.meta.env.VITE_APPWRITE_BUCKET_LOGOS ?? 'company_logos').trim(),
   },
   publicQuoteFunctionUrl: (import.meta.env.VITE_APPWRITE_PUBLIC_QUOTE_FUNCTION_URL ?? '').trim(),
+};
+
+export const SUPPORT_CONFIG = {
+  email: (import.meta.env.VITE_SUPPORT_EMAIL ?? 'suporte@printcostpro.com').trim(),
+  whatsapp: (import.meta.env.VITE_SUPPORT_WHATSAPP ?? '').trim(),
+  webhookUrl: (import.meta.env.VITE_SUPPORT_WEBHOOK_URL ?? '').trim(),
 };
 
 export const BILLING_CONFIG = {

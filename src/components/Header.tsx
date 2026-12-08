@@ -7,6 +7,7 @@ import {
   Cpu,
   Crown,
   Download,
+  LifeBuoy,
   Lock,
   LogIn,
   LogOut,
@@ -51,6 +52,7 @@ interface HeaderProps {
   entitlements: PlanEntitlements;
   onOpenBilling: () => void;
   onOpenTeam: () => void;
+  onOpenSupport?: () => void;
   user: AuthUser | null;
   onLogout: () => void;
   onNavigate: (to: AppRoute | string) => void;
@@ -111,6 +113,7 @@ export const Header: React.FC<HeaderProps> = ({
   entitlements,
   onOpenBilling,
   onOpenTeam,
+  onOpenSupport,
   user,
   onLogout,
   onNavigate,
@@ -403,6 +406,28 @@ export const Header: React.FC<HeaderProps> = ({
                       <span>{t('backup_restore')}</span>
                     </span>
                   </button>
+
+                  {onOpenSupport && (
+                    <>
+                      <div className="my-1.5 border-t border-[var(--border-color)]" />
+
+                      <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                        {t('support_section_help')}
+                      </div>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => runMenuAction(onOpenSupport)}
+                        className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <span className="flex items-center gap-2">
+                          <LifeBuoy className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span>{t('support_menu_btn')}</span>
+                        </span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </>
             )}

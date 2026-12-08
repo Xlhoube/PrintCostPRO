@@ -599,3 +599,42 @@ export interface CurrencyConfig {
   symbol: string;
   label: string;
 }
+
+export type SupportCategory =
+  | 'bug'
+  | 'calculation'
+  | 'billing'
+  | 'pdf_share'
+  | 'suggestion'
+  | 'opinion';
+
+export type SupportPriority = 'low' | 'normal' | 'urgent';
+
+export type SupportDeliveryStatus = 'cloud_synced' | 'webhook_sent' | 'local_saved';
+
+export interface SupportDiagnostics {
+  appVersion: string;
+  plan: PlanTier;
+  syncStatus: SyncStatus;
+  lang: Language;
+  currency: CurrencyCode;
+  unit: UnitKey;
+  viewport: string;
+  platform: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  reference: string;
+  category: SupportCategory;
+  topic: string;
+  priority: SupportPriority;
+  rating: number | null;
+  subject: string;
+  message: string;
+  contactName: string;
+  contactEmail: string;
+  diagnostics: SupportDiagnostics | null;
+  deliveryStatus: SupportDeliveryStatus;
+  createdAt: string;
+}

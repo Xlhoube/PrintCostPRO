@@ -42,6 +42,7 @@ interface LandingPageProps {
   navigate: (to: AppRoute | string) => void;
   isAuthenticated: boolean;
   initialSection?: 'pricing' | null;
+  onOpenSupport?: () => void;
 }
 
 const DEMO_SCENARIOS = [
@@ -91,6 +92,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   navigate,
   isAuthenticated,
   initialSection = null,
+  onOpenSupport,
 }) => {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('annual');
   const [selectedDemoIdx, setSelectedDemoIdx] = useState<number>(0);
@@ -745,7 +747,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div>
             © {new Date().getFullYear()} PrintCost Pro v4.0.0 • {t('footer_rights')}
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
             <button
               type="button"
               onClick={() => navigate('/app')}
@@ -753,6 +755,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             >
               {t('landing_nav_open_app')}
             </button>
+            {onOpenSupport && (
+              <button
+                type="button"
+                onClick={onOpenSupport}
+                className="hover:text-emerald-600 transition-colors"
+              >
+                {t('support_menu_btn')}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate('/privacy')}

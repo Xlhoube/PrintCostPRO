@@ -103,6 +103,28 @@
         { "key": "idx_public_token", "type": "unique", "attributes": ["token"] },
         { "key": "idx_public_ws", "type": "key", "attributes": ["workspaceId"] }
       ]
+    },
+    {
+      "$id": "support_tickets",
+      "databaseId": "printcost_pro",
+      "name": "Support & Feedback Tickets",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "reference", "type": "string", "size": 32, "required": true },
+        { "key": "workspaceId", "type": "string", "size": 64, "required": false },
+        { "key": "userId", "type": "string", "size": 64, "required": false },
+        { "key": "category", "type": "string", "size": 32, "required": true },
+        { "key": "topic", "type": "string", "size": 128, "required": false },
+        { "key": "priority", "type": "string", "size": 16, "required": true },
+        { "key": "rating", "type": "string", "size": 8, "required": false },
+        { "key": "subject", "type": "string", "size": 160, "required": true },
+        { "key": "contactEmail", "type": "string", "size": 160, "required": false },
+        { "key": "createdAt", "type": "string", "size": 64, "required": true },
+        { "key": "payloadJson", "type": "string", "size": 32000, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_support_ws_cat", "type": "key", "attributes": ["workspaceId", "category"] }
+      ]
     }
   ],
   "buckets": [

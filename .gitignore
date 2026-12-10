@@ -1,29 +1,10 @@
-# Logs
-logs
+node_modules/
+build/
+dist/
+release/
+coverage/
+public/assets/aistudio/
+.DS_Store
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-# Dependencies & Build
-node_modules
-dist
-dist-ssr
-
-# Environment files
 .env*
 !.env.example
-*.local
-
-# Editor directories and OS files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?

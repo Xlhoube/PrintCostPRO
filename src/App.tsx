@@ -1,1084 +1,1958 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowUpCircle,
-  ChevronDown,
-  Code2,
-  Columns2,
-  Download,
-  Eye,
-  FolderPlus,
-  Github,
-  Moon,
-  PanelBottom,
-  PanelLeft,
-  Sun,
-  X,
-} from "lucide-react";
-import {
-  DEFAULT_MEMORY_MD,
-  PROJECT_TEMPLATES,
-  findMemoryFileKey,
-} from "@/src/lib/templates";
-import { buildPreviewHtml } from "@/src/lib/previewBundler";
-import {
-  checkGitHubForUpdates,
-  loadUpdateRepoConfig,
-  saveUpdateRepoConfig,
-  type UpdateCheckResult,
-  type UpdateRepoConfig,
-} from "@/src/lib/updateConfig";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CloudUpload } from 'lucide-react';
 import type {
-  AgentEngineMode,
-  ChatMessage,
-  ConsoleEntry,
-  IdeProject,
-  ProposedChange,
-} from "@/src/types/ide";
-import { FileExplorer } from "@/src/components/FileExplorer";
-import { CodeEditor } from "@/src/components/CodeEditor";
-import { DiffViewer } from "@/src/components/DiffViewer";
-import { PreviewPane } from "@/src/components/PreviewPane";
-import { ConsolePanel } from "@/src/components/ConsolePanel";
-import { AgentPanel } from "@/src/components/AgentPanel";
-import { BrowserBridgeModal } from "@/src/components/BrowserBridgeModal";
-import { GitHubModal, type GitHubUser } from "@/src/components/GitHubModal";
-import { NewProjectModal } from "@/src/components/NewProjectModal";
-import { BuildExeModal } from "@/src/components/BuildExeModal";
-import { UpdateModal } from "@/src/components/UpdateModal";
+  AppTab,
+  AuthUser,
+  BackupPayloadV2,
+  BusinessSettings,
+  ClientRecord,
+  CompanyProfile,
+  CurrencyCode,
+  Language,
+  LineItemInput,
+  LocalLicenseState,
+  LogisticsCatalog,
+  MachineProfile,
+  MaterialsCatalog,
+  MaterialType,
+  PlanTier,
+  PublicQuoteRecord,
+  QuoteDraft,
+  QuoteStatus,
+  SavedQuote,
+  ShippingType,
+  SyncStatus,
+  ThemeMode,
+  UnitKey,
+  WorkspaceMeta,
+} from '@/types';
+import { createTranslator, CURRENCIES } from '@/i18n';
+import {
+  calculateQuote,
+  canCreateQuote,
+  countQuotesInCurrentMonth,
+  createDefaultLineItem,
+  createEmptyQuoteDraft,
+  createId,
+  formatCurrency as formatCurrencyEngine,
+  getEntitlementsForTier,
+  normalizePlanTier,
+  parseNonNegative,
+  resolveEntitlements,
+} from '@/engine';
+import {
+  createDefaultBusinessSettings,
+  createDefaultClients,
+  createDefaultCompanyProfile,
+  createDefaultLogistics,
+  createDefaultMachines,
+  createDefaultMaterials,
+} from '@/data/defaultCatalog';
+import { normalizeQuoteDraft, parseAndMigrateBackup } from '@/utils/migration';
+import { buildPublicQuoteRecord, generatePublicToken } from '@/utils/publicQuote';
+import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { useToast } from '@/hooks/useToast';
+import { useRoute } from '@/router';
+import { isAppwriteConfigured } from '@/services/appwrite/config';
+import { getCurrentUser, logout } from '@/services/appwrite/authService';
+import { publishPublicQuote } from '@/services/appwrite/publicQuoteService';
+import {
+  activateLocalLicense,
+  deactivateLocalLicense,
+  isLocalLicenseActive,
+  LICENSE_STORAGE_KEY,
+  needsLicenseRevalidation,
+  validateLocalLicense,
+} from '@/services/licenseService';
+import {
+  clearAllQuotesInCloud,
+  deleteClientInCloud,
+  deleteQuoteInCloud,
+  getOrCreateWorkspace,
+  loadWorkspaceSnapshot,
+  migrateLocalDataToCloud,
+  saveWorkspaceProfileAndSettings,
+  syncCatalogToCloud,
+  uploadLogoToAppwriteStorage,
+  upsertClientInCloud,
+  upsertQuoteInCloud,
+} from '@/services/appwrite/workspaceService';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { Header } from '@/components/Header';
+import { NavTabs } from '@/components/NavTabs';
+import { QuoteItemsBar } from '@/components/QuoteItemsBar';
+import { LineItemEditor } from '@/components/LineItemEditor';
+import { FinancialSidebar } from '@/components/FinancialSidebar';
+import { Summary } from '@/components/Summary';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ToastContainer } from '@/components/ToastContainer';
+import { PwaBanner } from '@/components/PwaBanner';
+import { usePwa } from '@/hooks/usePwa';
+import { APP_VERSION } from '@/data/changelog';
 
-const STORAGE_FILES_KEY = "orbit_ide_files_v1";
-const STORAGE_TEMPLATE_KEY = "orbit_ide_template_v1";
-const STORAGE_PROJECTS_KEY = "orbit_ide_projects_v1";
-const STORAGE_ACTIVE_PROJECT_KEY = "orbit_ide_active_project_v1";
-const STORAGE_THEME_KEY = "orbit_ide_theme_v1";
+const HistoryTable = lazy(() =>
+  import('@/components/HistoryTable').then((m) => ({ default: m.HistoryTable }))
+);
+const ClientsView = lazy(() =>
+  import('@/components/ClientsView').then((m) => ({ default: m.ClientsView }))
+);
+const AnalyticsDashboard = lazy(() =>
+  import('@/components/AnalyticsDashboard').then((m) => ({ default: m.AnalyticsDashboard }))
+);
+const MaterialsModal = lazy(() =>
+  import('@/components/MaterialsModal').then((m) => ({ default: m.MaterialsModal }))
+);
+const ShippingModal = lazy(() =>
+  import('@/components/ShippingModal').then((m) => ({ default: m.ShippingModal }))
+);
+const MachinesSettingsModal = lazy(() =>
+  import('@/components/MachinesSettingsModal').then((m) => ({ default: m.MachinesSettingsModal }))
+);
+const CompanyProfileModal = lazy(() =>
+  import('@/components/CompanyProfileModal').then((m) => ({ default: m.CompanyProfileModal }))
+);
+const LandingPage = lazy(() =>
+  import('@/components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const AuthView = lazy(() =>
+  import('@/components/AuthView').then((m) => ({ default: m.AuthView }))
+);
+const BillingModal = lazy(() =>
+  import('@/components/BillingModal').then((m) => ({ default: m.BillingModal }))
+);
+const TeamModal = lazy(() =>
+  import('@/components/TeamModal').then((m) => ({ default: m.TeamModal }))
+);
+const SupportModal = lazy(() =>
+  import('@/components/SupportModal').then((m) => ({ default: m.SupportModal }))
+);
+const WhatsNewModal = lazy(() =>
+  import('@/components/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal }))
+);
+const LegalPages = lazy(() =>
+  import('@/components/LegalPages').then((m) => ({ default: m.LegalPages }))
+);
+const PublicQuoteView = lazy(() =>
+  import('@/components/PublicQuoteView').then((m) => ({ default: m.PublicQuoteView }))
+);
 
-type CenterViewMode = "code" | "split" | "preview" | "diff";
+const STORAGE_KEYS = {
+  initialized: 'pcp_v1_initialized',
+  upgradedV2: 'pcp_v2_upgraded',
+  demoPlan: 'pcp_v3_demo_plan',
+  localLicense: LICENSE_STORAGE_KEY,
+  lang: 'pcp_v1_lang',
+  unit: 'pcp_v1_unit',
+  currency: 'pcp_v1_currency',
+  theme: 'pcp_v1_theme',
+  materials: 'pcp_v1_materials',
+  logistics: 'pcp_v1_logistics',
+  company: 'pcp_v1_company',
+  quotes: 'pcp_v1_quotes',
+  machines: 'pcp_v2_machines',
+  businessSettings: 'pcp_v2_settings',
+  clients: 'pcp_v2_clients',
+};
 
-function loadInitialProjects(): {
-  projects: IdeProject[];
-  activeId: string;
-} {
-  try {
-    const raw = localStorage.getItem(STORAGE_PROJECTS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as IdeProject[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const savedActive = localStorage.getItem(STORAGE_ACTIVE_PROJECT_KEY);
-        const found = parsed.find((p) => p.id === savedActive);
-        return {
-          projects: parsed,
-          activeId: found ? found.id : parsed[0].id,
-        };
-      }
-    }
-  } catch {
-    // Fallback to migrating legacy workspace
-  }
-
-  let initialFiles = { ...PROJECT_TEMPLATES[2].files };
-  try {
-    const legacy = localStorage.getItem(STORAGE_FILES_KEY);
-    if (legacy) {
-      const parsed = JSON.parse(legacy);
-      if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
-        initialFiles = parsed;
-      }
-    }
-  } catch {
-    // Use default template
-  }
-
-  const defaultTplId =
-    localStorage.getItem(STORAGE_TEMPLATE_KEY) || PROJECT_TEMPLATES[2].id;
-  const starter: IdeProject = {
-    id: "proj_initial",
-    name: "Projeto Inicial",
-    templateId: defaultTplId,
-    files: initialFiles,
-    updatedAt: Date.now(),
+function createLocalDemoWorkspace(plan: PlanTier): WorkspaceMeta {
+  const normalized = normalizePlanTier(plan);
+  const trialEnd = new Date();
+  trialEnd.setDate(trialEnd.getDate() + 14);
+  return {
+    id: 'local-demo-workspace',
+    name: 'Demo Local',
+    ownerId: 'local-user',
+    teamId: 'local-team',
+    plan: normalized === 'cloud' ? 'free' : normalized,
+    planStatus: normalized === 'cloud' ? 'trialing' : 'active',
+    trialEndsAt: normalized === 'cloud' ? trialEnd.toISOString() : null,
+    validUntil: null,
+    subscriptionId: null,
+    customerPortalUrl: null,
   };
-  return { projects: [starter], activeId: starter.id };
 }
 
-export default function App() {
-  const initialStore = useMemo(() => loadInitialProjects(), []);
-  const [projects, setProjects] = useState<IdeProject[]>(initialStore.projects);
-  const [activeProjectId, setActiveProjectId] = useState<string>(initialStore.activeId);
+interface ConfirmState {
+  isOpen: boolean;
+  message: string;
+  danger: boolean;
+  onConfirm: () => void;
+}
 
-  const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) || projects[0],
-    [projects, activeProjectId]
-  );
-
-  const [templateId, setTemplateId] = useState<string>(
-    activeProject?.templateId || PROJECT_TEMPLATES[2].id
-  );
-  const [files, setFiles] = useState<Record<string, string>>(
-    activeProject?.files || { ...PROJECT_TEMPLATES[2].files }
-  );
-
-  const [openTabs, setOpenTabs] = useState<string[]>(() => {
-    const initialFiles = activeProject?.files || {};
-    const first =
-      Object.keys(initialFiles).includes("src/App.tsx")
-        ? "src/App.tsx"
-        : Object.keys(initialFiles)[0];
-    return first ? [first] : [];
-  });
-  const [activeFile, setActiveFile] = useState<string | null>(() => {
-    return openTabs[0] || null;
-  });
-
-  const [centerMode, setCenterMode] = useState<CenterViewMode>("split");
-  const [showExplorer, setShowExplorer] = useState(true);
-  const [showConsole, setShowConsole] = useState(true);
-  const [reloadNonce, setReloadNonce] = useState(0);
-
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    const saved = localStorage.getItem(STORAGE_THEME_KEY);
-    return saved !== "light";
-  });
-
-  const [engine, setEngine] = useState<AgentEngineMode>("integrated");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draftPrompt, setDraftPrompt] = useState("");
-  const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
-
-  const [inspectedDiff, setInspectedDiff] = useState<{
-    change: ProposedChange;
-    messageId: string;
-  } | null>(null);
-
-  const [showBridgeModal, setShowBridgeModal] = useState(false);
-  const [showGitHubModal, setShowGitHubModal] = useState(false);
-  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
-  const [showBuildExeModal, setShowBuildExeModal] = useState(false);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
-  const [githubUser, setGithubUser] = useState<GitHubUser | null>(null);
-  const [appVersion, setAppVersion] = useState("0.1.0");
-  const [updateRepo, setUpdateRepo] = useState<UpdateRepoConfig | null>(() =>
-    loadUpdateRepoConfig()
-  );
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
-  const [updateCheckError, setUpdateCheckError] = useState<string | null>(null);
-  const [showExportMenu, setShowExportMenu] = useState(false);
-  const [localFolderName, setLocalFolderName] = useState<string | null>(null);
-  const [localFolderPath, setLocalFolderPath] = useState<string | null>(null);
-  const [localDirHandle, setLocalDirHandle] = useState<FileSystemDirectoryHandle | null>(
-    null
-  );
-  const [noticeText, setNoticeText] = useState<string | null>(null);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) root.classList.add("dark");
-    else root.classList.remove("dark");
-    localStorage.setItem(STORAGE_THEME_KEY, isDark ? "dark" : "light");
-  }, [isDark]);
-
-  useEffect(() => {
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === activeProjectId ? { ...p, files, templateId, updatedAt: Date.now() } : p
-      )
-    );
-  }, [files, templateId, activeProjectId]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(projects));
-      localStorage.setItem(STORAGE_ACTIVE_PROJECT_KEY, activeProjectId);
-    } catch {
-      // Ignore storage quota errors
+function getNextQuoteNumber(quotes: SavedQuote[]): string {
+  const year = new Date().getFullYear();
+  const prefix = `ORC-${year}-`;
+  let maxSeq = 0;
+  for (const q of quotes) {
+    if (q.quoteNumber.startsWith(prefix)) {
+      const seq = Number.parseInt(q.quoteNumber.slice(prefix.length), 10);
+      if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
     }
-  }, [projects, activeProjectId]);
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+}
 
-  useEffect(() => {
-    fetch("/api/auth/status", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { connected?: boolean; user?: GitHubUser } | null) => {
-        if (data?.connected && data.user) {
-          setGithubUser(data.user);
-        }
-      })
-      .catch(() => {
-        // Ignore offline/initial check failure
-      });
-  }, []);
+function createOnboardingSampleDraft(quoteNumber: string, defaultTaxRate = '23'): QuoteDraft {
+  const draft = createEmptyQuoteDraft(quoteNumber, 'cm', defaultTaxRate);
+  const item = createDefaultLineItem('cm', 'Autocolantes Montra 50x50cm');
+  item.width = '50';
+  item.height = '50';
+  item.piecesSold = '6';
+  item.vinilId = 'demo-vinil-mono';
+  item.laminationId = 'demo-lam-mate';
+  item.inkId = 'demo-ink-eco';
+  item.inkMode = 'ml_per_m2';
+  item.inkValue = '12';
+  item.machineId = 'demo-machine-ecosol';
+  item.laborTime = '20';
+  item.laborRate = '30';
+  item.laborMode = 'per_job';
+  item.shippingId = 'demo-ship-ctt';
+  item.shippingMode = 'per_job';
+  item.salePrice = '110.00';
+  item.unitSalePrice = '18.33';
+  item.priceSource = 'total';
+  item.desiredMargin = '45';
+  draft.items = [item];
+  return draft;
+}
 
-  const runUpdateCheck = useCallback(
-    async (
-      repoConfig: UpdateRepoConfig | null,
-      versionOverride?: string,
-      autoPopupOnNew = false
-    ) => {
-      if (!repoConfig) return;
-      setCheckingUpdates(true);
-      setUpdateCheckError(null);
-      try {
-        const result = await checkGitHubForUpdates(
-          repoConfig,
-          versionOverride || appVersion
-        );
-        setUpdateInfo(result);
-        if (
-          autoPopupOnNew &&
-          result.updateAvailable &&
-          result.remoteSha &&
-          result.remoteSha !== repoConfig.ignoredSha
-        ) {
-          setShowUpdateModal(true);
-        }
-      } catch (err) {
-        setUpdateCheckError(
-          err instanceof Error ? err.message : "Erro ao verificar atualizações."
-        );
-      } finally {
-        setCheckingUpdates(false);
+function tryBootstrapFromLegacyStorage(): {
+  materials: MaterialsCatalog;
+  logistics: LogisticsCatalog;
+  quotes: SavedQuote[];
+} | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawVinis = window.localStorage.getItem('vinis');
+    const rawLams = window.localStorage.getItem('lams');
+    const rawTints = window.localStorage.getItem('tints');
+    const rawExtras = window.localStorage.getItem('extrasmateriais');
+    const rawShipping = window.localStorage.getItem('shippingOptions');
+    const rawPackaging = window.localStorage.getItem('packagingOptions');
+    const rawHistory = window.localStorage.getItem('historico');
+
+    if (!rawVinis && !rawLams && !rawTints && !rawHistory) {
+      return null;
+    }
+
+    const legacyJson = JSON.stringify({
+      vinis: rawVinis ? JSON.parse(rawVinis) : [],
+      laminations: rawLams ? JSON.parse(rawLams) : [],
+      inks: rawTints ? JSON.parse(rawTints) : [],
+      extras: rawExtras ? JSON.parse(rawExtras) : [],
+      shippingOptions: rawShipping ? JSON.parse(rawShipping) : [],
+      packagingOptions: rawPackaging ? JSON.parse(rawPackaging) : [],
+      history: rawHistory ? JSON.parse(rawHistory) : [],
+    });
+
+    const parsed = parseAndMigrateBackup(legacyJson);
+    if (!parsed.ok) return null;
+    return {
+      materials: parsed.payload.materials,
+      logistics: parsed.payload.logistics,
+      quotes: parsed.payload.quotes,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const App: React.FC = () => {
+  const { toasts, showToast, dismissToast } = useToast();
+
+  const handleStorageError = useCallback(
+    (err: unknown) => {
+      const msg = err instanceof Error ? err.message : '';
+      if (/quota/i.test(msg)) {
+        showToast('Local storage limit reached. Export a backup and clear old records.', 'error');
       }
     },
-    [appVersion]
+    [showToast]
   );
 
+  const [lang, setLang] = useLocalStorage<Language>(STORAGE_KEYS.lang, 'pt', handleStorageError);
+  const [unit, setUnit] = useLocalStorage<UnitKey>(STORAGE_KEYS.unit, 'cm', handleStorageError);
+  const [currency, setCurrency] = useLocalStorage<CurrencyCode>(STORAGE_KEYS.currency, 'EUR', handleStorageError);
+  const [theme, setTheme] = useLocalStorage<ThemeMode>(STORAGE_KEYS.theme, 'light', handleStorageError);
+
+  const [materials, setMaterials] = useLocalStorage<MaterialsCatalog>(
+    STORAGE_KEYS.materials,
+    () => createDefaultMaterials(),
+    handleStorageError
+  );
+  const [logistics, setLogistics] = useLocalStorage<LogisticsCatalog>(
+    STORAGE_KEYS.logistics,
+    () => createDefaultLogistics(),
+    handleStorageError
+  );
+  const [machines, setMachines] = useLocalStorage<MachineProfile[]>(
+    STORAGE_KEYS.machines,
+    () => createDefaultMachines(),
+    handleStorageError
+  );
+  const [businessSettings, setBusinessSettings] = useLocalStorage<BusinessSettings>(
+    STORAGE_KEYS.businessSettings,
+    () => createDefaultBusinessSettings(),
+    handleStorageError
+  );
+  const [clients, setClients] = useLocalStorage<ClientRecord[]>(
+    STORAGE_KEYS.clients,
+    () => createDefaultClients(),
+    handleStorageError
+  );
+  const [companyProfile, setCompanyProfile] = useLocalStorage<CompanyProfile>(
+    STORAGE_KEYS.company,
+    () => createDefaultCompanyProfile(),
+    handleStorageError
+  );
+  const [quotes, setQuotes] = useLocalStorage<SavedQuote[]>(STORAGE_KEYS.quotes, [], handleStorageError);
+
+  const t = useMemo(() => createTranslator(lang), [lang]);
+  const [activeTab, setActiveTab] = useState<AppTab>('quote');
+
+  // First-run legacy migration or v1 -> v2 catalog hydration
+  const didBootstrapRef = useRef(false);
+  const [draft, setDraft] = useState<QuoteDraft>(() => {
+    const isFresh =
+      typeof window !== 'undefined' && window.localStorage.getItem(STORAGE_KEYS.initialized) !== '1';
+    const nextNum = getNextQuoteNumber(quotes);
+    return isFresh && quotes.length === 0
+      ? createOnboardingSampleDraft(nextNum, String(businessSettings.defaultTaxRate))
+      : createEmptyQuoteDraft(nextNum, unit, String(businessSettings.defaultTaxRate));
+  });
+
+  const [activeItemId, setActiveItemId] = useState<string>(() => draft.items[0].id);
+
   useEffect(() => {
-    let active = true;
-    fetch("/api/health")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { version?: string } | null) => {
-        if (!active) return;
-        const ver =
-          typeof data?.version === "string" && data.version.trim()
-            ? data.version.trim()
-            : "0.1.0";
-        setAppVersion(ver);
-        const savedRepo = loadUpdateRepoConfig();
-        if (savedRepo) {
-          void runUpdateCheck(savedRepo, ver, true);
+    if (didBootstrapRef.current) return;
+    didBootstrapRef.current = true;
+    if (typeof window === 'undefined') return;
+
+    if (window.localStorage.getItem(STORAGE_KEYS.initialized) !== '1') {
+      const legacy = tryBootstrapFromLegacyStorage();
+      if (legacy) {
+        const defaults = createDefaultMaterials();
+        setMaterials({
+          ...legacy.materials,
+          chapas: defaults.chapas,
+          acabamentos: defaults.acabamentos,
+        });
+        setLogistics(legacy.logistics);
+        setQuotes(legacy.quotes);
+        setDraft(createEmptyQuoteDraft(getNextQuoteNumber(legacy.quotes), unit));
+        showToast(t('toast_backup_migrated'), 'success');
+      }
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.initialized, '1');
+        window.localStorage.setItem(STORAGE_KEYS.upgradedV2, '1');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    // Upgrade existing v1 localStorage catalog seamlessly with default rigid sheets & finishings
+    if (window.localStorage.getItem(STORAGE_KEYS.upgradedV2) !== '1') {
+      const defaults = createDefaultMaterials();
+      setMaterials((prev) => ({
+        ...prev,
+        chapas: Array.isArray(prev.chapas) && prev.chapas.length > 0 ? prev.chapas : defaults.chapas,
+        acabamentos:
+          Array.isArray(prev.acabamentos) && prev.acabamentos.length > 0
+            ? prev.acabamentos
+            : defaults.acabamentos,
+      }));
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.upgradedV2, '1');
+      } catch {
+        // ignore
+      }
+    }
+  }, [setLogistics, setMaterials, setQuotes, showToast, t, unit]);
+
+  useEffect(() => {
+    if (!draft.items.some((item) => item.id === activeItemId)) {
+      setActiveItemId(draft.items[0].id);
+    }
+  }, [draft.items, activeItemId]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const { route, routeParam, navigate } = useRoute();
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    switch (route) {
+      case '/':
+        document.title = `${t('app_name')} — ${t('app_subtitle')}`;
+        break;
+      case '/pricing':
+        document.title = `${t('landing_nav_pricing')} | ${t('app_name')}`;
+        break;
+      case '/privacy':
+        document.title = `${t('legal_privacy_title')} | ${t('app_name')}`;
+        break;
+      case '/terms':
+        document.title = `${t('legal_terms_title')} | ${t('app_name')}`;
+        break;
+      case '/q':
+        document.title = `${t('pdf_quote_title')} | ${t('app_name')}`;
+        break;
+      case '/login':
+      case '/register':
+      case '/reset-password':
+        document.title = `${t('auth_account_btn')} | ${t('app_name')}`;
+        break;
+      case '/app':
+      default:
+        document.title = t('page_title');
+        break;
+    }
+  }, [lang, route, t]);
+
+  const [isMaterialsModalOpen, setIsMaterialsModalOpen] = useState(false);
+  const [isShippingModalOpen, setIsShippingModalOpen] = useState(false);
+  const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
+  const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+  const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
+  const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
+  const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
+  const [isWhatsNewModalOpen, setIsWhatsNewModalOpen] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState>({
+    isOpen: false,
+    message: '',
+    danger: false,
+    onConfirm: () => {},
+  });
+
+  const pwa = usePwa(() => {
+    showToast(t('toast_pwa_installed'), 'success');
+  });
+
+  const handleInstallPwaFromUi = async () => {
+    if (pwa.canInstallPrompt) {
+      const choice = await pwa.promptInstall();
+      if (choice === 'accepted') {
+        return;
+      }
+    }
+    setIsWhatsNewModalOpen(true);
+  };
+
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [demoSimulatedPlan, setDemoSimulatedPlan] = useLocalStorage<PlanTier>(
+    STORAGE_KEYS.demoPlan,
+    'cloud',
+    handleStorageError
+  );
+  const [localLicense, setLocalLicense] = useLocalStorage<LocalLicenseState | null>(
+    STORAGE_KEYS.localLicense,
+    null,
+    handleStorageError
+  );
+  const [cloudWorkspace, setCloudWorkspace] = useState<WorkspaceMeta | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [showMigrateBanner, setShowMigrateBanner] = useState(false);
+  const isHydratingCloudRef = useRef(false);
+
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  const normalizedDemoPlan = normalizePlanTier(demoSimulatedPlan);
+  const hasActiveLocalLicense = useMemo(
+    () => isLocalLicenseActive(localLicense),
+    [localLicense]
+  );
+
+  const effectiveWorkspace = useMemo(
+    () => (user && cloudWorkspace ? cloudWorkspace : createLocalDemoWorkspace(normalizedDemoPlan)),
+    [user, cloudWorkspace, normalizedDemoPlan]
+  );
+
+  const entitlements = useMemo(() => {
+    if (user && cloudWorkspace) {
+      const cloudEnt = resolveEntitlements(cloudWorkspace);
+      if (cloudEnt.effectivePlan === 'cloud') {
+        return cloudEnt;
+      }
+      if (hasActiveLocalLicense) {
+        return getEntitlementsForTier('lifetime', false, 0);
+      }
+      return cloudEnt;
+    }
+
+    if (hasActiveLocalLicense) {
+      return getEntitlementsForTier('lifetime', false, 0);
+    }
+
+    return resolveEntitlements(effectiveWorkspace);
+  }, [user, cloudWorkspace, hasActiveLocalLicense, effectiveWorkspace]);
+
+  const isCloudSyncEnabled = Boolean(user && cloudWorkspace && entitlements.cloudSync);
+
+  const quotesThisMonth = useMemo(() => countQuotesInCurrentMonth(quotes), [quotes]);
+
+  useEffect(() => {
+    if (activeTab === 'analytics' && !entitlements.analyticsDashboard) {
+      setActiveTab('quote');
+    }
+  }, [activeTab, entitlements.analyticsDashboard]);
+
+  // 72h background revalidation for activated Local License (offline-resilient)
+  const didLicenseCheckRef = useRef(false);
+  useEffect(() => {
+    if (didLicenseCheckRef.current) return;
+    if (!localLicense || !needsLicenseRevalidation(localLicense)) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    didLicenseCheckRef.current = true;
+
+    validateLocalLicense(localLicense)
+      .then((res) => {
+        if (res.ok) {
+          setLocalLicense(res.license);
+        } else if (res.revoked) {
+          setLocalLicense((prev) =>
+            prev ? { ...prev, status: 'disabled', lastValidatedAt: new Date().toISOString() } : null
+          );
+          showToast(t('license_revoked_notice'), 'warning');
         }
       })
       .catch(() => {
-        // Ignore startup health failure
+        // Offline or unreachable network never revokes an active local license
       });
-    return () => {
-      active = false;
-    };
-  }, [runUpdateCheck]);
+  }, [localLicense, setLocalLicense, showToast, t]);
 
-  function handleUpdateRepoSaved(config: UpdateRepoConfig | null) {
-    setUpdateRepo(config);
-    saveUpdateRepoConfig(config);
-    setUpdateInfo(null);
-    setUpdateCheckError(null);
-  }
-
-  function handleIgnoreUpdateSha(sha: string) {
-    if (!updateRepo) return;
-    const next: UpdateRepoConfig = { ...updateRepo, ignoredSha: sha };
-    setUpdateRepo(next);
-    saveUpdateRepoConfig(next);
-  }
-
-  function handleMarkUpdatedSha(sha: string) {
-    if (!updateRepo) return;
-    const next: UpdateRepoConfig = {
-      ...updateRepo,
-      lastKnownSha: sha,
-      ignoredSha: undefined,
-    };
-    setUpdateRepo(next);
-    saveUpdateRepoConfig(next);
-    setUpdateInfo((prev) => (prev ? { ...prev, updateAvailable: false } : prev));
-  }
-
-  useEffect(() => {
-    function handlePreviewMessage(event: MessageEvent) {
-      if (!event.data || event.data.source !== "orbit-preview") return;
-      const level = (event.data.level || "log") as ConsoleEntry["level"];
-      const message = String(event.data.message || "");
-      setConsoleEntries((prev) => [
-        ...prev.slice(-150),
-        {
-          id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          level,
-          message,
-          timestamp: Date.now(),
-        },
-      ]);
-    }
-
-    window.addEventListener("message", handlePreviewMessage);
-    return () => window.removeEventListener("message", handlePreviewMessage);
-  }, []);
-
-  const modifiedFiles = useMemo(() => {
-    const set = new Set<string>();
-    for (const msg of messages) {
-      if (msg.changesStatus === "pending" && msg.changes) {
-        for (const ch of msg.changes) set.add(ch.path);
+  const handleActivateLicense = useCallback(
+    async (rawKey: string): Promise<boolean> => {
+      const res = await activateLocalLicense(rawKey);
+      if (res.ok) {
+        setLocalLicense(res.license);
+        showToast(t('license_activated_toast'), 'success');
+        return true;
       }
-    }
-    return set;
-  }, [messages]);
-
-  const consoleErrors = useMemo(
-    () => consoleEntries.filter((e) => e.level === "error").map((e) => e.message),
-    [consoleEntries]
+      if (res.code === 'wrong_product') {
+        showToast(t('license_wrong_product_toast'), 'error');
+      } else if (res.code === 'network_error') {
+        showToast(t('license_network_error_toast'), 'error');
+      } else {
+        showToast(t('license_invalid_toast'), 'error');
+      }
+      return false;
+    },
+    [setLocalLicense, showToast, t]
   );
 
-  const selectFile = useCallback((path: string) => {
-    setActiveFile(path);
-    setOpenTabs((prev) => (prev.includes(path) ? prev : [...prev, path]));
-    setCenterMode((prev) => (prev === "diff" ? "split" : prev));
+  const handleRevalidateLicense = useCallback(async () => {
+    if (!localLicense) return;
+    const res = await validateLocalLicense(localLicense);
+    if (res.ok) {
+      setLocalLicense(res.license);
+      showToast(t('license_revalidated_toast'), 'success');
+    } else if (res.revoked) {
+      setLocalLicense((prev) =>
+        prev ? { ...prev, status: 'disabled', lastValidatedAt: new Date().toISOString() } : null
+      );
+      showToast(t('license_revoked_notice'), 'warning');
+    } else {
+      showToast(t('license_network_error_toast'), 'error');
+    }
+  }, [localLicense, setLocalLicense, showToast, t]);
+
+  const handleDeactivateLicense = useCallback(async () => {
+    if (!localLicense) return;
+    await deactivateLocalLicense(localLicense);
+    setLocalLicense(null);
+    showToast(t('license_deactivated_toast'), 'info');
+  }, [localLicense, setLocalLicense, showToast, t]);
+
+  const runCloudSync = useCallback(async (task: () => Promise<void>) => {
+    setSyncStatus('syncing');
+    try {
+      await task();
+      setSyncStatus('synced');
+    } catch {
+      setSyncStatus('error');
+    }
   }, []);
 
-  function closeTab(path: string) {
-    setOpenTabs((prev) => {
-      const next = prev.filter((t) => t !== path);
-      if (activeFile === path) {
-        setActiveFile(next[next.length - 1] || null);
-      }
-      return next;
-    });
-  }
+  const hydrateCloudSession = useCallback(
+    async (authUser: AuthUser) => {
+      setUser(authUser);
+      setSyncStatus('syncing');
+      isHydratingCloudRef.current = true;
+      try {
+        const { workspace: ws } = await getOrCreateWorkspace(authUser);
+        const snap = await loadWorkspaceSnapshot(ws.id);
+        setCloudWorkspace(snap.workspace);
 
-  async function writeToLocalHandleIfConnected(filePath: string, content: string) {
-    if (window.orbitDesktop?.isElectron && localFolderPath) {
-      await window.orbitDesktop.writeFile(localFolderPath, filePath, content);
-      return;
-    }
-    if (!localDirHandle) return;
-    try {
-      const parts = filePath.split("/");
-      let dir = localDirHandle;
-      for (let i = 0; i < parts.length - 1; i++) {
-        dir = await dir.getDirectoryHandle(parts[i], { create: true });
+        const cloudIsEmpty = !snap.hasCatalogDocs && snap.quotes.length === 0;
+        const hasLocalData = quotes.length > 0 || clients.length > 0;
+
+        if (cloudIsEmpty && hasLocalData) {
+          setShowMigrateBanner(true);
+        } else {
+          setShowMigrateBanner(false);
+          setMaterials(snap.materials);
+          setLogistics(snap.logistics);
+          setMachines(snap.machines);
+          setBusinessSettings(snap.businessSettings);
+          setCompanyProfile(snap.companyProfile);
+          setClients(snap.clients);
+          setQuotes(snap.quotes);
+          if (snap.preferences.lang) setLang(snap.preferences.lang);
+          if (snap.preferences.unit) setUnit(snap.preferences.unit);
+          if (snap.preferences.currency) setCurrency(snap.preferences.currency);
+          if (snap.preferences.theme) setTheme(snap.preferences.theme);
+        }
+        setSyncStatus(resolveEntitlements(snap.workspace).cloudSync ? 'synced' : 'local');
+      } catch {
+        setSyncStatus('error');
+      } finally {
+        setTimeout(() => {
+          isHydratingCloudRef.current = false;
+        }, 150);
       }
-      const fileHandle = await dir.getFileHandle(parts[parts.length - 1], {
-        create: true,
+    },
+    [
+      clients.length,
+      quotes.length,
+      setBusinessSettings,
+      setClients,
+      setCompanyProfile,
+      setCurrency,
+      setLang,
+      setLogistics,
+      setMachines,
+      setMaterials,
+      setQuotes,
+      setTheme,
+      setUnit,
+    ]
+  );
+
+  const didAuthBootstrapRef = useRef(false);
+  useEffect(() => {
+    if (didAuthBootstrapRef.current) return;
+    didAuthBootstrapRef.current = true;
+    if (!isAppwriteConfigured()) return;
+
+    getCurrentUser()
+      .then((authUser) => {
+        if (authUser) {
+          return hydrateCloudSession(authUser);
+        }
+      })
+      .catch(() => {
+        setSyncStatus('local');
       });
-      const writable = await fileHandle.createWritable();
-      await writable.write(content);
-      await writable.close();
-    } catch {
-      // Keep virtual FS intact even if local write fails
-    }
-  }
+  }, [hydrateCloudSession]);
 
-  function updateFileContent(path: string, nextValue: string) {
-    setFiles((prev) => ({ ...prev, [path]: nextValue }));
-    void writeToLocalHandleIfConnected(path, nextValue);
-  }
-
-  function createFile(path: string) {
-    setFiles((prev) => {
-      if (prev[path] !== undefined) return prev;
-      return { ...prev, [path]: "" };
-    });
-    void writeToLocalHandleIfConnected(path, "");
-    selectFile(path);
-  }
-
-  function handleOpenMemoryFile() {
-    const existing = findMemoryFileKey(files);
-    if (existing) {
-      selectFile(existing);
-      setCenterMode((prev) => (prev === "preview" || prev === "diff" ? "split" : prev));
-      return;
-    }
-    const targetPath = "memory.md";
-    setFiles((prev) => ({ ...prev, [targetPath]: DEFAULT_MEMORY_MD }));
-    void writeToLocalHandleIfConnected(targetPath, DEFAULT_MEMORY_MD);
-    selectFile(targetPath);
-    setCenterMode((prev) => (prev === "preview" || prev === "diff" ? "split" : prev));
-  }
-
-  function deleteFile(path: string) {
-    setFiles((prev) => {
-      const next = { ...prev };
-      delete next[path];
-      return next;
-    });
-    if (window.orbitDesktop?.isElectron && localFolderPath) {
-      void window.orbitDesktop.deleteFile(localFolderPath, path);
-    }
-    closeTab(path);
-  }
-
-  function selectProject(projectId: string) {
-    const target = projects.find((p) => p.id === projectId);
-    if (!target) return;
-    setActiveProjectId(target.id);
-    setTemplateId(target.templateId);
-    setFiles({ ...target.files });
-    const keys = Object.keys(target.files);
-    const first =
-      keys.find((k) => k === "src/App.tsx" || k === "index.html") || keys[0] || null;
-    setOpenTabs(first ? [first] : []);
-    setActiveFile(first);
-    setLocalDirHandle(null);
-    setLocalFolderName(null);
-    setLocalFolderPath(null);
-    setConsoleEntries([]);
-    setInspectedDiff(null);
-    setMessages([]);
-    setCenterMode("split");
-    setReloadNonce((n) => n + 1);
-  }
-
-  function createProject(name: string, nextTemplateId: string) {
-    const tpl = PROJECT_TEMPLATES.find((t) => t.id === nextTemplateId) || PROJECT_TEMPLATES[0];
-    const newProj: IdeProject = {
-      id: `proj_${Date.now()}`,
-      name,
-      templateId: tpl.id,
-      files: { ...tpl.files },
-      updatedAt: Date.now(),
-    };
-    setProjects((prev) => [newProj, ...prev]);
-    setActiveProjectId(newProj.id);
-    setTemplateId(tpl.id);
-    setFiles({ ...tpl.files });
-    setOpenTabs([tpl.defaultOpenFile]);
-    setActiveFile(tpl.defaultOpenFile);
-    setLocalDirHandle(null);
-    setLocalFolderName(null);
-    setLocalFolderPath(null);
-    setConsoleEntries([]);
-    setInspectedDiff(null);
-    setMessages([]);
-    setCenterMode("split");
-    setReloadNonce((n) => n + 1);
-  }
-
-  function deleteProject(projectId: string) {
-    if (projects.length <= 1) return;
-    const remaining = projects.filter((p) => p.id !== projectId);
-    setProjects(remaining);
-    if (activeProjectId === projectId && remaining[0]) {
-      const next = remaining[0];
-      setActiveProjectId(next.id);
-      setTemplateId(next.templateId);
-      setFiles({ ...next.files });
-      const keys = Object.keys(next.files);
-      const first =
-        keys.find((k) => k === "src/App.tsx" || k === "index.html") || keys[0] || null;
-      setOpenTabs(first ? [first] : []);
-      setActiveFile(first);
-      setConsoleEntries([]);
-      setInspectedDiff(null);
-      setMessages([]);
-      setReloadNonce((n) => n + 1);
-    }
-  }
-
-  async function handleOpenLocalFolder() {
-    if (window.orbitDesktop?.isElectron) {
-      const res = await window.orbitDesktop.openFolder();
-      if (res.canceled || !res.files || !res.folderPath) return;
-      const keys = Object.keys(res.files).sort();
-      if (keys.length === 0) {
-        setNoticeText("A pasta selecionada não possui arquivos de código legíveis.");
-        return;
-      }
-      setFiles(res.files);
-      setLocalDirHandle(null);
-      setLocalFolderPath(res.folderPath);
-      setLocalFolderName(res.folderName || res.folderPath);
-      const first =
-        keys.find((k) => k === "src/App.tsx" || k === "index.html") || keys[0];
-      setOpenTabs([first]);
-      setActiveFile(first);
-      setNoticeText(`Pasta "${res.folderName}" aberta (${keys.length} arquivos).`);
-      setReloadNonce((n) => n + 1);
-      return;
-    }
-
-    const picker = (
-      window as unknown as {
-        showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
-      }
-    ).showDirectoryPicker;
-
-    if (!picker) {
-      setNoticeText(
-        "Seu navegador ou janela incorporada não suporta File System Access API (showDirectoryPicker). Use o workspace embutido ou execute a versão desktop."
+  // Debounced sync for profile, business settings & preferences
+  useEffect(() => {
+    if (!isCloudSyncEnabled || !cloudWorkspace || isHydratingCloudRef.current) return;
+    const timer = window.setTimeout(() => {
+      void runCloudSync(() =>
+        saveWorkspaceProfileAndSettings(cloudWorkspace.id, {
+          companyProfile,
+          businessSettings,
+          preferences: { lang, unit, currency, theme },
+        })
       );
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    isCloudSyncEnabled,
+    cloudWorkspace,
+    companyProfile,
+    businessSettings,
+    lang,
+    unit,
+    currency,
+    theme,
+    runCloudSync,
+  ]);
+
+  // Debounced sync for materials, logistics & machines catalog
+  useEffect(() => {
+    if (!isCloudSyncEnabled || !cloudWorkspace || isHydratingCloudRef.current) return;
+    const timer = window.setTimeout(() => {
+      void runCloudSync(() =>
+        syncCatalogToCloud(cloudWorkspace.id, cloudWorkspace.teamId, materials, logistics, machines)
+      );
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isCloudSyncEnabled, cloudWorkspace, materials, logistics, machines, runCloudSync]);
+
+  const handleMigrateToCloud = async () => {
+    if (!isCloudSyncEnabled || !cloudWorkspace) return;
+    await runCloudSync(() =>
+      migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
+        companyProfile,
+        businessSettings,
+        preferences: { lang, unit, currency, theme },
+        materials,
+        logistics,
+        machines,
+        clients,
+        quotes,
+      })
+    );
+    setShowMigrateBanner(false);
+    showToast(t('migrate_local_success'), 'success');
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setUser(null);
+    setCloudWorkspace(null);
+    setShowMigrateBanner(false);
+    setSyncStatus('local');
+    navigate('/');
+  };
+
+  const requestConfirm = useCallback((message: string, onConfirm: () => void, danger = false) => {
+    setConfirmState({ isOpen: true, message, danger, onConfirm });
+  }, []);
+
+  const closeConfirm = useCallback(() => {
+    setConfirmState((prev) => ({ ...prev, isOpen: false }));
+  }, []);
+
+  const quoteResult = useMemo(
+    () => calculateQuote(draft, materials, logistics, machines, businessSettings),
+    [draft, materials, logistics, machines, businessSettings]
+  );
+
+  const activeItemIndex = Math.max(
+    0,
+    draft.items.findIndex((item) => item.id === activeItemId)
+  );
+  const activeItem = draft.items[activeItemIndex] ?? draft.items[0];
+  const activeItemCalc = quoteResult.items[activeItemIndex] ?? quoteResult.items[0];
+
+  const formatCurrency = useCallback(
+    (value: number) => formatCurrencyEngine(value, currency, lang),
+    [currency, lang]
+  );
+
+  const curSymbol = CURRENCIES[currency]?.symbol ?? '€';
+
+  const handleSelectTab = (tab: AppTab) => {
+    if (tab === 'analytics' && !entitlements.analyticsDashboard) {
+      showToast(t('paywall_feature_locked'), 'info');
+      setIsBillingModalOpen(true);
       return;
     }
+    setActiveTab(tab);
+  };
+
+  const handleOpenMachinesSettings = () => {
+    if (!entitlements.machinesAndOverhead) {
+      showToast(t('paywall_feature_locked'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+    setIsMachinesModalOpen(true);
+  };
+
+  const handleUnitChange = (nextUnit: UnitKey) => {
+    setUnit(nextUnit);
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (item.id === activeItem.id ? { ...item, unit: nextUnit } : item)),
+    }));
+  };
+
+  const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
+    if (nextCurrency === currency) return;
+    setCurrency(nextCurrency);
+    showToast(t('currency_change_notice'), 'info');
+  };
+
+  const handleUpdateActiveItem = (updater: (prev: LineItemInput) => LineItemInput) => {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (item.id === activeItem.id ? updater(item) : item)),
+    }));
+  };
+
+  const handleAddItem = () => {
+    if (entitlements.maxItemsPerQuote !== null && draft.items.length >= entitlements.maxItemsPerQuote) {
+      showToast(t('paywall_multi_item_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+    const newItem = createDefaultLineItem(unit, `${t('item_default_name')} #${draft.items.length + 1}`);
+    if (businessSettings.defaultLaborRate > 0) {
+      newItem.laborRate = String(businessSettings.defaultLaborRate);
+    }
+    setDraft((prev) => ({ ...prev, items: [...prev.items, newItem] }));
+    setActiveItemId(newItem.id);
+  };
+
+  const handleDuplicateItem = (itemId: string) => {
+    if (entitlements.maxItemsPerQuote !== null && draft.items.length >= entitlements.maxItemsPerQuote) {
+      showToast(t('paywall_multi_item_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+    const source = draft.items.find((i) => i.id === itemId);
+    if (!source) return;
+    const copy: LineItemInput = {
+      ...source,
+      id: createId('item'),
+      name: source.name ? `${source.name} (2)` : `${t('item_default_name')} #${draft.items.length + 1}`,
+      finishings: (source.finishings ?? []).map((f) => ({ ...f })),
+      extras: source.extras.map((ex) => ({ ...ex })),
+    };
+    setDraft((prev) => ({ ...prev, items: [...prev.items, copy] }));
+    setActiveItemId(copy.id);
+  };
+
+  const handleRemoveItem = (itemId: string) => {
+    if (draft.items.length <= 1) return;
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.filter((i) => i.id !== itemId),
+    }));
+  };
+
+  const handleNewQuote = () => {
+    const nextDraft = createEmptyQuoteDraft(
+      getNextQuoteNumber(quotes),
+      unit,
+      String(businessSettings.defaultTaxRate)
+    );
+    if (businessSettings.defaultLaborRate > 0) {
+      nextDraft.items[0].laborRate = String(businessSettings.defaultLaborRate);
+    }
+    setDraft(nextDraft);
+    setActiveItemId(nextDraft.items[0].id);
+  };
+
+  const handleSelectSavedClient = (clientId: string) => {
+    if (!clientId) {
+      setDraft((prev) => ({ ...prev, clientId: null }));
+      return;
+    }
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+    setDraft((prev) => ({
+      ...prev,
+      clientId: client.id,
+      clientName: client.company ? `${client.name} (${client.company})` : client.name,
+      clientEmail: client.email,
+      clientPhone: client.phone,
+      clientTaxId: client.taxId,
+      clientDiscountPct: String(client.defaultDiscountPct),
+    }));
+  };
+
+  const handleSaveClientQuick = () => {
+    if (entitlements.maxClients !== null && clients.length >= entitlements.maxClients) {
+      showToast(t('paywall_clients_limit'), 'info');
+      setIsBillingModalOpen(true);
+      return;
+    }
+    const name = draft.clientName.trim();
+    if (!name) return;
+    const newClient: ClientRecord = {
+      id: createId('cli'),
+      name,
+      company: '',
+      taxId: draft.clientTaxId.trim(),
+      email: draft.clientEmail.trim(),
+      phone: draft.clientPhone.trim(),
+      address: '',
+      tier: 'retail',
+      defaultDiscountPct: Math.min(100, parseNonNegative(draft.clientDiscountPct)),
+      notes: '',
+      createdAt: new Date().toISOString(),
+    };
+    setClients((prev) => [newClient, ...prev]);
+    setDraft((prev) => ({ ...prev, clientId: newClient.id }));
+    if (isCloudSyncEnabled && cloudWorkspace) {
+      void runCloudSync(() => upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, newClient));
+    }
+    showToast(t('toast_client_saved'), 'success');
+  };
+
+  const handleCreateQuoteForClient = (client: ClientRecord) => {
+    const nextDraft = createEmptyQuoteDraft(
+      getNextQuoteNumber(quotes),
+      unit,
+      String(businessSettings.defaultTaxRate)
+    );
+    nextDraft.clientId = client.id;
+    nextDraft.clientName = client.company ? `${client.name} (${client.company})` : client.name;
+    nextDraft.clientEmail = client.email;
+    nextDraft.clientPhone = client.phone;
+    nextDraft.clientTaxId = client.taxId;
+    nextDraft.clientDiscountPct = String(client.defaultDiscountPct);
+    if (businessSettings.defaultLaborRate > 0) {
+      nextDraft.items[0].laborRate = String(businessSettings.defaultLaborRate);
+    }
+    setDraft(nextDraft);
+    setActiveItemId(nextDraft.items[0].id);
+    setActiveTab('quote');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleApplyMinimumOrder = () => {
+    if (businessSettings.minimumOrderPrice <= 0) return;
+    const discountPct = Math.min(99.9, parseNonNegative(draft.clientDiscountPct));
+    const targetGross = businessSettings.minimumOrderPrice / (1 - discountPct / 100);
+    const currentGross = quoteResult.grossSalePrice;
+
+    setDraft((prev) => {
+      if (currentGross <= 0) {
+        const first = prev.items[0];
+        const qty = Math.max(1, Number.parseInt(first.piecesSold, 10) || 1);
+        return {
+          ...prev,
+          items: prev.items.map((item, idx) =>
+            idx === 0
+              ? {
+                  ...item,
+                  priceSource: 'total',
+                  salePrice: targetGross.toFixed(2),
+                  unitSalePrice: (targetGross / qty).toFixed(2),
+                }
+              : item
+          ),
+        };
+      }
+      const scale = targetGross / currentGross;
+      return {
+        ...prev,
+        items: prev.items.map((item, idx) => {
+          const itemCalc = quoteResult.items[idx];
+          const newTotal = (itemCalc?.pricing.totalSalePrice ?? 0) * scale;
+          const qty = Math.max(1, itemCalc?.piecesSold ?? 1);
+          return {
+            ...item,
+            priceSource: 'total',
+            salePrice: newTotal.toFixed(2),
+            unitSalePrice: (newTotal / qty).toFixed(2),
+          };
+        }),
+      };
+    });
+  };
+
+  const handleSaveQuote = (asNew = false) => {
+    const hasNameOrClient =
+      Boolean(draft.clientName.trim()) || draft.items.some((item) => Boolean(item.name.trim()));
+    const hasValue = quoteResult.totalCost > 0 || quoteResult.totalSalePrice > 0;
+
+    if (!hasNameOrClient || !hasValue) {
+      showToast(t('toast_validation_quote'), 'error');
+      return;
+    }
+
+    const saveQuoteRecord = (forceNew: boolean): SavedQuote | null => {
+      const now = new Date().toISOString();
+      const isUpdatingExisting = Boolean(draft.id) && !forceNew;
+      if (!isUpdatingExisting && !canCreateQuote(entitlements, quotes)) {
+        showToast(t('paywall_quotes_limit'), 'info');
+        setIsBillingModalOpen(true);
+        return null;
+      }
+
+      const targetId = isUpdatingExisting ? (draft.id as string) : createId('quote');
+      const quoteNumber = forceNew
+        ? getNextQuoteNumber(quotes)
+        : draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
+
+      const savedDraft: QuoteDraft = {
+        ...draft,
+        id: targetId,
+        quoteNumber,
+        items: draft.items.map((item) => ({
+          ...item,
+          finishings: (item.finishings ?? []).map((f) => ({ ...f })),
+          extras: item.extras.map((ex) => ({ ...ex })),
+        })),
+      };
+
+      const existing = isUpdatingExisting ? quotes.find((q) => q.id === targetId) : undefined;
+      const savedQuote: SavedQuote = {
+        id: targetId,
+        quoteNumber,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        validUntil: savedDraft.validUntil,
+        status: savedDraft.status,
+        currency,
+        draft: savedDraft,
+        snapshot: quoteResult,
+        publicToken: existing?.publicToken ?? null,
+        approvedAt: existing?.approvedAt ?? null,
+        approvedByName: existing?.approvedByName ?? null,
+      };
+
+      if (isUpdatingExisting) {
+        setQuotes((prev) => prev.map((q) => (q.id === targetId ? savedQuote : q)));
+        setDraft(savedDraft);
+      } else {
+        setQuotes((prev) => [savedQuote, ...prev]);
+        setDraft(savedDraft);
+      }
+
+      if (isCloudSyncEnabled && cloudWorkspace) {
+        void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, savedQuote));
+      }
+
+      return savedQuote;
+    };
+
+    const isUpdating = Boolean(draft.id) && !asNew;
+    const saved = saveQuoteRecord(asNew);
+    if (!saved) return;
+
+    showToast(isUpdating ? t('toast_quote_updated') : t('toast_quote_saved'), 'success');
+  };
+
+  const handlePublishPublicQuote = async (
+    opts?: { silent?: boolean }
+  ): Promise<string | null> => {
+    const silent = Boolean(opts?.silent);
+    if (!entitlements.publicPortal) {
+      if (silent) return null;
+      showToast(t('paywall_cloud_feature_locked'), 'info');
+      setIsBillingModalOpen(true);
+      return null;
+    }
+
+    let targetQuote = draft.id ? quotes.find((q) => q.id === draft.id) : undefined;
+    if (!targetQuote) {
+      const hasNameOrClient =
+        Boolean(draft.clientName.trim()) || draft.items.some((item) => Boolean(item.name.trim()));
+      const hasValue = quoteResult.totalCost > 0 || quoteResult.totalSalePrice > 0;
+      if (!hasNameOrClient || !hasValue) {
+        if (!silent) showToast(t('toast_validation_quote'), 'error');
+        return null;
+      }
+      const now = new Date().toISOString();
+      const targetId = createId('quote');
+      const quoteNumber = draft.quoteNumber.trim() || getNextQuoteNumber(quotes);
+      const savedDraft: QuoteDraft = {
+        ...draft,
+        id: targetId,
+        quoteNumber,
+        items: draft.items.map((item) => ({
+          ...item,
+          finishings: (item.finishings ?? []).map((f) => ({ ...f })),
+          extras: item.extras.map((ex) => ({ ...ex })),
+        })),
+      };
+      const newQuote: SavedQuote = {
+        id: targetId,
+        quoteNumber,
+        createdAt: now,
+        updatedAt: now,
+        validUntil: savedDraft.validUntil,
+        status: savedDraft.status,
+        currency,
+        draft: savedDraft,
+        snapshot: quoteResult,
+        publicToken: generatePublicToken(),
+        approvedAt: null,
+        approvedByName: null,
+      };
+      if (!canCreateQuote(entitlements, quotes)) {
+        if (silent) return null;
+        showToast(t('paywall_quotes_limit'), 'info');
+        setIsBillingModalOpen(true);
+        return null;
+      }
+      setQuotes((prev) => [newQuote, ...prev]);
+      setDraft(savedDraft);
+      targetQuote = newQuote;
+    }
+
+    const token = targetQuote.publicToken || generatePublicToken();
+    const record = buildPublicQuoteRecord({
+      token,
+      workspaceId: effectiveWorkspace.id,
+      quoteId: targetQuote.id,
+      draft: draft.id === targetQuote.id ? draft : targetQuote.draft,
+      result: draft.id === targetQuote.id ? quoteResult : targetQuote.snapshot,
+      companyProfile,
+      currency,
+      lang,
+      whiteLabelAllowed: entitlements.whiteLabelPdf,
+      existingDecision:
+        targetQuote.status === 'approved'
+          ? 'approved'
+          : targetQuote.status === 'rejected'
+          ? 'rejected'
+          : 'pending',
+      existingDecidedAt: targetQuote.approvedAt ?? null,
+      existingApprovedByName: targetQuote.approvedByName ?? null,
+    });
 
     try {
-      const handle = await picker();
-      const loaded: Record<string, string> = {};
+      await publishPublicQuote(
+        record,
+        isCloudSyncEnabled && cloudWorkspace ? cloudWorkspace.teamId : undefined
+      );
+    } catch (err) {
+      if (silent) return null;
+      throw err;
+    }
 
-      async function walk(dir: FileSystemDirectoryHandle, prefix: string) {
-        const entries = (
-          dir as unknown as {
-            entries: () => AsyncIterable<[string, FileSystemHandle]>;
-          }
-        ).entries();
-        for await (const [name, entry] of entries) {
-          if (
-            name === "node_modules" ||
-            name === ".git" ||
-            name === "dist" ||
-            name.startsWith(".")
-          ) {
-            continue;
-          }
-          const rel = prefix ? `${prefix}/${name}` : name;
-          if (entry.kind === "directory") {
-            await walk(entry as FileSystemDirectoryHandle, rel);
-          } else if (entry.kind === "file") {
-            if (Object.keys(loaded).length >= 80) break;
-            const file = await (entry as FileSystemFileHandle).getFile();
-            if (file.size < 250_000) {
-              loaded[rel] = await file.text();
-            }
-          }
+    const updatedSavedQuote: SavedQuote = {
+      ...targetQuote,
+      publicToken: record.token,
+      draft: { ...(draft.id === targetQuote.id ? draft : targetQuote.draft), id: targetQuote.id },
+      snapshot: draft.id === targetQuote.id ? quoteResult : targetQuote.snapshot,
+    };
+    setQuotes((prev) => prev.map((q) => (q.id === updatedSavedQuote.id ? updatedSavedQuote : q)));
+
+    if (isCloudSyncEnabled && cloudWorkspace) {
+      void runCloudSync(() =>
+        upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, updatedSavedQuote)
+      );
+    }
+
+    const path = `/q/${record.token}`;
+    if (silent) return path;
+    const fullUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
+    try {
+      await navigator.clipboard?.writeText(fullUrl);
+    } catch {
+      // Clipboard may be blocked in non-HTTPS contexts
+    }
+    showToast(t('public_portal_copied'), 'success');
+    return path;
+  };
+
+  const currentPublicToken = draft.id
+    ? quotes.find((q) => q.id === draft.id)?.publicToken ?? null
+    : null;
+  const currentPublicPath =
+    entitlements.publicPortal && currentPublicToken ? `/q/${currentPublicToken}` : null;
+
+  const handlePublicQuoteDecisionSync = (updated: PublicQuoteRecord) => {
+    const nextStatus: QuoteStatus =
+      updated.decision === 'approved' ? 'approved' : updated.decision === 'rejected' ? 'rejected' : 'sent';
+    let syncedQuote: SavedQuote | null = null;
+
+    setQuotes((prev) =>
+      prev.map((q) => {
+        if (q.id === updated.quoteId || q.publicToken === updated.token) {
+          syncedQuote = {
+            ...q,
+            status: nextStatus,
+            updatedAt: updated.decidedAt ?? new Date().toISOString(),
+            publicToken: updated.token,
+            approvedAt: updated.decidedAt,
+            approvedByName: updated.approvedByName,
+            draft: { ...q.draft, status: nextStatus },
+          };
+          return syncedQuote;
+        }
+        return q;
+      })
+    );
+
+    if (draft.id === updated.quoteId) {
+      setDraft((prev) => ({ ...prev, status: nextStatus }));
+    }
+
+    if (isCloudSyncEnabled && cloudWorkspace && syncedQuote) {
+      const target = syncedQuote;
+      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+    }
+  };
+
+  const checkMissingMaterials = (targetDraft: QuoteDraft): boolean => {
+    for (const item of targetDraft.items) {
+      if (item.substrateType === 'roll' && item.vinilId && !materials.vinil.some((m) => m.id === item.vinilId)) {
+        return true;
+      }
+      if (
+        item.substrateType === 'sheet' &&
+        item.sheetId &&
+        !(materials.chapas ?? []).some((m) => m.id === item.sheetId)
+      ) {
+        return true;
+      }
+      if (item.laminationId && !materials.laminacao.some((m) => m.id === item.laminationId)) return true;
+      if (item.inkId && !materials.tinta.some((m) => m.id === item.inkId)) return true;
+      if (item.machineId && !machines.some((m) => m.id === item.machineId)) return true;
+      for (const fin of item.finishings ?? []) {
+        if (fin.finishingId && !(materials.acabamentos ?? []).some((f) => f.id === fin.finishingId)) {
+          return true;
         }
       }
+      for (const ex of item.extras) {
+        if (ex.materialId && !materials.extras.some((m) => m.id === ex.materialId)) return true;
+      }
+      if (item.shippingId && !logistics.shipping.some((s) => s.id === item.shippingId)) return true;
+      if (item.packagingId && !logistics.packaging.some((p) => p.id === item.packagingId)) return true;
+    }
+    return false;
+  };
 
-      await walk(handle, "");
-      const keys = Object.keys(loaded).sort();
-      if (keys.length === 0) {
-        setNoticeText("A pasta selecionada não possui arquivos de código legíveis.");
+  const handleLoadQuote = (quote: SavedQuote) => {
+    const normalized = normalizeQuoteDraft({
+      ...quote.draft,
+      id: quote.id,
+    });
+    setDraft(normalized);
+    setActiveItemId(normalized.items[0].id);
+    setActiveTab('quote');
+
+    if (checkMissingMaterials(normalized)) {
+      showToast(t('toast_missing_materials_warning'), 'warning');
+    } else {
+      showToast(t('toast_quote_loaded'), 'success');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDuplicateQuote = (quote: SavedQuote) => {
+    const normalized = normalizeQuoteDraft({
+      ...quote.draft,
+      id: null,
+      quoteNumber: getNextQuoteNumber(quotes),
+      status: 'draft',
+    });
+    normalized.items = normalized.items.map((it) => ({ ...it, id: createId('item') }));
+    setDraft(normalized);
+    setActiveItemId(normalized.items[0].id);
+    setActiveTab('quote');
+    showToast(t('toast_quote_duplicated'), 'info');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteQuote = (id: string) => {
+    requestConfirm(
+      t('confirm_delete_quote'),
+      () => {
+        setQuotes((prev) => prev.filter((q) => q.id !== id));
+        if (draft.id === id) {
+          setDraft((prev) => ({ ...prev, id: null }));
+        }
+        if (isCloudSyncEnabled && cloudWorkspace) {
+          void runCloudSync(() => deleteQuoteInCloud(cloudWorkspace.id, id));
+        }
+        showToast(t('toast_quote_deleted'), 'success');
+      },
+      true
+    );
+  };
+
+  const handleQuoteStatusChange = (id: string, status: QuoteStatus) => {
+    let updatedQuote: SavedQuote | null = null;
+    setQuotes((prev) =>
+      prev.map((q) => {
+        if (q.id === id) {
+          updatedQuote = { ...q, status, updatedAt: new Date().toISOString(), draft: { ...q.draft, status } };
+          return updatedQuote;
+        }
+        return q;
+      })
+    );
+    if (draft.id === id) {
+      setDraft((prev) => ({ ...prev, status }));
+    }
+    if (isCloudSyncEnabled && cloudWorkspace && updatedQuote) {
+      const target = updatedQuote;
+      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+    }
+  };
+
+  const handleClearHistory = () => {
+    requestConfirm(
+      t('confirm_clear_history'),
+      () => {
+        setQuotes([]);
+        if (draft.id) {
+          setDraft((prev) => ({ ...prev, id: null }));
+        }
+        if (isCloudSyncEnabled && cloudWorkspace) {
+          void runCloudSync(() => clearAllQuotesInCloud(cloudWorkspace.id));
+        }
+        showToast(t('toast_history_cleared'), 'success');
+      },
+      true
+    );
+  };
+
+  const handleBackupExport = () => {
+    const payload: BackupPayloadV2 = {
+      schemaVersion: 2,
+      exportedAt: new Date().toISOString(),
+      preferences: { lang, unit, currency, theme },
+      companyProfile,
+      materials,
+      logistics,
+      machines,
+      businessSettings,
+      clients,
+      quotes,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `printcost_pro_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(t('toast_backup_exported'), 'success');
+  };
+
+  const handleRestoreFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onerror = () => showToast(t('toast_backup_invalid'), 'error');
+    reader.onload = (e) => {
+      const raw = typeof e.target?.result === 'string' ? e.target.result : '';
+      const parsed = parseAndMigrateBackup(raw);
+      if (!parsed.ok) {
+        showToast(t('toast_backup_invalid'), 'error');
         return;
       }
 
-      setFiles(loaded);
-      setLocalDirHandle(handle);
-      setLocalFolderName(handle.name);
-      const first =
-        keys.find((k) => k === "src/App.tsx" || k === "index.html") || keys[0];
-      setOpenTabs([first]);
-      setActiveFile(first);
-      setNoticeText(`Pasta "${handle.name}" conectada (${keys.length} arquivos).`);
-      setReloadNonce((n) => n + 1);
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") return;
-      setNoticeText(
-        "Não foi possível abrir a pasta local neste contexto (restrição de iframe/permissão). Abra o app em uma aba dedicada ou use o editor embutido."
-      );
-    }
-  }
-
-  function handleExportBundle() {
-    const { html } = buildPreviewHtml(files);
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${templateId || "orbit-project"}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function applyChanges(messageId: string, changes: ProposedChange[]) {
-    setFiles((prev) => {
-      const next = { ...prev };
-      for (const ch of changes) {
-        if (ch.action === "delete") {
-          delete next[ch.path];
-          if (window.orbitDesktop?.isElectron && localFolderPath) {
-            void window.orbitDesktop.deleteFile(localFolderPath, ch.path);
-          }
-        } else if (ch.after !== null) {
-          next[ch.path] = ch.after;
-          void writeToLocalHandleIfConnected(ch.path, ch.after);
+      requestConfirm(t('confirm_restore_backup'), () => {
+        const { payload, migratedFromLegacy } = parsed;
+        setMaterials(payload.materials);
+        setLogistics(payload.logistics);
+        setMachines(payload.machines);
+        setBusinessSettings(payload.businessSettings);
+        setClients(payload.clients);
+        setCompanyProfile(payload.companyProfile);
+        setQuotes(payload.quotes);
+        if (!migratedFromLegacy) {
+          setLang(payload.preferences.lang);
+          setUnit(payload.preferences.unit);
+          setCurrency(payload.preferences.currency);
+          setTheme(payload.preferences.theme);
         }
-      }
-      return next;
+        if (isCloudSyncEnabled && cloudWorkspace) {
+          void runCloudSync(() =>
+            migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
+              companyProfile: payload.companyProfile,
+              businessSettings: payload.businessSettings,
+              preferences: payload.preferences,
+              materials: payload.materials,
+              logistics: payload.logistics,
+              machines: payload.machines,
+              clients: payload.clients,
+              quotes: payload.quotes,
+            })
+          );
+        }
+        const fresh = createEmptyQuoteDraft(
+          getNextQuoteNumber(payload.quotes),
+          unit,
+          String(payload.businessSettings.defaultTaxRate)
+        );
+        setDraft(fresh);
+        setActiveItemId(fresh.items[0].id);
+        showToast(
+          migratedFromLegacy ? t('toast_backup_migrated') : t('toast_backup_restored'),
+          'success'
+        );
+      });
+    };
+    reader.readAsText(file);
+  };
+
+  const handleUpdateMaterialCategory = <K extends MaterialType>(
+    type: K,
+    newMaterials: MaterialsCatalog[K]
+  ) => {
+    setMaterials((prev) => ({ ...prev, [type]: newMaterials }));
+  };
+
+  const handleUpdateLogisticsCategory = <K extends ShippingType>(
+    type: K,
+    newOptions: LogisticsCatalog[K]
+  ) => {
+    setLogistics((prev) => ({ ...prev, [type]: newOptions }));
+  };
+
+  const handleRequestLoadDemo = () => {
+    requestConfirm(t('confirm_load_demo'), () => {
+      const demoMat = createDefaultMaterials();
+      const demoLog = createDefaultLogistics();
+      const demoMachines = createDefaultMachines();
+      const mergeUnique = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
+        const ids = new Set(existing.map((e) => e.id));
+        return [...existing, ...incoming.filter((item) => !ids.has(item.id))];
+      };
+      setMaterials((prev) => ({
+        vinil: mergeUnique(prev.vinil, demoMat.vinil),
+        chapas: mergeUnique(prev.chapas ?? [], demoMat.chapas),
+        laminacao: mergeUnique(prev.laminacao, demoMat.laminacao),
+        tinta: mergeUnique(prev.tinta, demoMat.tinta),
+        acabamentos: mergeUnique(prev.acabamentos ?? [], demoMat.acabamentos),
+        extras: mergeUnique(prev.extras, demoMat.extras),
+      }));
+      setLogistics((prev) => ({
+        shipping: mergeUnique(prev.shipping, demoLog.shipping),
+        packaging: mergeUnique(prev.packaging, demoLog.packaging),
+      }));
+      setMachines((prev) => mergeUnique(prev, demoMachines));
+      showToast(t('toast_demo_loaded'), 'success');
     });
+  };
 
-    const firstModified = changes.find((c) => c.action !== "delete");
-    if (firstModified) {
-      selectFile(firstModified.path);
-    }
+  const hasCompanyProfile = Boolean(
+    companyProfile.name.trim() || companyProfile.logoDataUrl.trim() || companyProfile.taxId.trim()
+  );
 
-    setMessages((prev) =>
-      prev.map((m) => (m.id === messageId ? { ...m, changesStatus: "applied" } : m))
+  const pageFallback = (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-500">
+      PrintCost Pro...
+    </div>
+  );
+
+  if (route === '/' || route === '/pricing') {
+    return (
+      <ErrorBoundary t={t}>
+        <Suspense fallback={pageFallback}>
+          <LandingPage
+            lang={lang}
+            setLang={setLang}
+            currency={currency}
+            onCurrencyChange={handleCurrencyChange}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+            isAuthenticated={Boolean(user)}
+            initialSection={route === '/pricing' ? 'pricing' : null}
+            onOpenSupport={() => setIsSupportModalOpen(true)}
+          />
+          {isSupportModalOpen && (
+            <SupportModal
+              isOpen={isSupportModalOpen}
+              onClose={() => setIsSupportModalOpen(false)}
+              lang={lang}
+              currency={currency}
+              unit={unit}
+              plan={entitlements.effectivePlan}
+              syncStatus={syncStatus}
+              user={user}
+              workspaceId={cloudWorkspace?.id ?? null}
+              companyProfile={companyProfile}
+              t={t}
+              showToast={showToast}
+            />
+          )}
+          {isWhatsNewModalOpen && (
+            <WhatsNewModal
+              isOpen={isWhatsNewModalOpen}
+              onClose={() => setIsWhatsNewModalOpen(false)}
+              isInstalled={pwa.isInstalled}
+              canInstallPrompt={pwa.canInstallPrompt}
+              isIosInstallable={pwa.isIosInstallable}
+              updateAvailable={pwa.updateAvailable}
+              checkingUpdate={pwa.checkingUpdate}
+              onInstall={pwa.promptInstall}
+              onCheckForUpdates={pwa.checkForUpdates}
+              onApplyUpdate={pwa.applyUpdate}
+              onMarkSeen={pwa.markChangelogSeen}
+              t={t}
+              showToast={showToast}
+            />
+          )}
+        </Suspense>
+        <PwaBanner
+          isInstalled={pwa.isInstalled}
+          canInstallPrompt={pwa.canInstallPrompt}
+          isIosInstallable={pwa.isIosInstallable}
+          installBannerDismissed={pwa.installBannerDismissed}
+          updateAvailable={pwa.updateAvailable}
+          onDismissInstall={pwa.dismissInstallBanner}
+          onInstall={() => {
+            void handleInstallPwaFromUi();
+          }}
+          onApplyUpdate={pwa.applyUpdate}
+          onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
+          t={t}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
     );
-    setInspectedDiff(null);
-    setCenterMode((prev) => (prev === "diff" ? "split" : prev));
-    setReloadNonce((n) => n + 1);
   }
 
-  function rejectChanges(messageId: string) {
-    setMessages((prev) =>
-      prev.map((m) => (m.id === messageId ? { ...m, changesStatus: "rejected" } : m))
+  if (route === '/login' || route === '/register' || route === '/reset-password') {
+    return (
+      <ErrorBoundary t={t}>
+        <Suspense fallback={pageFallback}>
+          <AuthView
+            mode={
+              route === '/register'
+                ? 'register'
+                : route === '/reset-password'
+                ? 'reset'
+                : 'login'
+            }
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+            onAuthSuccess={hydrateCloudSession}
+            onContinueLocalDemo={() => {
+              setSyncStatus('local');
+              navigate('/app');
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
     );
-    if (inspectedDiff?.messageId === messageId) {
-      setInspectedDiff(null);
-      setCenterMode("split");
-    }
+  }
+
+  if (route === '/privacy' || route === '/terms') {
+    return (
+      <ErrorBoundary t={t}>
+        <Suspense fallback={pageFallback}>
+          <LegalPages
+            page={route === '/terms' ? 'terms' : 'privacy'}
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+          />
+        </Suspense>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (route === '/q') {
+    return (
+      <ErrorBoundary t={t}>
+        <Suspense fallback={pageFallback}>
+          <PublicQuoteView
+            token={routeParam}
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            t={t}
+            navigate={navigate}
+            onDecisionApplied={handlePublicQuoteDecisionSync}
+            showToast={showToast}
+          />
+        </Suspense>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </ErrorBoundary>
+    );
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100">
-      {/* Top Bar */}
-      <header className="h-12 shrink-0 flex items-center justify-between gap-4 px-4 border-b border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#111622]">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <img
-              src="/src/assets/images/orbit_ide_logo_1796942053699.jpg"
-              alt="Orbit IDE"
-              referrerPolicy="no-referrer"
-              className="w-6 h-6 rounded-md object-cover border border-slate-200 dark:border-slate-700/80 bg-[#0B0F17] shrink-0"
-            />
-            <span className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0">
-              Orbit IDE
-            </span>
-          </div>
-          <span className="text-slate-300 dark:text-slate-700 select-none">/</span>
-          <select
-            aria-label="Selecionar projeto ativo"
-            value={activeProjectId}
-            onChange={(e) => selectProject(e.target.value)}
-            className="text-xs font-medium bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md px-2.5 py-1.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 max-w-[180px] truncate"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowNewProjectModal(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            <FolderPlus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            Novo Projeto
-          </button>
-        </div>
+    <ErrorBoundary t={t}>
+      <div className="min-h-screen flex flex-col transition-colors duration-200">
+        <input
+          type="file"
+          ref={restoreInputRef}
+          onChange={handleRestoreFileChange}
+          accept=".json,application/json"
+          className="hidden"
+        />
 
-        {/* Workspace View Controls */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowExplorer((v) => !v)}
-            title="Alternar Explorador"
-            className={`p-1.5 rounded-md border transition-colors ${
-              showExplorer
-                ? "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
-
-          <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setCenterMode("code")}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                centerMode === "code"
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-              }`}
-            >
-              <Code2 className="w-3.5 h-3.5" />
-              Código
-            </button>
-            <button
-              type="button"
-              onClick={() => setCenterMode("split")}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                centerMode === "split"
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-              }`}
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-              Dividido
-            </button>
-            <button
-              type="button"
-              onClick={() => setCenterMode("preview")}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                centerMode === "preview"
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              Preview
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowConsole((v) => !v)}
-            title="Alternar Console"
-            className={`p-1.5 rounded-md border transition-colors ${
-              showConsole
-                ? "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
-          >
-            <PanelBottom className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Right Primary Actions */}
-        <div className="relative flex items-center gap-2 shrink-0">
-          {updateInfo?.updateAvailable && (
-            <button
-              type="button"
-              onClick={() => setShowUpdateModal(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowUpCircle className="w-3.5 h-3.5" />
-              <span>Atualização</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setIsDark((d) => !d)}
-            aria-label={isDark ? "Mudar para tema claro" : "Mudar para tema escuro"}
-            className="p-1.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowGitHubModal(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Github className="w-3.5 h-3.5" />
-            <span>{githubUser ? `@${githubUser.login}` : "GitHub"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowExportMenu((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-blue-600 hover:bg-blue-500 text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Baixar
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-
-          {showExportMenu && (
-            <div className="absolute right-0 top-10 z-40 w-72 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] shadow-xl py-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowExportMenu(false);
-                  setShowBuildExeModal(true);
-                }}
-                className="w-full px-3.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
-              >
-                <span className="block text-xs font-medium text-blue-600 dark:text-blue-400">
-                  Atualizar e Criar .exe
-                </span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  Compila o desktop Windows ou baixa pacote 1-clique
-                </span>
-              </button>
-              <a
-                href="/api/download-source"
-                download="orbit-ide-desktop.zip"
-                onClick={() => setShowExportMenu(false)}
-                className="block px-3.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors border-t border-slate-200/70 dark:border-slate-800/70"
-              >
-                <span className="block text-xs font-medium text-slate-900 dark:text-slate-100">
-                  Baixar Código Fonte (.zip)
-                </span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  Inclui Electron para gerar .exe / .dmg
-                </span>
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowExportMenu(false);
-                  handleExportBundle();
-                }}
-                className="w-full px-3.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors border-t border-slate-200/70 dark:border-slate-800/70"
-              >
-                <span className="block text-xs font-medium text-slate-900 dark:text-slate-100">
-                  Exportar Preview (.html)
-                </span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  Baixa apenas o projeto em edição
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowExportMenu(false);
-                  setShowUpdateModal(true);
-                  if (updateRepo) {
-                    void runUpdateCheck(updateRepo, appVersion, false);
-                  }
-                }}
-                className="w-full px-3.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors border-t border-slate-200/70 dark:border-slate-800/70"
-              >
-                <span className="block text-xs font-medium text-slate-900 dark:text-slate-100">
-                  Verificar Atualizações (GitHub)
-                </span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  {updateRepo
-                    ? `Monitorando ${updateRepo.owner}/${updateRepo.repo}`
-                    : "Configure via GitHub para alertas automáticos"}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-
-      {noticeText && (
-        <div className="flex items-center justify-between gap-4 px-4 py-2 text-xs bg-blue-500/10 border-b border-blue-500/20 text-blue-700 dark:text-blue-300">
-          <span>{noticeText}</span>
-          <button
-            type="button"
-            onClick={() => setNoticeText(null)}
-            className="p-0.5 hover:opacity-75"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Main 3-Column IDE Grid */}
-      <div className="flex-1 min-h-0 flex">
-        {showExplorer && (
-          <div className="w-56 shrink-0 h-full">
-            <FileExplorer
-              files={files}
-              activeFile={activeFile}
-              modifiedFiles={modifiedFiles}
-              onSelectFile={selectFile}
-              onCreateFile={createFile}
-              onDeleteFile={deleteFile}
-              onOpenLocalFolder={handleOpenLocalFolder}
-              localFolderName={localFolderName}
-            />
-          </div>
-        )}
-
-        {/* Center: Tabs + Editor/Diff/Preview + Console */}
-        <main className="flex-1 min-w-0 flex flex-col h-full">
-          {/* File Tabs Bar */}
-          <div className="h-9 shrink-0 flex items-center overflow-x-auto border-b border-slate-200 dark:border-slate-800/90 bg-slate-100/60 dark:bg-[#0E131D]">
-            {inspectedDiff && (
-              <button
-                type="button"
-                onClick={() => setCenterMode("diff")}
-                className={`flex items-center gap-2 px-3 h-full text-xs border-r border-slate-200 dark:border-slate-800 whitespace-nowrap shrink-0 ${
-                  centerMode === "diff"
-                    ? "bg-white dark:bg-[#0B0F17] text-blue-600 dark:text-blue-400 font-medium"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-                }`}
-              >
-                <span className="font-mono">Diff: {inspectedDiff.change.path}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setInspectedDiff(null);
-                    setCenterMode("split");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.stopPropagation();
-                      setInspectedDiff(null);
-                      setCenterMode("split");
-                    }
-                  }}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                >
-                  <X className="w-3 h-3" />
-                </span>
-              </button>
-            )}
-
-            {openTabs.map((tabPath) => {
-              const isActive = activeFile === tabPath && centerMode !== "diff";
-              return (
-                <div
-                  key={tabPath}
-                  className={`group flex items-center gap-2 px-3 h-full text-xs border-r border-slate-200 dark:border-slate-800 whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? "bg-white dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 font-medium"
-                      : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/40 dark:hover:bg-slate-800/30"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => selectFile(tabPath)}
-                    className="font-mono text-[12px]"
-                  >
-                    {tabPath}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => closeTab(tabPath)}
-                    aria-label={`Fechar ${tabPath}`}
-                    className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Editor + Preview Area */}
-          <div className="flex-1 min-h-0 flex">
-            {centerMode === "diff" && inspectedDiff ? (
-              <div className="flex-1 min-w-0 h-full">
-                <DiffViewer
-                  change={inspectedDiff.change}
-                  onAccept={() =>
-                    applyChanges(inspectedDiff.messageId, [inspectedDiff.change])
-                  }
-                  onReject={() => rejectChanges(inspectedDiff.messageId)}
-                />
-              </div>
-            ) : (
-              <>
-                {(centerMode === "code" || centerMode === "split") && (
-                  <div
-                    className={`h-full min-w-0 ${
-                      centerMode === "split"
-                        ? "w-1/2 border-r border-slate-200 dark:border-slate-800"
-                        : "flex-1"
-                    }`}
-                  >
-                    {activeFile && files[activeFile] !== undefined ? (
-                      <CodeEditor
-                        filePath={activeFile}
-                        content={files[activeFile]}
-                        onChange={(val) => updateFileContent(activeFile, val)}
-                      />
-                    ) : (
-                      <div className="h-full flex items-center justify-center text-xs text-slate-500">
-                        Selecione um arquivo no Explorador para editar.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {(centerMode === "preview" || centerMode === "split") && (
-                  <div className={centerMode === "split" ? "w-1/2 h-full" : "flex-1 h-full"}>
-                    <PreviewPane
-                      files={files}
-                      reloadNonce={reloadNonce}
-                      onReload={() => setReloadNonce((n) => n + 1)}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {showConsole && (
-            <div className="h-44 shrink-0">
-              <ConsolePanel
-                entries={consoleEntries}
-                files={files}
-                onClear={() => setConsoleEntries([])}
-                onRunCommandOutput={(entry) =>
-                  setConsoleEntries((prev) => [
-                    ...prev.slice(-150),
-                    {
-                      ...entry,
-                      id: `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                      timestamp: Date.now(),
-                    },
-                  ])
-                }
-                onSendErrorToAgent={(errMsg) =>
-                  setDraftPrompt(`Corrija este erro no console:\n${errMsg}`)
-                }
-                onSelectFile={selectFile}
-              />
-            </div>
-          )}
-        </main>
-
-        {/* Right: Three-Mode Gemini Agent */}
-        <div className="w-[360px] shrink-0 h-full">
-          <AgentPanel
-            files={files}
-            activeFile={activeFile}
-            consoleErrors={consoleErrors}
-            engine={engine}
-            onEngineChange={setEngine}
-            messages={messages}
-            onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
-            onUpdateMessage={(id, updater) =>
-              setMessages((prev) => prev.map((m) => (m.id === id ? updater(m) : m)))
-            }
-            onApplyChanges={applyChanges}
-            onRejectChanges={rejectChanges}
-            onInspectDiff={(change, messageId) => {
-              setInspectedDiff({ change, messageId });
-              setCenterMode("diff");
+        <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-12">
+          <Header
+            lang={lang}
+            setLang={setLang}
+            unit={unit}
+            setUnit={handleUnitChange}
+            currency={currency}
+            onCurrencyChange={handleCurrencyChange}
+            t={t}
+            onBackup={handleBackupExport}
+            onRestoreClick={() => restoreInputRef.current?.click()}
+            onOpenCompanyProfile={() => setIsCompanyModalOpen(true)}
+            onOpenMachinesSettings={handleOpenMachinesSettings}
+            hasCompanyProfile={hasCompanyProfile}
+            theme={theme}
+            toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            syncStatus={syncStatus}
+            hasActiveLocalLicense={hasActiveLocalLicense}
+            entitlements={entitlements}
+            onOpenBilling={() => setIsBillingModalOpen(true)}
+            onOpenTeam={() => setIsTeamModalOpen(true)}
+            onOpenSupport={() => setIsSupportModalOpen(true)}
+            onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
+            onInstallPwa={() => {
+              void handleInstallPwaFromUi();
             }}
-            onOpenBridgeHelp={() => setShowBridgeModal(true)}
-            onOpenMemoryFile={handleOpenMemoryFile}
-            draftPrompt={draftPrompt}
-            onDraftPromptChange={setDraftPrompt}
+            isPwaInstalled={pwa.isInstalled}
+            hasPwaUpdate={pwa.updateAvailable}
+            hasUnseenChangelog={pwa.hasUnseenChangelog}
+            user={user}
+            onLogout={handleLogout}
+            onNavigate={navigate}
           />
-        </div>
-      </div>
 
-      <BrowserBridgeModal
-        open={showBridgeModal}
-        onClose={() => setShowBridgeModal(false)}
-      />
-      <GitHubModal
-        open={showGitHubModal}
-        onClose={() => setShowGitHubModal(false)}
-        files={files}
-        user={githubUser}
-        onUserChange={setGithubUser}
-        updateRepo={updateRepo}
-        onUpdateRepoSaved={handleUpdateRepoSaved}
-        onCheckUpdatesNow={() => {
-          setShowUpdateModal(true);
-          if (updateRepo) {
-            void runUpdateCheck(updateRepo, appVersion, false);
-          }
-        }}
-      />
-      <NewProjectModal
-        open={showNewProjectModal}
-        onClose={() => setShowNewProjectModal(false)}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        onCreateProject={createProject}
-        onSelectProject={selectProject}
-        onDeleteProject={deleteProject}
-      />
-      <BuildExeModal
-        open={showBuildExeModal}
-        onClose={() => setShowBuildExeModal(false)}
-      />
-      <UpdateModal
-        open={showUpdateModal}
-        onClose={() => setShowUpdateModal(false)}
-        updateRepo={updateRepo}
-        updateInfo={updateInfo}
-        checking={checkingUpdates}
-        checkError={updateCheckError}
-        onCheckNow={() => {
-          if (updateRepo) {
-            void runUpdateCheck(updateRepo, appVersion, false);
-          }
-        }}
-        onIgnoreVersion={handleIgnoreUpdateSha}
-        onMarkUpdated={handleMarkUpdatedSha}
-        onOpenGitHubConfig={() => setShowGitHubModal(true)}
-      />
-    </div>
+          {isCloudSyncEnabled && showMigrateBanner && (
+            <div className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[var(--text-primary)]">
+                <CloudUpload className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('migrate_local_banner')}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleMigrateToCloud}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+              >
+                {t('migrate_local_btn')}
+              </button>
+            </div>
+          )}
+
+          <NavTabs
+            activeTab={activeTab}
+            onSelectTab={handleSelectTab}
+            quotesCount={quotes.length}
+            clientsCount={clients.length}
+            analyticsLocked={!entitlements.analyticsDashboard}
+            t={t}
+          />
+
+          {activeTab === 'quote' && (
+            <>
+              <main className="grid grid-cols-1 lg:grid-cols-3 gap-7 items-start">
+                <div className="lg:col-span-2 space-y-6">
+                  <QuoteItemsBar
+                    items={draft.items}
+                    itemResults={quoteResult.items}
+                    activeItemId={activeItem.id}
+                    onSelectItem={setActiveItemId}
+                    onAddItem={handleAddItem}
+                    onDuplicateItem={handleDuplicateItem}
+                    onRemoveItem={handleRemoveItem}
+                    formatCurrency={formatCurrency}
+                    t={t}
+                  />
+
+                  <LineItemEditor
+                    item={activeItem}
+                    itemIndex={activeItemIndex}
+                    calc={activeItemCalc}
+                    materials={materials}
+                    logistics={logistics}
+                    machines={machines}
+                    businessSettings={businessSettings}
+                    onChange={handleUpdateActiveItem}
+                    onApplyTierToast={(qty) => showToast(t('tiers_applied_toast', { q: qty }), 'success')}
+                    onOpenMaterialsModal={() => setIsMaterialsModalOpen(true)}
+                    onOpenShippingModal={() => setIsShippingModalOpen(true)}
+                    quantityTiersAllowed={entitlements.quantityTiers}
+                    onUpgradeRequest={() => setIsBillingModalOpen(true)}
+                    currencySymbol={curSymbol}
+                    formatCurrency={formatCurrency}
+                    t={t}
+                    lang={lang}
+                  />
+                </div>
+
+                <div className="lg:col-span-1">
+                  <FinancialSidebar
+                    draft={draft}
+                    result={quoteResult}
+                    clients={clients}
+                    onSelectSavedClient={handleSelectSavedClient}
+                    onSaveClientQuick={handleSaveClientQuick}
+                    onApplyMinimumOrder={handleApplyMinimumOrder}
+                    onUpdateDraft={setDraft}
+                    onSaveQuote={handleSaveQuote}
+                    onNewQuote={handleNewQuote}
+                    formatCurrency={formatCurrency}
+                    t={t}
+                  />
+                </div>
+              </main>
+
+              <section className="mt-10">
+                <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4 px-1">
+                  {t('breakdown_section_title')}
+                </h2>
+                <Summary
+                  draft={draft}
+                  result={quoteResult}
+                  companyProfile={companyProfile}
+                  lang={lang}
+                  currency={currency}
+                  formatCurrency={formatCurrency}
+                  entitlements={entitlements}
+                  onOpenBilling={() => setIsBillingModalOpen(true)}
+                  onPublishPublicQuote={handlePublishPublicQuote}
+                  existingPublicPath={currentPublicPath}
+                  onOpenPublicUrl={(path) => navigate(path)}
+                  t={t}
+                  showToast={showToast}
+                />
+              </section>
+            </>
+          )}
+
+          <Suspense fallback={<div className="py-12 text-center text-sm text-[var(--text-muted)]">...</div>}>
+            {activeTab === 'history' && (
+              <HistoryTable
+                quotes={quotes}
+                onLoadQuote={handleLoadQuote}
+                onDuplicateQuote={handleDuplicateQuote}
+                onDeleteQuote={handleDeleteQuote}
+                onStatusChange={handleQuoteStatusChange}
+                onClearHistory={handleClearHistory}
+                canExportCsv={entitlements.csvAndShare}
+                onUpgradeRequest={() => setIsBillingModalOpen(true)}
+                onShowToast={showToast}
+                lang={lang}
+                t={t}
+              />
+            )}
+
+            {activeTab === 'clients' && (
+              <ClientsView
+                clients={clients}
+                setClients={setClients}
+                quotes={quotes}
+                onCreateQuoteForClient={handleCreateQuoteForClient}
+                onRequestConfirm={requestConfirm}
+                maxClients={entitlements.maxClients}
+                onUpgradeRequest={() => setIsBillingModalOpen(true)}
+                onClientSaved={(client) => {
+                  if (isCloudSyncEnabled && cloudWorkspace) {
+                    void runCloudSync(() =>
+                      upsertClientInCloud(cloudWorkspace.id, cloudWorkspace.teamId, client)
+                    );
+                  }
+                }}
+                onClientDeleted={(clientId) => {
+                  if (isCloudSyncEnabled && cloudWorkspace) {
+                    void runCloudSync(() => deleteClientInCloud(cloudWorkspace.id, clientId));
+                  }
+                }}
+                lang={lang}
+                currency={currency}
+                t={t}
+                showToast={showToast}
+              />
+            )}
+
+            {activeTab === 'analytics' && (
+              <AnalyticsDashboard quotes={quotes} currency={currency} lang={lang} t={t} />
+            )}
+          </Suspense>
+        </div>
+
+        <footer className="text-center px-6 py-6 text-[var(--text-muted)] text-xs border-t border-[var(--border-color)] bg-[var(--bg-tertiary)]/30">
+          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>© {new Date().getFullYear()} PrintCost Pro v{APP_VERSION} • {t('footer_rights')}</span>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <button type="button" onClick={() => setIsWhatsNewModalOpen(true)} className="hover:underline">
+                {t('pwa_updates_menu_btn')}
+              </button>
+              <button type="button" onClick={() => setIsSupportModalOpen(true)} className="hover:underline">
+                {t('support_menu_btn')}
+              </button>
+              <button type="button" onClick={() => navigate('/pricing')} className="hover:underline">
+                {t('landing_nav_pricing')}
+              </button>
+              <button type="button" onClick={() => navigate('/privacy')} className="hover:underline">
+                {t('legal_privacy_title')}
+              </button>
+              <button type="button" onClick={() => navigate('/terms')} className="hover:underline">
+                {t('legal_terms_title')}
+              </button>
+            </div>
+          </div>
+        </footer>
+
+        <Suspense fallback={null}>
+          {isMaterialsModalOpen && (
+            <MaterialsModal
+              isOpen={isMaterialsModalOpen}
+              onClose={() => setIsMaterialsModalOpen(false)}
+              materials={materials}
+              setMaterials={handleUpdateMaterialCategory}
+              onRequestLoadDemo={handleRequestLoadDemo}
+              onRequestConfirm={requestConfirm}
+              t={t}
+              unit={unit}
+              currency={currency}
+              showToast={showToast}
+            />
+          )}
+
+          {isShippingModalOpen && (
+            <ShippingModal
+              isOpen={isShippingModalOpen}
+              onClose={() => setIsShippingModalOpen(false)}
+              logistics={logistics}
+              setLogistics={handleUpdateLogisticsCategory}
+              onRequestConfirm={requestConfirm}
+              t={t}
+              currency={currency}
+              showToast={showToast}
+            />
+          )}
+
+          {isMachinesModalOpen && (
+            <MachinesSettingsModal
+              isOpen={isMachinesModalOpen}
+              onClose={() => setIsMachinesModalOpen(false)}
+              machines={machines}
+              setMachines={setMachines}
+              businessSettings={businessSettings}
+              setBusinessSettings={setBusinessSettings}
+              onRequestConfirm={requestConfirm}
+              t={t}
+              currency={currency}
+              showToast={showToast}
+            />
+          )}
+
+          {isCompanyModalOpen && (
+            <CompanyProfileModal
+              isOpen={isCompanyModalOpen}
+              onClose={() => setIsCompanyModalOpen(false)}
+              profile={companyProfile}
+              onSave={setCompanyProfile}
+              onUploadLogoFile={
+                isCloudSyncEnabled && cloudWorkspace
+                  ? async (file) => {
+                      const uploaded = await uploadLogoToAppwriteStorage(file, cloudWorkspace.teamId);
+                      return uploaded?.viewUrl ?? null;
+                    }
+                  : undefined
+              }
+              t={t}
+              showToast={showToast}
+            />
+          )}
+
+          {isBillingModalOpen && (
+            <BillingModal
+              isOpen={isBillingModalOpen}
+              onClose={() => setIsBillingModalOpen(false)}
+              workspace={effectiveWorkspace}
+              entitlements={entitlements}
+              quotesThisMonth={quotesThisMonth}
+              clientsCount={clients.length}
+              currency={currency}
+              userEmail={user?.email}
+              userName={user?.name}
+              isLocalDemo={!user}
+              demoSimulatedPlan={normalizedDemoPlan}
+              onChangeDemoPlan={setDemoSimulatedPlan}
+              localLicense={localLicense}
+              hasActiveLocalLicense={hasActiveLocalLicense}
+              onActivateLicense={handleActivateLicense}
+              onRevalidateLicense={handleRevalidateLicense}
+              onDeactivateLicense={handleDeactivateLicense}
+              onRequireCloudAuth={() => {
+                setIsBillingModalOpen(false);
+                navigate('/register');
+              }}
+              t={t}
+              showToast={showToast}
+            />
+          )}
+
+          {isTeamModalOpen && (
+            <TeamModal
+              isOpen={isTeamModalOpen}
+              onClose={() => setIsTeamModalOpen(false)}
+              workspace={effectiveWorkspace}
+              entitlements={entitlements}
+              isLocalDemo={!user}
+              t={t}
+              showToast={showToast}
+              onOpenBilling={() => setIsBillingModalOpen(true)}
+            />
+          )}
+
+          {isSupportModalOpen && (
+            <SupportModal
+              isOpen={isSupportModalOpen}
+              onClose={() => setIsSupportModalOpen(false)}
+              lang={lang}
+              currency={currency}
+              unit={unit}
+              plan={entitlements.effectivePlan}
+              syncStatus={syncStatus}
+              user={user}
+              workspaceId={cloudWorkspace?.id ?? null}
+              companyProfile={companyProfile}
+              t={t}
+              showToast={showToast}
+            />
+          )}
+
+          {isWhatsNewModalOpen && (
+            <WhatsNewModal
+              isOpen={isWhatsNewModalOpen}
+              onClose={() => setIsWhatsNewModalOpen(false)}
+              isInstalled={pwa.isInstalled}
+              canInstallPrompt={pwa.canInstallPrompt}
+              isIosInstallable={pwa.isIosInstallable}
+              updateAvailable={pwa.updateAvailable}
+              checkingUpdate={pwa.checkingUpdate}
+              onInstall={pwa.promptInstall}
+              onCheckForUpdates={pwa.checkForUpdates}
+              onApplyUpdate={pwa.applyUpdate}
+              onMarkSeen={pwa.markChangelogSeen}
+              t={t}
+              showToast={showToast}
+            />
+          )}
+        </Suspense>
+
+        <PwaBanner
+          isInstalled={pwa.isInstalled}
+          canInstallPrompt={pwa.canInstallPrompt}
+          isIosInstallable={pwa.isIosInstallable}
+          installBannerDismissed={pwa.installBannerDismissed}
+          updateAvailable={pwa.updateAvailable}
+          onDismissInstall={pwa.dismissInstallBanner}
+          onInstall={() => {
+            void handleInstallPwaFromUi();
+          }}
+          onApplyUpdate={pwa.applyUpdate}
+          onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
+          t={t}
+        />
+
+        <ConfirmDialog
+          isOpen={confirmState.isOpen}
+          message={confirmState.message}
+          danger={confirmState.danger}
+          onConfirm={() => {
+            confirmState.onConfirm();
+            closeConfirm();
+          }}
+          onCancel={closeConfirm}
+          t={t}
+        />
+
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    </ErrorBoundary>
   );
-}
+};
+
+export default App;

@@ -36,65 +36,102 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onDuplicateItem(activeItemId)}
-            className="btn-outline btn-sm text-xs flex items-center gap-1"
-            title={t('duplicate_item')}
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t('duplicate_item')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onAddItem}
-            className="btn-primary btn-sm text-xs flex items-center gap-1 font-semibold"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t('add_item')}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onAddItem}
+          className="btn-primary btn-sm text-xs flex items-center gap-1 font-semibold"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>{t('add_item')}</span>
+        </button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="space-y-1.5">
         {items.map((item, idx) => {
           const calc = itemResults[idx];
           const isActive = item.id === activeItemId;
           const label = item.name.trim() || `${t('item_default_name')} #${idx + 1}`;
           const saleTotal = calc ? calc.pricing.totalSalePrice : 0;
+          const dimensions =
+            item.width.trim() && item.height.trim()
+              ? `${item.width.trim()}×${item.height.trim()} ${item.unit}`
+              : null;
+          const pieces = item.piecesSold.trim() ? `${item.piecesSold.trim()} un.` : null;
+          const metaText = [dimensions, pieces].filter(Boolean).join(' · ');
 
           return (
             <div
               key={item.id}
-              className={`group flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-all cursor-pointer ${
-                isActive
-                  ? 'border-[var(--accent-primary)] bg-blue-500/10 text-[var(--text-primary)] font-semibold shadow-sm'
-                  : 'border-[var(--border-color)] bg-[var(--bg-tertiary)]/50 text-[var(--text-secondary)] hover:border-[var(--text-muted)]'
-              }`}
+              role="button"
+              tabIndex={0}
+              aria-current={isActive ? 'true' : undefined}
               onClick={() => onSelectItem(item.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectItem(item.id);
+                }
+              }}
+              className={`group flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2 transition-all cursor-pointer select-none ${
+                isActive
+                  ? 'border-[var(--accent-primary)]/40 border-l-4 border-l-[var(--accent-primary)] bg-blue-500/10 text-[var(--text-primary)] shadow-sm'
+                  : 'border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 text-[var(--text-secondary)] hover:border-[var(--text-muted)]'
+              }`}
             >
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[10px] font-bold">
-                {idx + 1}
-              </span>
-              <span className="max-w-[160px] truncate">{label}</span>
-              <span className="tabular-nums text-[var(--accent-primary)] font-bold">
-                {formatCurrency(saleTotal)}
-              </span>
-              {items.length > 1 && (
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span
+                  className={`inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-full border text-xs font-bold ${
+                    isActive
+                      ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
+                      : 'bg-[var(--bg-secondary)] border-[var(--border-color)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {idx + 1}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold truncate">{label}</div>
+                  {metaText && (
+                    <div className="text-[11px] text-[var(--text-muted)] truncate">
+                      {metaText}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <span className="text-sm font-bold tabular-nums text-[var(--accent-primary)]">
+                  {formatCurrency(saleTotal)}
+                </span>
+
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onRemoveItem(item.id);
+                    onDuplicateItem(item.id);
                   }}
-                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10"
-                  title={t('remove_item')}
-                  aria-label={t('remove_item')}
+                  className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10 transition-colors"
+                  title={t('duplicate_item')}
+                  aria-label={t('duplicate_item')}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Copy className="w-4 h-4" />
                 </button>
-              )}
+
+                {items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveItem(item.id);
+                    }}
+                    className="p-2 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                    title={t('remove_item')}
+                    aria-label={t('remove_item')}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

@@ -761,7 +761,7 @@ export const App: React.FC = () => {
     setUnit(nextUnit);
     setDraft((prev) => ({
       ...prev,
-      items: prev.items.map((item) => (item.id === activeItem.id ? { ...item, unit: nextUnit } : item)),
+      items: prev.items.map((item) => ({ ...item, unit: nextUnit })),
     }));
   };
 

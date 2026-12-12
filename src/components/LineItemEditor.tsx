@@ -26,7 +26,6 @@ import type {
   RollMode,
   SheetBillingMode,
   SubstrateType,
-  UnitKey,
 } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import { UNITS } from '@/i18n';
@@ -36,6 +35,19 @@ import { RollNestingPreview } from './RollNestingPreview';
 import { SheetNestingPreview } from './SheetNestingPreview';
 import { QuantityTiersCard } from './QuantityTiersCard';
 import { HelpTip } from './HelpTip';
+
+const AREA_LOCALES: Record<Language, string> = {
+  pt: 'pt-PT',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  en: 'en-US',
+};
+
+const formatArea = (val: number, lang: Language): string =>
+  new Intl.NumberFormat(AREA_LOCALES[lang] ?? 'pt-PT', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
 
 interface LineItemEditorProps {
   item: LineItemInput;
@@ -221,14 +233,6 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     onApplyTierToast(quantity);
   };
 
-  const unitOptions: { value: UnitKey; label: string }[] = [
-    { value: 'metric', label: t('unit_metric') },
-    { value: 'cm', label: t('unit_cm') },
-    { value: 'mm', label: t('unit_mm') },
-    { value: 'inch', label: t('unit_inch') },
-    { value: 'feet', label: t('unit_feet') },
-  ];
-
   const selectedMachine = machines.find((m) => m.id === item.machineId);
   const activeRollNesting =
     item.substrateType === 'roll'
@@ -243,6 +247,8 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     item.substrateType === 'sheet' ? calc.costs.breakdown.sheet?.nesting ?? null : null;
   const activeSheetNestingName = calc.costs.breakdown.sheet?.name ?? '';
 
+  const effectivePrintedAreaM2 = calc.printedAreaM2 * (item.doubleSided ? 2 : 1);
+
   return (
     <div className="space-y-6">
       {/* 1. Item Specs */}
@@ -251,7 +257,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         icon={<Ruler className="w-4 h-4" />}
       >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          <div className="md:col-span-5">
+          <div className="md:col-span-6">
             <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_name">
               {t('item_name')}
             </label>
@@ -265,8 +271,8 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             />
           </div>
 
-          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-4">
+          <div className="md:col-span-6 grid grid-cols-2 gap-3">
+            <div>
               <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_width">
                 {unitMeta.label[lang]}
               </label>
@@ -280,7 +286,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                 className="w-full h-10 px-3 text-sm"
               />
             </div>
-            <div className="sm:col-span-4">
+            <div>
               <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_height">
                 {unitMeta.labelHeight[lang]}
               </label>
@@ -293,28 +299,6 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                 placeholder="0.00"
                 className="w-full h-10 px-3 text-sm"
               />
-            </div>
-            <div className="col-span-2 sm:col-span-4">
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="item_unit">
-                {t('measurement_unit')}
-              </label>
-              <div className="relative">
-                <select
-                  id="item_unit"
-                  value={item.unit}
-                  onChange={(e) => handleField('unit', e.target.value as UnitKey)}
-                  className="w-full h-10 pl-3 pr-8 text-sm appearance-none cursor-pointer"
-                >
-                  {unitOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-[var(--text-secondary)]">
-                  <ChevronDown className="w-4 h-4" />
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -335,8 +319,14 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             />
           </div>
 
-          <div className="h-10 px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none min-w-0 flex-1">
+          <div
+            className={`h-10 px-3 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+              item.doubleSided
+                ? 'border-[var(--accent-primary)] bg-blue-500/10 text-[var(--accent-primary)]'
+                : 'border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-primary)]'
+            }`}
+          >
+            <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none min-w-0 flex-1">
               <input
                 type="checkbox"
                 checked={item.doubleSided}
@@ -349,11 +339,16 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           </div>
 
           <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
-            <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
-              {t('total_printed_area')}
+            <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-[var(--text-muted)]">
+              <span className="truncate">{t('total_printed_area')}</span>
+              {item.doubleSided && (
+                <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-[var(--accent-primary)] text-[9px] font-bold shrink-0">
+                  ×2
+                </span>
+              )}
             </div>
             <div className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
-              {calc.printedAreaM2.toFixed(3)} m²
+              {formatArea(effectivePrintedAreaM2, lang)} m²
             </div>
           </div>
 
@@ -363,7 +358,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               <HelpTip title={t('billed_roll_area')} text={t('help_billed_area')} />
             </div>
             <div className="text-sm font-bold text-[var(--accent-primary)] tabular-nums">
-              {calc.billedAreaM2.toFixed(3)} m²
+              {formatArea(calc.billedAreaM2, lang)} m²
             </div>
           </div>
         </div>

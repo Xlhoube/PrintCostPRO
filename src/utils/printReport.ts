@@ -118,10 +118,17 @@ export function buildReportHtml({
           const doubleBadge = item.doubleSided
             ? ` <span class="badge-2sided">${escapeHtml(t('double_sided'))}</span>`
             : '';
+          const safeArt = getSafeRasterLogoUrl(draft.items[index]?.artworkDataUrl);
+          const thumbHtml = safeArt
+            ? `<img src="${safeArt}" alt="${escapeHtml(itemTitle)}" style="width:40px;height:40px;object-fit:contain;border-radius:4px;border:1px solid #e2e8f0;background:#fff;flex-shrink:0;" />`
+            : '';
 
           return `<tr>
             <td>
-              <div class="item-title">${escapeHtml(itemTitle)}${doubleBadge}</div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                ${thumbHtml}
+                <div class="item-title">${escapeHtml(itemTitle)}${doubleBadge}</div>
+              </div>
             </td>
             <td class="text-right muted">${escapeHtml(dimsText)}</td>
             <td class="text-right">${item.piecesSold} ${escapeHtml(t('pieces_short'))}</td>
@@ -187,6 +194,11 @@ export function buildReportHtml({
             specs.push(`<li><strong>${escapeHtml(t('shipping_label'))}:</strong> ${escapeHtml(b.shipping.name)}</li>`);
           }
 
+          const safeArt = getSafeRasterLogoUrl(draft.items[index]?.artworkDataUrl);
+          const prodThumbHtml = safeArt
+            ? `<img src="${safeArt}" alt="${escapeHtml(itemTitle)}" style="width:72px;height:72px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;background:#fff;flex-shrink:0;" />`
+            : '';
+
           return `<div class="internal-item-card">
             <div class="internal-item-header">
               <span>#${index + 1} ${escapeHtml(itemTitle)} ${
@@ -194,12 +206,15 @@ export function buildReportHtml({
           }</span>
               <span>${escapeHtml(dimsText)} • <strong>${item.piecesSold} ${escapeHtml(t('pieces_short'))}</strong></span>
             </div>
-            <div style="padding: 10px 14px;">
-              ${
-                specs.length > 0
-                  ? `<ul style="margin: 0; padding-left: 18px; line-height: 1.65;">${specs.join('')}</ul>`
-                  : `<p class="muted small" style="margin: 0;">${escapeHtml(t('add_materials_prompt'))}</p>`
-              }
+            <div style="padding: 10px 14px; display: flex; align-items: flex-start; gap: 14px;">
+              ${prodThumbHtml}
+              <div style="flex: 1; min-width: 0;">
+                ${
+                  specs.length > 0
+                    ? `<ul style="margin: 0; padding-left: 18px; line-height: 1.65;">${specs.join('')}</ul>`
+                    : `<p class="muted small" style="margin: 0;">${escapeHtml(t('add_materials_prompt'))}</p>`
+                }
+              </div>
             </div>
           </div>`;
         })

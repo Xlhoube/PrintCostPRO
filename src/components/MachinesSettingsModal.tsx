@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu, Pencil, Sliders, Trash2, X } from 'lucide-react';
-import type { BusinessSettings, CurrencyCode, MachineProfile } from '@/types';
+import { BookOpen, Cpu, Pencil, Plus, Scissors, Search, Sliders, Trash2, X } from 'lucide-react';
+import type {
+  BusinessSettings,
+  CurrencyCode,
+  LiquidMaterial,
+  MachineCategory,
+  MachinePrintMode,
+  MachineProfile,
+} from '@/types';
+import {
+  MACHINE_BRANDS,
+  MACHINE_REFERENCE_LIBRARY,
+  type MachineBrand,
+  type MachineReferencePreset,
+} from '@/data/machineReferenceLibrary';
 import type { TranslatorFn } from '@/i18n';
 import { CURRENCIES } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
@@ -12,6 +25,7 @@ interface MachinesSettingsModalProps {
   onClose: () => void;
   machines: MachineProfile[];
   setMachines: React.Dispatch<React.SetStateAction<MachineProfile[]>>;
+  inks: LiquidMaterial[];
   businessSettings: BusinessSettings;
   setBusinessSettings: React.Dispatch<React.SetStateAction<BusinessSettings>>;
   onRequestConfirm: (message: string, onConfirm: () => void, danger?: boolean) => void;
@@ -22,20 +36,35 @@ interface MachinesSettingsModalProps {
 
 type ModalTab = 'machines' | 'settings';
 
+interface PrintModeFormItem {
+  id: string;
+  name: string;
+  speedM2PerHour: string;
+  inkMlPerM2: string;
+}
+
 interface MachineFormState {
   nome: string;
+  category: MachineCategory;
   hourlyCost: string;
   speedM2PerHour: string;
   setupMinutes: string;
+  defaultInkId: string;
   defaultInkMlPerM2: string;
+  defaultRollMarginMm: string;
+  printModes: PrintModeFormItem[];
 }
 
 const EMPTY_MACHINE_FORM: MachineFormState = {
   nome: '',
+  category: 'print',
   hourlyCost: '',
   speedM2PerHour: '',
   setupMinutes: '10',
+  defaultInkId: '',
   defaultInkMlPerM2: '12',
+  defaultRollMarginMm: '15',
+  printModes: [],
 };
 
 export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
@@ -43,6 +72,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
   onClose,
   machines,
   setMachines,
+  inks,
   businessSettings,
   setBusinessSettings,
   onRequestConfirm,
@@ -53,6 +83,10 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<ModalTab>('machines');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [machineForm, setMachineForm] = useState<MachineFormState>(EMPTY_MACHINE_FORM);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [librarySearch, setLibrarySearch] = useState('');
+  const [libraryCategory, setLibraryCategory] = useState<MachineCategory | 'ALL'>('ALL');
+  const [libraryBrand, setLibraryBrand] = useState<MachineBrand | 'ALL'>('ALL');
 
   const [overheadPct, setOverheadPct] = useState(String(businessSettings.overheadPercent));
   const [minOrder, setMinOrder] = useState(String(businessSettings.minimumOrderPrice));
@@ -68,6 +102,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
     } else {
       setEditingId(null);
       setMachineForm(EMPTY_MACHINE_FORM);
+      setShowLibrary(false);
     }
   }, [isOpen, businessSettings]);
 
@@ -84,14 +119,72 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
 
   const curSymbol = CURRENCIES[currency].symbol;
 
+  const filteredPresets = MACHINE_REFERENCE_LIBRARY.filter((preset) => {
+    if (libraryCategory !== 'ALL' && preset.category !== libraryCategory) return false;
+    if (libraryBrand !== 'ALL' && preset.brand !== libraryBrand) return false;
+    const q = librarySearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      preset.brand.toLowerCase().includes(q) ||
+      preset.model.toLowerCase().includes(q) ||
+      preset.technology.toLowerCase().includes(q)
+    );
+  });
+
+  const handleApplyPreset = (preset: MachineReferencePreset) => {
+    const techLower = preset.technology.toLowerCase();
+    const matchedInk =
+      preset.category === 'print'
+        ? inks.find((ink) => {
+            const inkName = ink.nome.toLowerCase();
+            if (techLower.includes('eco')) return inkName.includes('eco');
+            if (techLower.includes('uv')) return inkName.includes('uv');
+            if (techLower.includes('látex') || techLower.includes('latex')) {
+              return inkName.includes('látex') || inkName.includes('latex');
+            }
+            return inkName.includes(techLower);
+          }) ?? null
+        : null;
+
+    setEditingId(null);
+    setMachineForm({
+      nome: `${preset.brand} ${preset.model}`,
+      category: preset.category,
+      hourlyCost: String(preset.suggestedHourlyCost),
+      speedM2PerHour: String(preset.speedM2PerHour),
+      setupMinutes: String(preset.setupMinutes),
+      defaultInkId: matchedInk?.id ?? '',
+      defaultInkMlPerM2: preset.category === 'print' ? String(preset.defaultInkMlPerM2) : '',
+      defaultRollMarginMm: String(preset.defaultRollMarginMm),
+      printModes: preset.printModes.map((pm) => ({
+        id: createId('mode'),
+        name: pm.name,
+        speedM2PerHour: String(pm.speedM2PerHour),
+        inkMlPerM2:
+          preset.category === 'print' && pm.inkMlPerM2 !== undefined ? String(pm.inkMlPerM2) : '',
+      })),
+    });
+    setShowLibrary(false);
+    showToast(`${preset.brand} ${preset.model} carregada — ajusta o custo/h e guarda.`, 'info');
+  };
+
   const handleEditMachine = (m: MachineProfile) => {
     setEditingId(m.id);
     setMachineForm({
       nome: m.nome,
+      category: m.category ?? 'print',
       hourlyCost: String(m.hourlyCost),
       speedM2PerHour: String(m.speedM2PerHour),
       setupMinutes: String(m.setupMinutes),
+      defaultInkId: m.defaultInkId ?? '',
       defaultInkMlPerM2: m.defaultInkMlPerM2 !== undefined ? String(m.defaultInkMlPerM2) : '',
+      defaultRollMarginMm: m.defaultRollMarginMm !== undefined ? String(m.defaultRollMarginMm) : '',
+      printModes: (m.printModes ?? []).map((pm) => ({
+        id: pm.id,
+        name: pm.name,
+        speedM2PerHour: String(pm.speedM2PerHour),
+        inkMlPerM2: pm.inkMlPerM2 !== undefined ? String(pm.inkMlPerM2) : '',
+      })),
     });
   };
 
@@ -104,19 +197,48 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
     const defaultInk = machineForm.defaultInkMlPerM2.trim()
       ? parseNum(machineForm.defaultInkMlPerM2)
       : undefined;
+    const defaultRollMargin = machineForm.defaultRollMarginMm.trim()
+      ? parseNum(machineForm.defaultRollMarginMm)
+      : undefined;
 
-    if (!nome || hourlyCost < 0 || speedM2PerHour <= 0 || setupMinutes < 0) {
+    if (
+      !nome ||
+      hourlyCost < 0 ||
+      speedM2PerHour <= 0 ||
+      setupMinutes < 0 ||
+      (defaultRollMargin !== undefined && defaultRollMargin < 0)
+    ) {
       showToast(t('toast_validation_material'), 'error');
       return;
     }
 
+    const isCut = machineForm.category === 'cut';
+    const parsedModes: MachinePrintMode[] = machineForm.printModes
+      .map((pm) => {
+        const modeName = pm.name.trim();
+        const modeSpeed = parseNum(pm.speedM2PerHour);
+        const modeInk = !isCut && pm.inkMlPerM2.trim() ? parseNum(pm.inkMlPerM2) : undefined;
+        if (!modeName || modeSpeed <= 0) return null;
+        return {
+          id: pm.id || createId('mode'),
+          name: modeName,
+          speedM2PerHour: modeSpeed,
+          ...(modeInk && modeInk > 0 ? { inkMlPerM2: modeInk } : {}),
+        };
+      })
+      .filter((pm): pm is MachinePrintMode => pm !== null);
+
     const nextMachine: MachineProfile = {
       id: editingId ?? createId('mch'),
       nome,
+      category: machineForm.category,
       hourlyCost,
       speedM2PerHour,
       setupMinutes,
-      defaultInkMlPerM2: defaultInk && defaultInk > 0 ? defaultInk : undefined,
+      defaultInkId: !isCut ? machineForm.defaultInkId || undefined : undefined,
+      defaultInkMlPerM2: !isCut && defaultInk && defaultInk > 0 ? defaultInk : undefined,
+      defaultRollMarginMm: defaultRollMargin !== undefined ? defaultRollMargin : undefined,
+      printModes: parsedModes.length > 0 ? parsedModes : undefined,
     };
 
     if (editingId) {
@@ -218,6 +340,126 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
             <>
               <InfoBanner>{t('help_machines_intro')}</InfoBanner>
 
+              {/* Reference Equipment Library */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowLibrary((prev) => !prev)}
+                  className="btn-outline w-full text-xs font-semibold flex items-center justify-center gap-2 py-2.5"
+                >
+                  <BookOpen className="w-4 h-4 text-[var(--accent-primary)]" />
+                  <span>
+                    {showLibrary
+                      ? 'Fechar Biblioteca de Referência'
+                      : `Importar da Biblioteca de Referência (${MACHINE_REFERENCE_LIBRARY.length} modelos)`}
+                  </span>
+                </button>
+
+                {showLibrary && (
+                  <div className="p-3.5 bg-[var(--bg-secondary)] border border-[var(--accent-primary)]/30 rounded-xl space-y-3">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={librarySearch}
+                        onChange={(e) => setLibrarySearch(e.target.value)}
+                        placeholder="Pesquisar marca, modelo ou tecnologia (ex: Epson, Roland, UV)..."
+                        className="modal-input pl-8 text-xs"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 pb-1 border-b border-[var(--border-color)]/60">
+                      {(
+                        [
+                          { id: 'ALL', label: 'Todos os Tipos' },
+                          { id: 'print', label: 'Impressão' },
+                          { id: 'cut', label: 'Corte / CNC' },
+                        ] as const
+                      ).map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setLibraryCategory(cat.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                            libraryCategory === cat.id
+                              ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                              : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setLibraryBrand('ALL')}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                          libraryBrand === 'ALL'
+                            ? 'bg-[var(--accent-primary)] text-white'
+                            : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        Todas
+                      </button>
+                      {MACHINE_BRANDS.map((brand) => (
+                        <button
+                          key={brand}
+                          type="button"
+                          onClick={() => setLibraryBrand(brand)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                            libraryBrand === brand
+                              ? 'bg-[var(--accent-primary)] text-white'
+                              : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {brand}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                      {filteredPresets.length > 0 ? (
+                        filteredPresets.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handleApplyPreset(preset)}
+                            className="w-full text-left p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 hover:border-[var(--accent-primary)] hover:bg-blue-500/5 transition-all flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-bold text-[var(--text-primary)] truncate">
+                                  {preset.brand} {preset.model}
+                                </span>
+                                {preset.category === 'cut' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                                    Corte / CNC
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-[var(--text-muted)] flex flex-wrap gap-2 mt-0.5">
+                                <span>{preset.technology}</span>
+                                <span>• {preset.printModes.length} modos</span>
+                                <span>• Roletes {preset.defaultRollMarginMm} mm</span>
+                              </div>
+                            </div>
+                            <span className="text-xs font-bold text-[var(--accent-primary)] shrink-0 tabular-nums">
+                              {preset.speedM2PerHour} m²/h
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="text-center text-xs text-[var(--text-muted)] py-4">
+                          Nenhum equipamento encontrado.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <form
                 onSubmit={handleMachineSubmit}
                 className="p-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl space-y-4"
@@ -242,6 +484,38 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="sm:col-span-2">
+                    <span className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                      Tipo de Equipamento
+                    </span>
+                    <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setMachineForm((p) => ({ ...p, category: 'print' }))}
+                        className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
+                          machineForm.category === 'print'
+                            ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Cpu className="w-3.5 h-3.5" />
+                        <span>Impressão</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMachineForm((p) => ({ ...p, category: 'cut' }))}
+                        className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
+                          machineForm.category === 'cut'
+                            ? 'bg-amber-600 text-white shadow-xs'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Scissors className="w-3.5 h-3.5" />
+                        <span>Corte (Plotter / Mesa CNC)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_name">
                       {t('item_label_name')} *
                     </label>
@@ -249,7 +523,11 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       id="machine_name"
                       value={machineForm.nome}
                       onChange={(e) => setMachineForm((p) => ({ ...p, nome: e.target.value }))}
-                      placeholder="Ex: Impressora Eco-Solvente 1.60m"
+                      placeholder={
+                        machineForm.category === 'cut'
+                          ? 'Ex: Summa S3-160 / Zünd G3'
+                          : 'Ex: Impressora Eco-Solvente 1.60m'
+                      }
                       className="modal-input"
                       required
                     />
@@ -312,23 +590,186 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                     </p>
                   </div>
 
+                  {machineForm.category === 'print' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_default_ink_id">
+                          {t('ink')}
+                        </label>
+                        <select
+                          id="machine_default_ink_id"
+                          value={machineForm.defaultInkId}
+                          onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkId: e.target.value }))}
+                          className="modal-input cursor-pointer"
+                        >
+                          <option value="">{t('select_none')}</option>
+                          {inks.map((ink) => (
+                            <option key={ink.id} value={ink.id}>
+                              {ink.nome}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_default_ink">
+                          {t('machine_default_ink')}
+                        </label>
+                        <input
+                          id="machine_default_ink"
+                          value={machineForm.defaultInkMlPerM2}
+                          onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkMlPerM2: e.target.value }))}
+                          placeholder="12"
+                          type="text"
+                          inputMode="decimal"
+                          className="modal-input"
+                        />
+                        <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                          {t('help_machine_default_ink')}
+                        </p>
+                      </div>
+                    </>
+                  )}
+
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_default_ink">
-                      {t('machine_default_ink')}
+                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_roll_margin">
+                      {t('roll_margin_mm')}
                     </label>
                     <input
-                      id="machine_default_ink"
-                      value={machineForm.defaultInkMlPerM2}
-                      onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkMlPerM2: e.target.value }))}
-                      placeholder="12"
+                      id="machine_roll_margin"
+                      value={machineForm.defaultRollMarginMm}
+                      onChange={(e) => setMachineForm((p) => ({ ...p, defaultRollMarginMm: e.target.value }))}
+                      placeholder="15"
                       type="text"
                       inputMode="decimal"
                       className="modal-input"
                     />
                     <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {t('help_machine_default_ink')}
+                      {t('help_roll_margin')}
                     </p>
                   </div>
+                </div>
+
+                {/* Print Modes (Passes / Quality) */}
+                <div className="pt-3 border-t border-[var(--border-color)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-[var(--text-primary)]">
+                        {machineForm.category === 'cut'
+                          ? 'Modos de Corte / Ferramenta'
+                          : 'Modos de Impressão (Passagens / Qualidade)'}
+                      </span>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {machineForm.category === 'cut'
+                          ? 'Ex: Kiss-Cut (Vinil), Faca Tangencial (PVC), Fresagem (Dibond/Acrílico).'
+                          : 'Ex: 4 Pass / Draft (rápido), 8 Pass / Normal, 12 Pass / Fine (lento).'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMachineForm((p) => ({
+                          ...p,
+                          printModes: [
+                            ...p.printModes,
+                            { id: createId('mode'), name: '', speedM2PerHour: '', inkMlPerM2: '' },
+                          ],
+                        }))
+                      }
+                      className="btn-outline btn-sm text-xs flex items-center gap-1 shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Adicionar modo</span>
+                    </button>
+                  </div>
+
+                  {machineForm.printModes.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-12 gap-2 text-[11px] font-semibold text-[var(--text-secondary)] px-0.5">
+                        <div className={machineForm.category === 'cut' ? 'col-span-8' : 'col-span-5'}>
+                          {machineForm.category === 'cut' ? 'Modo / Ferramenta' : 'Modo / Perfil'}
+                        </div>
+                        <div className="col-span-3">Velocidade (m²/h)</div>
+                        {machineForm.category === 'print' && <div className="col-span-3">Tinta (ml/m²)</div>}
+                        <div className="col-span-1" />
+                      </div>
+                      {machineForm.printModes.map((pm, idx) => (
+                        <div key={pm.id} className="grid grid-cols-12 gap-2 items-center">
+                          <div className={machineForm.category === 'cut' ? 'col-span-8' : 'col-span-5'}>
+                            <input
+                              type="text"
+                              value={pm.name}
+                              onChange={(e) =>
+                                setMachineForm((p) => ({
+                                  ...p,
+                                  printModes: p.printModes.map((x, i) =>
+                                    i === idx ? { ...x, name: e.target.value } : x
+                                  ),
+                                }))
+                              }
+                              placeholder={
+                                machineForm.category === 'cut'
+                                  ? 'Ex: Fresagem Dibond / Corte Contorno'
+                                  : 'Ex: 8 Pass — Vinil'
+                              }
+                              className="modal-input text-xs"
+                            />
+                          </div>
+                          <div className="col-span-3">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={pm.speedM2PerHour}
+                              onChange={(e) =>
+                                setMachineForm((p) => ({
+                                  ...p,
+                                  printModes: p.printModes.map((x, i) =>
+                                    i === idx ? { ...x, speedM2PerHour: e.target.value } : x
+                                  ),
+                                }))
+                              }
+                              placeholder="m²/h"
+                              className="modal-input text-xs"
+                            />
+                          </div>
+                          {machineForm.category === 'print' && (
+                            <div className="col-span-3">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={pm.inkMlPerM2}
+                                onChange={(e) =>
+                                  setMachineForm((p) => ({
+                                    ...p,
+                                    printModes: p.printModes.map((x, i) =>
+                                      i === idx ? { ...x, inkMlPerM2: e.target.value } : x
+                                    ),
+                                  }))
+                                }
+                                placeholder="ml/m² (opc.)"
+                                className="modal-input text-xs"
+                              />
+                            </div>
+                          )}
+                          <div className="col-span-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMachineForm((p) => ({
+                                  ...p,
+                                  printModes: p.printModes.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10"
+                              aria-label={t('delete_action')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <button type="submit" className="btn-primary w-full text-sm font-semibold">
@@ -344,7 +785,14 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       className="flex justify-between items-center gap-3 p-3.5 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl text-sm"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-[var(--text-primary)] truncate">{m.nome}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-[var(--text-primary)] truncate">{m.nome}</span>
+                          {m.category === 'cut' && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                              Corte / CNC
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-[var(--text-muted)] mt-0.5 flex flex-wrap gap-3">
                           <span>
                             {curSymbol}
@@ -352,7 +800,20 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                           </span>
                           <span>{m.speedM2PerHour} m²/h</span>
                           <span>Setup: {m.setupMinutes} min</span>
-                          {m.defaultInkMlPerM2 && <span>{m.defaultInkMlPerM2} ml/m²</span>}
+                          {m.category !== 'cut' && m.defaultInkId && (
+                            <span>{inks.find((ink) => ink.id === m.defaultInkId)?.nome ?? ''}</span>
+                          )}
+                          {m.category !== 'cut' && m.defaultInkMlPerM2 && (
+                            <span>{m.defaultInkMlPerM2} ml/m²</span>
+                          )}
+                          {m.defaultRollMarginMm !== undefined && (
+                            <span>Roletes: {m.defaultRollMarginMm} mm/lado</span>
+                          )}
+                          {m.printModes && m.printModes.length > 0 && (
+                            <span>
+                              Modos: {m.printModes.map((pm) => `${pm.name} (${pm.speedM2PerHour} m²/h)`).join(' · ')}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">

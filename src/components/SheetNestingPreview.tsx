@@ -7,6 +7,10 @@ interface SheetNestingPreviewProps {
   nesting: SheetNestingResult;
   piecesSold: number;
   materialName: string;
+  artworkDataUrl?: string;
+  quoteItems?: Array<{ id: string; label: string }>;
+  activeItemId?: string;
+  onSelectItem?: (id: string) => void;
   t: TranslatorFn;
 }
 
@@ -14,6 +18,10 @@ export const SheetNestingPreview: React.FC<SheetNestingPreviewProps> = ({
   nesting,
   piecesSold,
   materialName,
+  artworkDataUrl,
+  quoteItems,
+  activeItemId,
+  onSelectItem,
   t,
 }) => {
   if (nesting.sheetWidthM <= 0 || nesting.sheetHeightM <= 0) return null;
@@ -58,19 +66,57 @@ export const SheetNestingPreview: React.FC<SheetNestingPreviewProps> = ({
       const y = offsetY + marginPx + r * (nesting.itemH + nesting.gapM) * scale;
       const w = Math.max(4, nesting.itemW * scale);
       const h = Math.max(4, nesting.itemH * scale);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const clipId = `sheet-piece-clip-${r}-${c}`;
+      const imgW = nesting.rotated ? h : w;
+      const imgH = nesting.rotated ? w : h;
+
       cells.push(
-        <rect
-          key={`${r}-${c}`}
-          x={x}
-          y={y}
-          width={w}
-          height={h}
-          rx={2}
-          fill="#8b5cf6"
-          fillOpacity={0.82}
-          stroke="#6d28d9"
-          strokeWidth={1}
-        />
+        <g key={`${r}-${c}`}>
+          {artworkDataUrl && w >= 10 && h >= 10 ? (
+            <>
+              <defs>
+                <clipPath id={clipId}>
+                  <rect x={x} y={y} width={w} height={h} rx={2} />
+                </clipPath>
+              </defs>
+              <rect x={x} y={y} width={w} height={h} rx={2} fill="#ffffff" />
+              <image
+                href={artworkDataUrl}
+                x={cx - imgW / 2}
+                y={cy - imgH / 2}
+                width={imgW}
+                height={imgH}
+                preserveAspectRatio="xMidYMid slice"
+                transform={nesting.rotated ? `rotate(90 ${cx} ${cy})` : undefined}
+                clipPath={`url(#${clipId})`}
+              />
+              <rect
+                x={x}
+                y={y}
+                width={w}
+                height={h}
+                rx={2}
+                fill="none"
+                stroke="#6d28d9"
+                strokeWidth={1}
+              />
+            </>
+          ) : (
+            <rect
+              x={x}
+              y={y}
+              width={w}
+              height={h}
+              rx={2}
+              fill="#8b5cf6"
+              fillOpacity={0.82}
+              stroke="#6d28d9"
+              strokeWidth={1}
+            />
+          )}
+        </g>
       );
       count++;
     }
@@ -83,16 +129,32 @@ export const SheetNestingPreview: React.FC<SheetNestingPreviewProps> = ({
           <span>{t('sheet_nesting_title')}</span>
           <span className="font-normal text-[var(--text-muted)]">({materialName})</span>
         </div>
-        <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-            nesting.rotated
-              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-              : 'bg-purple-500/15 text-purple-600 dark:text-purple-400'
-          }`}
-        >
-          {nesting.rotated && <RotateCw className="w-3 h-3" />}
-          {nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {quoteItems && quoteItems.length > 1 && onSelectItem && (
+            <select
+              value={activeItemId ?? quoteItems[0].id}
+              onChange={(e) => onSelectItem(e.target.value)}
+              aria-label={t('quote_items_title')}
+              className="h-7 pl-2 pr-6 text-xs bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg cursor-pointer max-w-[180px]"
+            >
+              {quoteItems.map((qi, i) => (
+                <option key={qi.id} value={qi.id}>
+                  #{i + 1} {qi.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+              nesting.rotated
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : 'bg-purple-500/15 text-purple-600 dark:text-purple-400'
+            }`}
+          >
+            {nesting.rotated && <RotateCw className="w-3 h-3" />}
+            {nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')}
+          </span>
+        </div>
       </div>
 
       <div className="w-full overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] p-2">

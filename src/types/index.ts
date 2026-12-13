@@ -201,13 +201,26 @@ export interface LogisticsCatalog {
   packaging: PackagingOption[];
 }
 
+export type MachineCategory = 'print' | 'cut';
+
+export interface MachinePrintMode {
+  id: string;
+  name: string;
+  speedM2PerHour: number;
+  inkMlPerM2?: number;
+}
+
 export interface MachineProfile {
   id: string;
   nome: string;
+  category?: MachineCategory;
   hourlyCost: number;
   speedM2PerHour: number;
   setupMinutes: number;
+  defaultInkId?: string;
   defaultInkMlPerM2?: number;
+  defaultRollMarginMm?: number;
+  printModes?: MachinePrintMode[];
 }
 
 export interface BusinessSettings {
@@ -318,6 +331,11 @@ export interface LineItemInput {
   doubleSided: boolean;
 
   machineId: string;
+  machineModeId?: string;
+  cutterMachineId?: string;
+  cutterModeId?: string;
+  artworkDataUrl?: string;
+  artworkFileName?: string;
 
   inkId: string;
   inkMode: InkMode;
@@ -339,7 +357,7 @@ export interface LineItemInput {
 
   salePrice: string;
   unitSalePrice: string;
-  priceSource: 'total' | 'unit';
+  priceSource: 'total' | 'unit' | 'margin';
   desiredMargin: string;
 }
 
@@ -427,6 +445,17 @@ export interface LineItemBreakdown {
   finishings: FinishingBreakdownItem[];
   extras: ExtraBreakdownItem[];
   machine: {
+    machineId: string;
+    name: string;
+    hourlyCost: number;
+    speedM2PerHour: number;
+    setupMinutes: number;
+    printHours: number;
+    setupHours: number;
+    totalHours: number;
+    totalCost: number;
+  } | null;
+  cutter?: {
     machineId: string;
     name: string;
     hourlyCost: number;

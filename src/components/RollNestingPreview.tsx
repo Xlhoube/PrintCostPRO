@@ -7,6 +7,10 @@ interface RollNestingPreviewProps {
   nesting: NestingResult;
   piecesSold: number;
   materialName: string;
+  artworkDataUrl?: string;
+  quoteItems?: Array<{ id: string; label: string }>;
+  activeItemId?: string;
+  onSelectItem?: (id: string) => void;
   t: TranslatorFn;
 }
 
@@ -14,6 +18,10 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
   nesting,
   piecesSold,
   materialName,
+  artworkDataUrl,
+  quoteItems,
+  activeItemId,
+  onSelectItem,
   t,
 }) => {
   if (nesting.rollWidthM <= 0) return null;
@@ -38,42 +46,111 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
   // Render an intuitive horizontal roll schematic (roll width on Y axis, linear length on X axis)
   const MAX_VIS_ROWS = 5;
   const visibleRows = Math.min(nesting.rows, MAX_VIS_ROWS);
-  const svgWidth = 420;
-  const svgHeight = 156;
-  const padX = 12;
-  const padY = 12;
-  const rollDrawH = svgHeight - padY * 2;
+  const svgWidth = 440;
+  const svgHeight = 178;
+  const padLeft = 58;
+  const padRight = 14;
+  const padTop = 10;
+  const padBottom = 28;
+  const rollDrawH = svgHeight - padTop - padBottom;
   const scaleY = rollDrawH / nesting.rollWidthM;
   const marginPx = nesting.sideMarginM * scaleY;
 
   const shownLinearLengthM =
     visibleRows * nesting.itemAlongM + Math.max(0, visibleRows - 1) * nesting.gapM;
-  const maxDrawW = svgWidth - padX * 2;
+  const maxDrawW = svgWidth - padLeft - padRight;
   const scaleX = Math.min(scaleY, maxDrawW / Math.max(shownLinearLengthM, 0.01));
   const rollDrawW = Math.max(80, Math.min(maxDrawW, shownLinearLengthM * scaleX));
+
+  const usedAcrossM =
+    nesting.piecesAcross * nesting.itemAcrossM + Math.max(0, nesting.piecesAcross - 1) * nesting.gapM;
+  const unusedWidthM = Math.max(0, nesting.usableWidthM - usedAcrossM);
+  const usedAcrossPx = usedAcrossM * scaleY;
+  const unusedPx = unusedWidthM * scaleY;
 
   const cells: React.ReactNode[] = [];
   let renderedCount = 0;
   for (let r = 0; r < visibleRows; r++) {
     for (let c = 0; c < nesting.piecesAcross; c++) {
       if (renderedCount >= piecesSold) break;
-      const x = padX + r * (nesting.itemAlongM + nesting.gapM) * scaleX;
-      const y = padY + marginPx + c * (nesting.itemAcrossM + nesting.gapM) * scaleY;
+      const x = padLeft + r * (nesting.itemAlongM + nesting.gapM) * scaleX;
+      const y = padTop + marginPx + c * (nesting.itemAcrossM + nesting.gapM) * scaleY;
       const w = Math.max(4, nesting.itemAlongM * scaleX);
       const h = Math.max(4, nesting.itemAcrossM * scaleY);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const iconScale = Math.min(1.2, Math.max(0.55, Math.min(w, h) / 26));
+      const clipId = `roll-piece-clip-${r}-${c}`;
+      const imgW = nesting.rotated ? h : w;
+      const imgH = nesting.rotated ? w : h;
+
       cells.push(
-        <rect
-          key={`${r}-${c}`}
-          x={x}
-          y={y}
-          width={w}
-          height={h}
-          rx={2}
-          fill="#3b82f6"
-          fillOpacity={0.82}
-          stroke="#1d4ed8"
-          strokeWidth={1}
-        />
+        <g key={`${r}-${c}`}>
+          {artworkDataUrl && w >= 10 && h >= 10 ? (
+            <>
+              <defs>
+                <clipPath id={clipId}>
+                  <rect x={x} y={y} width={w} height={h} rx={2} />
+                </clipPath>
+              </defs>
+              <rect x={x} y={y} width={w} height={h} rx={2} fill="#ffffff" />
+              <image
+                href={artworkDataUrl}
+                x={cx - imgW / 2}
+                y={cy - imgH / 2}
+                width={imgW}
+                height={imgH}
+                preserveAspectRatio="xMidYMid slice"
+                transform={nesting.rotated ? `rotate(90 ${cx} ${cy})` : undefined}
+                clipPath={`url(#${clipId})`}
+              />
+              <rect
+                x={x}
+                y={y}
+                width={w}
+                height={h}
+                rx={2}
+                fill="none"
+                stroke="#1d4ed8"
+                strokeWidth={1}
+              />
+            </>
+          ) : (
+            <>
+              <rect
+                x={x}
+                y={y}
+                width={w}
+                height={h}
+                rx={2}
+                fill="#3b82f6"
+                fillOpacity={0.82}
+                stroke="#1d4ed8"
+                strokeWidth={1}
+              />
+              {w >= 14 && h >= 14 && (
+                <g
+                  transform={`translate(${cx}, ${cy}) rotate(${nesting.rotated ? 90 : 0}) scale(${iconScale})`}
+                  pointerEvents="none"
+                >
+                  <path
+                    d="M 0 -7 L 4.5 -2 L 1.6 -2 L 1.6 4.5 L -1.6 4.5 L -1.6 -2 L -4.5 -2 Z"
+                    fill="rgba(255,255,255,0.92)"
+                  />
+                  <line
+                    x1={-5}
+                    y1={7}
+                    x2={5}
+                    y2={7}
+                    stroke="rgba(255,255,255,0.92)"
+                    strokeWidth={1.6}
+                    strokeLinecap="round"
+                  />
+                </g>
+              )}
+            </>
+          )}
+        </g>
       );
       renderedCount++;
     }
@@ -88,29 +165,148 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
           <span>{t('nesting_title')}</span>
           <span className="font-normal text-[var(--text-muted)]">({materialName})</span>
         </div>
-        <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-            nesting.rotated
-              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-              : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-          }`}
-        >
-          {nesting.rotated && <RotateCw className="w-3 h-3" />}
-          {nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')}
+        <div className="flex flex-wrap items-center gap-2">
+          {quoteItems && quoteItems.length > 1 && onSelectItem && (
+            <select
+              value={activeItemId ?? quoteItems[0].id}
+              onChange={(e) => onSelectItem(e.target.value)}
+              aria-label={t('quote_items_title')}
+              className="h-7 pl-2 pr-6 text-xs bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg cursor-pointer max-w-[180px]"
+            >
+              {quoteItems.map((qi, i) => (
+                <option key={qi.id} value={qi.id}>
+                  #{i + 1} {qi.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+              nesting.rotated
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+            }`}
+          >
+            {nesting.rotated && <RotateCw className="w-3 h-3" />}
+            {nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)] bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg px-3 py-1.5">
+        <span>
+          Rolo <strong>{nesting.rollWidthM.toFixed(2).replace('.', ',')} m</strong> → Útil{' '}
+          <strong className="text-[var(--accent-primary)]">
+            {nesting.usableWidthM.toFixed(2).replace('.', ',')} m
+          </strong>
+        </span>
+        <span className="text-[var(--text-muted)]">
+          (roletes: {Math.round(nesting.sideMarginM * 1000)} mm/lado)
         </span>
       </div>
 
       <div className="w-full overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] p-2">
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="w-full h-36"
+          className="w-full h-44"
           role="img"
           aria-label={t('nesting_title')}
         >
+          <defs>
+            <marker
+              id="nesting-arrow"
+              markerWidth="6"
+              markerHeight="6"
+              refX="5"
+              refY="3"
+              orient="auto"
+            >
+              <path d="M 0 0 L 6 3 L 0 6 z" fill="#3b82f6" />
+            </marker>
+          </defs>
+
+          {/* Roll Width Orientation (Y Axis) */}
+          <line
+            x1={25}
+            y1={padTop}
+            x2={25}
+            y2={padTop + rollDrawH}
+            stroke="#64748b"
+            strokeWidth={1}
+          />
+          <line
+            x1={22}
+            y1={padTop}
+            x2={28}
+            y2={padTop}
+            stroke="#64748b"
+            strokeWidth={1}
+          />
+          <line
+            x1={22}
+            y1={padTop + rollDrawH}
+            x2={28}
+            y2={padTop + rollDrawH}
+            stroke="#64748b"
+            strokeWidth={1}
+          />
+          <text
+            x={12}
+            y={padTop + rollDrawH / 2}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            transform={`rotate(-90 12 ${padTop + rollDrawH / 2})`}
+            fontSize="9.5"
+            fontWeight="600"
+            fill="#64748b"
+          >
+            Largura {nesting.rollWidthM.toFixed(2).replace('.', ',')} m
+          </text>
+
+          {/* Printer Housing & Printhead Carriage */}
+          <rect
+            x={padLeft - 22}
+            y={padTop - 4}
+            width={18}
+            height={rollDrawH + 8}
+            rx={3}
+            fill="#1e293b"
+            stroke="#475569"
+            strokeWidth={1}
+          />
+          <line
+            x1={padLeft - 6}
+            y1={padTop}
+            x2={padLeft - 6}
+            y2={padTop + rollDrawH}
+            stroke="#0f172a"
+            strokeWidth={1.5}
+          />
+          <rect
+            x={padLeft - 18}
+            y={padTop + rollDrawH * 0.18}
+            width={8}
+            height={18}
+            rx={2}
+            fill="#3b82f6"
+          />
+          <text
+            x={padLeft - 13}
+            y={padTop + rollDrawH * 0.68}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            transform={`rotate(-90 ${padLeft - 13} ${padTop + rollDrawH * 0.68})`}
+            fontSize="7.5"
+            fontWeight="700"
+            fill="#cbd5e1"
+          >
+            Impressora
+          </text>
+
           {/* Roll Background */}
           <rect
-            x={padX}
-            y={padY}
+            x={padLeft}
+            y={padTop}
             width={rollDrawW}
             height={rollDrawH}
             rx={4}
@@ -119,31 +315,119 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             stroke="#94a3b8"
             strokeDasharray="4 3"
           />
-          {/* Usable width lines */}
+          {/* Usable width roller margins */}
+          {marginPx > 0.5 && (
+            <>
+              <rect
+                x={padLeft}
+                y={padTop}
+                width={rollDrawW}
+                height={marginPx}
+                fill="#f59e0b"
+                fillOpacity={0.28}
+              />
+              <rect
+                x={padLeft}
+                y={padTop + rollDrawH - marginPx}
+                width={rollDrawW}
+                height={marginPx}
+                fill="#f59e0b"
+                fillOpacity={0.28}
+              />
+            </>
+          )}
           {marginPx > 1 && (
             <>
               <line
-                x1={padX}
-                y1={padY + marginPx}
-                x2={padX + rollDrawW}
-                y2={padY + marginPx}
+                x1={padLeft}
+                y1={padTop + marginPx}
+                x2={padLeft + rollDrawW}
+                y2={padTop + marginPx}
                 stroke="#f59e0b"
                 strokeWidth={0.9}
                 strokeDasharray="3 3"
               />
               <line
-                x1={padX}
-                y1={padY + rollDrawH - marginPx}
-                x2={padX + rollDrawW}
-                y2={padY + rollDrawH - marginPx}
+                x1={padLeft}
+                y1={padTop + rollDrawH - marginPx}
+                x2={padLeft + rollDrawW}
+                y2={padTop + rollDrawH - marginPx}
                 stroke="#f59e0b"
                 strokeWidth={0.9}
                 strokeDasharray="3 3"
               />
             </>
           )}
+
+          {/* Unused (non-printed) roll width */}
+          {unusedWidthM > 0.005 && unusedPx > 3 && (
+            <g pointerEvents="none">
+              <rect
+                x={padLeft}
+                y={padTop + marginPx + usedAcrossPx}
+                width={rollDrawW}
+                height={unusedPx}
+                fill="#ef4444"
+                fillOpacity={0.12}
+                stroke="#ef4444"
+                strokeOpacity={0.45}
+                strokeWidth={0.8}
+                strokeDasharray="3 3"
+              />
+              {unusedPx >= 13 && (
+                <text
+                  x={padLeft + rollDrawW / 2}
+                  y={padTop + marginPx + usedAcrossPx + unusedPx / 2}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize="8.5"
+                  fontWeight="600"
+                  fill="#dc2626"
+                >
+                  Não impresso: {unusedWidthM.toFixed(2).replace('.', ',')} m
+                </text>
+              )}
+            </g>
+          )}
           {cells}
+
+          {/* Roll Feed Direction (X Axis) */}
+          <line
+            x1={padLeft}
+            y1={padTop + rollDrawH + 11}
+            x2={padLeft + rollDrawW}
+            y2={padTop + rollDrawH + 11}
+            stroke="#3b82f6"
+            strokeWidth={1.3}
+            markerEnd="url(#nesting-arrow)"
+          />
+          <text
+            x={padLeft + rollDrawW / 2}
+            y={padTop + rollDrawH + 23}
+            textAnchor="middle"
+            fontSize="9.5"
+            fontWeight="600"
+            fill="#3b82f6"
+          >
+            Avanço do rolo ({nesting.linearMeters.toFixed(2).replace('.', ',')} m) →
+          </text>
         </svg>
+        {(nesting.sideMarginM > 0 || unusedWidthM > 0.005) && (
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-[var(--text-muted)] mt-1.5 pt-1.5 border-t border-[var(--border-color)]/60">
+            {nesting.sideMarginM > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-2.5 rounded-xs bg-amber-500/35 border border-amber-500 inline-block" />
+                <span>Margem roletes ({Math.round(nesting.sideMarginM * 1000)} mm/lado)</span>
+              </span>
+            )}
+            {unusedWidthM > 0.005 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-2.5 rounded-xs bg-red-500/15 border border-red-500/60 border-dashed inline-block" />
+                <span>Largura não impressa ({unusedWidthM.toFixed(2).replace('.', ',')} m)</span>
+              </span>
+            )}
+          </div>
+        )}
         {remainingPieces > 0 && (
           <div className="text-[11px] text-center text-[var(--text-muted)] font-medium mt-1">
             {t('nesting_more_pieces', { n: remainingPieces })}

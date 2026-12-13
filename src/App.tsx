@@ -428,6 +428,31 @@ export const App: React.FC = () => {
     onConfirm: () => {},
   });
 
+  const hasOpenModal =
+    isMaterialsModalOpen ||
+    isShippingModalOpen ||
+    isMachinesModalOpen ||
+    isCompanyModalOpen ||
+    isBillingModalOpen ||
+    isTeamModalOpen ||
+    isSupportModalOpen ||
+    isWhatsNewModalOpen ||
+    confirmState.isOpen;
+
+  useEffect(() => {
+    if (hasOpenModal) {
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    };
+  }, [hasOpenModal]);
+
   const pwa = usePwa(() => {
     showToast(t('toast_pwa_installed'), 'success');
   });
@@ -1651,6 +1676,11 @@ export const App: React.FC = () => {
                     item={activeItem}
                     itemIndex={activeItemIndex}
                     calc={activeItemCalc}
+                    quoteItems={draft.items.map((it, i) => ({
+                      id: it.id,
+                      label: it.name.trim() || `${t('item_default_name')} #${i + 1}`,
+                    }))}
+                    onSelectItem={setActiveItemId}
                     materials={materials}
                     logistics={logistics}
                     machines={machines}
@@ -1817,6 +1847,7 @@ export const App: React.FC = () => {
               onClose={() => setIsMachinesModalOpen(false)}
               machines={machines}
               setMachines={setMachines}
+              inks={materials.tinta}
               businessSettings={businessSettings}
               setBusinessSettings={setBusinessSettings}
               onRequestConfirm={requestConfirm}

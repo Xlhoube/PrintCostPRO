@@ -338,30 +338,65 @@ export function calculateLineItem(
   }
   const costExtras = extrasBreakdown.reduce((sum, e) => sum + e.totalCost, 0);
 
-  // Machine cost
+  // Machine cost (Printer + Cutter/CNC)
   const machineMat = machines.find((m) => m.id === item.machineId);
-  let costMachine = 0;
+  let costPrinter = 0;
   let machineBreakdown: LineItemCalculation['costs']['breakdown']['machine'] = null;
   if (machineMat) {
+    const selectedMode = machineMat.printModes?.find((pm) => pm.id === item.machineModeId);
+    const effectiveSpeed =
+      selectedMode && selectedMode.speedM2PerHour > 0
+        ? selectedMode.speedM2PerHour
+        : machineMat.speedM2PerHour;
     const printHours =
-      machineMat.speedM2PerHour > 0
-        ? (printedAreaM2 * facesMultiplier) / machineMat.speedM2PerHour
+      effectiveSpeed > 0
+        ? (printedAreaM2 * facesMultiplier) / effectiveSpeed
         : 0;
     const setupHours = Math.max(0, machineMat.setupMinutes) / 60;
     const totalHours = printHours + setupHours;
-    costMachine = totalHours * Math.max(0, machineMat.hourlyCost);
+    costPrinter = totalHours * Math.max(0, machineMat.hourlyCost);
     machineBreakdown = {
       machineId: machineMat.id,
       name: machineMat.nome,
       hourlyCost: Math.max(0, machineMat.hourlyCost),
-      speedM2PerHour: machineMat.speedM2PerHour,
+      speedM2PerHour: effectiveSpeed,
       setupMinutes: Math.max(0, machineMat.setupMinutes),
       printHours,
       setupHours,
       totalHours,
-      totalCost: costMachine,
+      totalCost: costPrinter,
     };
   }
+
+  const cutterMat = item.cutterMachineId
+    ? machines.find((m) => m.id === item.cutterMachineId)
+    : undefined;
+  let costCutter = 0;
+  let cutterBreakdown: LineItemCalculation['costs']['breakdown']['cutter'] = null;
+  if (cutterMat) {
+    const selectedCutterMode = cutterMat.printModes?.find((pm) => pm.id === item.cutterModeId);
+    const effectiveCutterSpeed =
+      selectedCutterMode && selectedCutterMode.speedM2PerHour > 0
+        ? selectedCutterMode.speedM2PerHour
+        : cutterMat.speedM2PerHour;
+    const cutHours = effectiveCutterSpeed > 0 ? printedAreaM2 / effectiveCutterSpeed : 0;
+    const cutterSetupHours = Math.max(0, cutterMat.setupMinutes) / 60;
+    const cutterTotalHours = cutHours + cutterSetupHours;
+    costCutter = cutterTotalHours * Math.max(0, cutterMat.hourlyCost);
+    cutterBreakdown = {
+      machineId: cutterMat.id,
+      name: cutterMat.nome,
+      hourlyCost: Math.max(0, cutterMat.hourlyCost),
+      speedM2PerHour: effectiveCutterSpeed,
+      setupMinutes: Math.max(0, cutterMat.setupMinutes),
+      printHours: cutHours,
+      setupHours: cutterSetupHours,
+      totalHours: cutterTotalHours,
+      totalCost: costCutter,
+    };
+  }
+
+  const costMachine = costPrinter + costCutter;
 
   // Labor
   const laborTime = parseNonNegative(item.laborTime);
@@ -402,20 +437,6 @@ export function calculateLineItem(
   const totalCost = directCost + costOverhead;
   const costPerPiece = totalCost / piecesSold;
 
-  let totalSalePrice = 0;
-  let unitSalePrice = 0;
-  if (item.priceSource === 'unit') {
-    unitSalePrice = parseNonNegative(item.unitSalePrice);
-    totalSalePrice = unitSalePrice * piecesSold;
-  } else {
-    totalSalePrice = parseNonNegative(item.salePrice);
-    unitSalePrice = totalSalePrice / piecesSold;
-  }
-
-  const totalProfit = totalSalePrice - totalCost;
-  const unitProfit = totalProfit / piecesSold;
-  const margin = totalSalePrice > 0 ? (totalProfit / totalSalePrice) * 100 : 0;
-
   const desiredMargin = parseNonNegative(item.desiredMargin);
   let suggestedTotalPrice = 0;
   let suggestedUnitPrice = 0;
@@ -427,6 +448,23 @@ export function calculateLineItem(
     suggestedTotalPrice = totalCost / (1 - desiredMargin / 100);
     suggestedUnitPrice = suggestedTotalPrice / piecesSold;
   }
+
+  let totalSalePrice = 0;
+  let unitSalePrice = 0;
+  if (item.priceSource === 'margin') {
+    totalSalePrice = suggestedTotalPrice;
+    unitSalePrice = suggestedUnitPrice;
+  } else if (item.priceSource === 'unit') {
+    unitSalePrice = parseNonNegative(item.unitSalePrice);
+    totalSalePrice = unitSalePrice * piecesSold;
+  } else {
+    totalSalePrice = parseNonNegative(item.salePrice);
+    unitSalePrice = totalSalePrice / piecesSold;
+  }
+
+  const totalProfit = totalSalePrice - totalCost;
+  const unitProfit = totalProfit / piecesSold;
+  const margin = totalSalePrice > 0 ? (totalProfit / totalSalePrice) * 100 : 0;
 
   const primaryBilledAreaM2 =
     substrateType === 'sheet' && sheetMat
@@ -517,6 +555,7 @@ export function calculateLineItem(
         finishings: finishingsBreakdown,
         extras: extrasBreakdown,
         machine: machineBreakdown,
+        cutter: cutterBreakdown,
         shipping: shippingMat
           ? {
               materialId: shippingMat.id,

@@ -1,17 +1,20 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   AlertCircle,
   Check,
   ChevronDown,
   Cpu,
   DollarSign,
+  ImagePlus,
   Lock,
   Package,
   Plus,
   Ruler,
+  Scissors,
   Settings,
   Trash2,
   Truck,
+  X,
 } from 'lucide-react';
 import type {
   BillingMode,
@@ -30,6 +33,7 @@ import type {
 import type { TranslatorFn } from '@/i18n';
 import { UNITS } from '@/i18n';
 import { parseNonNegative, parsePositiveInt } from '@/engine/numbers';
+import { compressLogoFile } from '@/utils/imageUpload';
 import { Card } from './Card';
 import { RollNestingPreview } from './RollNestingPreview';
 import { SheetNestingPreview } from './SheetNestingPreview';
@@ -67,6 +71,8 @@ interface LineItemEditorProps {
   formatCurrency: (val: number) => string;
   t: TranslatorFn;
   lang: Language;
+  quoteItems?: Array<{ id: string; label: string }>;
+  onSelectItem?: (id: string) => void;
 }
 
 const BillingModeToggle: React.FC<{
@@ -162,9 +168,26 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   formatCurrency,
   t,
   lang,
+  quoteItems,
+  onSelectItem,
 }) => {
   const unitMeta = UNITS[item.unit] ?? UNITS.metric;
   const piecesSold = parsePositiveInt(item.piecesSold, 1);
+  const artworkInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleArtworkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await compressLogoFile(file);
+    if (res.ok) {
+      onChange((prev) => ({
+        ...prev,
+        artworkDataUrl: res.dataUrl,
+        artworkFileName: file.name,
+      }));
+    }
+  };
 
   const handleField = <K extends keyof LineItemInput>(field: K, value: LineItemInput[K]) => {
     onChange((prev) => ({ ...prev, [field]: value }));
@@ -233,7 +256,69 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     onApplyTierToast(quantity);
   };
 
+  const printMachines = machines.filter((m) => (m.category ?? 'print') === 'print');
+  const cutMachines = machines.filter((m) => m.category === 'cut');
   const selectedMachine = machines.find((m) => m.id === item.machineId);
+  const selectedCutter = cutMachines.find((m) => m.id === item.cutterMachineId);
+  const selectedInk = materials.tinta.find((ink) => ink.id === item.inkId);
+
+  const handleMachineChange = (machineId: string) => {
+    const m = machines.find((x) => x.id === machineId);
+    const keyword = m?.nome.toLowerCase().split(' ')[1] ?? '';
+    const resolvedInkId = m
+      ? m.defaultInkId ||
+        (keyword
+          ? materials.tinta.find((ink) => ink.nome.toLowerCase().includes(keyword))?.id
+          : undefined) ||
+        materials.tinta[0]?.id ||
+        ''
+      : '';
+    const firstMode = m?.printModes?.[0];
+    const resolvedInkMl = firstMode?.inkMlPerM2 ?? m?.defaultInkMlPerM2;
+    onChange((prev) => ({
+      ...prev,
+      machineId,
+      machineModeId: firstMode?.id ?? '',
+      inkId: resolvedInkId,
+      ...(resolvedInkMl
+        ? { inkMode: 'ml_per_m2' as InkMode, inkValue: String(resolvedInkMl) }
+        : {}),
+      ...(m?.defaultRollMarginMm !== undefined
+        ? { rollMarginMm: String(m.defaultRollMarginMm) }
+        : {}),
+    }));
+  };
+
+  const handleMachineModeChange = (modeId: string) => {
+    const mode = selectedMachine?.printModes?.find((pm) => pm.id === modeId);
+    onChange((prev) => ({
+      ...prev,
+      machineModeId: modeId,
+      ...(mode?.inkMlPerM2
+        ? { inkMode: 'ml_per_m2' as InkMode, inkValue: String(mode.inkMlPerM2) }
+        : {}),
+    }));
+  };
+
+  const handleCutterChange = (cutterId: string) => {
+    const cutter = cutMachines.find((x) => x.id === cutterId);
+    const firstMode = cutter?.printModes?.[0];
+    onChange((prev) => ({
+      ...prev,
+      cutterMachineId: cutterId,
+      cutterModeId: firstMode?.id ?? '',
+      ...(!prev.machineId && cutter?.defaultRollMarginMm !== undefined
+        ? { rollMarginMm: String(cutter.defaultRollMarginMm) }
+        : {}),
+    }));
+  };
+
+  const handleCutterModeChange = (modeId: string) => {
+    onChange((prev) => ({
+      ...prev,
+      cutterModeId: modeId,
+    }));
+  };
   const activeRollNesting =
     item.substrateType === 'roll'
       ? calc.costs.breakdown.vinil?.nesting ?? calc.costs.breakdown.lamination?.nesting ?? null
@@ -362,6 +447,69 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Job Artwork / File Upload for Work Order & Nesting */}
+        <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3">
+          <input
+            ref={artworkInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleArtworkUpload}
+            className="hidden"
+          />
+          <div className="flex items-center gap-3 min-w-0">
+            {item.artworkDataUrl ? (
+              <>
+                <img
+                  src={item.artworkDataUrl}
+                  alt={item.artworkFileName || item.name || 'Arte'}
+                  className="w-10 h-10 object-contain rounded-lg border border-[var(--border-color)] bg-white shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                    {item.artworkFileName || 'Arte carregada'}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    Visível no nesting e na Folha de Obra
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                <ImagePlus className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
+                <span>Arte / Ficheiro do Trabalho (Folha de Obra &amp; Nesting)</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => artworkInputRef.current?.click()}
+              className="btn-outline btn-sm text-xs flex items-center gap-1.5"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{item.artworkDataUrl ? 'Trocar' : 'Carregar imagem (PNG, JPG, WebP)'}</span>
+            </button>
+            {item.artworkDataUrl && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChange((prev) => ({
+                    ...prev,
+                    artworkDataUrl: undefined,
+                    artworkFileName: undefined,
+                  }))
+                }
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                title={t('remove_item')}
+                aria-label="Remover arte"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
       </Card>
 
       {/* 2. Materials, Rigid Sheets, Machine, Finishings & Nesting */}
@@ -442,50 +590,111 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           />
 
           <SelectById
-            id="selected_ink"
-            label={t('ink')}
-            value={item.inkId}
-            onChange={(val) => handleField('inkId', val)}
-            options={materials.tinta}
+            id="selected_machine"
+            label={t('machine_select')}
+            value={item.machineId}
+            onChange={handleMachineChange}
+            options={printMachines}
             emptyLabel={t('select_none')}
           />
 
           <SelectById
-            id="selected_machine"
-            label={t('machine_select')}
-            value={item.machineId}
-            onChange={(val) => handleField('machineId', val)}
-            options={machines}
+            id="selected_cutter"
+            label="Corte / CNC (Opcional)"
+            value={item.cutterMachineId ?? ''}
+            onChange={handleCutterChange}
+            options={cutMachines}
             emptyLabel={t('select_none')}
           />
         </div>
 
         {selectedMachine && (
-          <div className="mt-3 px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="mt-3 px-3.5 py-2.5 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2.5 text-xs">
             <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-              <Cpu className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <Cpu className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
               <span>
-                <strong>{selectedMachine.nome}</strong> •{' '}
+                <strong>{selectedMachine.nome}</strong>
+                {selectedInk ? ` • ${selectedInk.nome}` : ''} •{' '}
                 {calc.costs.breakdown.machine
                   ? `${Math.round(calc.costs.breakdown.machine.totalHours * 60)} min`
                   : ''}{' '}
-                • <strong className="text-[var(--text-primary)]">{formatCurrency(calc.costs.machine)}</strong>
+                •{' '}
+                <strong className="text-[var(--text-primary)]">
+                  {formatCurrency(calc.costs.breakdown.machine?.totalCost ?? 0)}
+                </strong>
               </span>
             </div>
-            {selectedMachine.defaultInkMlPerM2 && (
-              <button
-                type="button"
-                onClick={() =>
-                  onChange((prev) => ({
-                    ...prev,
-                    inkMode: 'ml_per_m2',
-                    inkValue: String(selectedMachine.defaultInkMlPerM2),
-                  }))
-                }
-                className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline"
-              >
-                {t('apply_machine_ink', { ml: selectedMachine.defaultInkMlPerM2 })}
-              </button>
+
+            {selectedMachine.printModes && selectedMachine.printModes.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="selected_machine_mode" className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  Modo:
+                </label>
+                <select
+                  id="selected_machine_mode"
+                  value={
+                    selectedMachine.printModes.some((pm) => pm.id === item.machineModeId)
+                      ? item.machineModeId
+                      : ''
+                  }
+                  onChange={(e) => handleMachineModeChange(e.target.value)}
+                  className="h-8 pl-2.5 pr-7 text-xs bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg cursor-pointer"
+                >
+                  <option value="">
+                    Padrão ({selectedMachine.speedM2PerHour} m²/h)
+                  </option>
+                  {selectedMachine.printModes.map((pm) => (
+                    <option key={pm.id} value={pm.id}>
+                      {pm.name} ({pm.speedM2PerHour} m²/h)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {selectedCutter && (
+          <div className="mt-2.5 px-3.5 py-2.5 rounded-lg bg-amber-500/5 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+              <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                <strong>{selectedCutter.nome}</strong> •{' '}
+                {calc.costs.breakdown.cutter
+                  ? `${Math.round(calc.costs.breakdown.cutter.totalHours * 60)} min`
+                  : ''}{' '}
+                •{' '}
+                <strong className="text-[var(--text-primary)]">
+                  {formatCurrency(calc.costs.breakdown.cutter?.totalCost ?? 0)}
+                </strong>
+              </span>
+            </div>
+
+            {selectedCutter.printModes && selectedCutter.printModes.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="selected_cutter_mode" className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  Modo:
+                </label>
+                <select
+                  id="selected_cutter_mode"
+                  value={
+                    selectedCutter.printModes.some((pm) => pm.id === item.cutterModeId)
+                      ? item.cutterModeId
+                      : ''
+                  }
+                  onChange={(e) => handleCutterModeChange(e.target.value)}
+                  className="h-8 pl-2.5 pr-7 text-xs bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg cursor-pointer"
+                >
+                  <option value="">
+                    Padrão ({selectedCutter.speedM2PerHour} m²/h)
+                  </option>
+                  {selectedCutter.printModes.map((pm) => (
+                    <option key={pm.id} value={pm.id}>
+                      {pm.name} ({pm.speedM2PerHour} m²/h)
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
           </div>
         )}
@@ -622,6 +831,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               nesting={activeRollNesting}
               piecesSold={piecesSold}
               materialName={activeRollNestingName}
+              artworkDataUrl={item.artworkDataUrl}
+              quoteItems={quoteItems}
+              activeItemId={item.id}
+              onSelectItem={onSelectItem}
               t={t}
             />
           )}
@@ -631,6 +844,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               nesting={activeSheetNesting}
               piecesSold={piecesSold}
               materialName={activeSheetNestingName}
+              artworkDataUrl={item.artworkDataUrl}
+              quoteItems={quoteItems}
+              activeItemId={item.id}
+              onSelectItem={onSelectItem}
               t={t}
             />
           )}
@@ -978,54 +1195,138 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
       </Card>
 
       {/* 4. Item Pricing & Quantity Tiers */}
-      <Card title={t('item_pricing_title')} icon={<DollarSign className="w-4 h-4" />}>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-          <div>
-            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="unit_sale_price">
-              {t('unit_price')} ({currencySymbol})
-            </label>
-            <input
-              id="unit_sale_price"
-              type="text"
-              inputMode="decimal"
-              value={item.unitSalePrice}
-              onChange={(e) => handleUnitPriceChange(e.target.value)}
-              placeholder="0.00"
-              className="w-full h-10 px-3 text-sm font-bold"
-            />
+      <Card
+        title={t('item_pricing_title')}
+        icon={<DollarSign className="w-4 h-4" />}
+        action={
+          <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  priceSource: 'total',
+                  ...(prev.salePrice.trim() === '' && calc.pricing.totalSalePrice > 0
+                    ? {
+                        salePrice: calc.pricing.totalSalePrice.toFixed(2),
+                        unitSalePrice: calc.pricing.unitSalePrice.toFixed(2),
+                      }
+                    : {}),
+                }))
+              }
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                item.priceSource !== 'margin'
+                  ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Valor Fixo ({currencySymbol})
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  priceSource: 'margin',
+                }))
+              }
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                item.priceSource === 'margin'
+                  ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Por Margem (%)
+            </button>
           </div>
+        }
+      >
+        {item.priceSource === 'margin' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div>
+              <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="desired_margin">
+                <span>{t('target_margin_pct')}</span>
+                <HelpTip title={t('target_margin_pct')} text={t('help_target_margin')} />
+              </label>
+              <input
+                id="desired_margin"
+                type="text"
+                inputMode="decimal"
+                value={item.desiredMargin}
+                onChange={(e) => handleField('desiredMargin', e.target.value)}
+                placeholder="40"
+                className="w-full h-10 px-3 text-sm font-bold border-[var(--accent-primary)]"
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="total_sale_price">
-              {t('total_price_for')} {piecesSold} {t('units_word')} ({currencySymbol})
-            </label>
-            <input
-              id="total_sale_price"
-              type="text"
-              inputMode="decimal"
-              value={item.salePrice}
-              onChange={(e) => handleTotalPriceChange(e.target.value)}
-              placeholder="0.00"
-              className="w-full h-10 px-3 text-sm font-bold"
-            />
-          </div>
+            <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
+              <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                {t('unit_price')} ({currencySymbol})
+              </div>
+              <div className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+                {formatCurrency(calc.pricing.unitSalePrice)}
+              </div>
+            </div>
 
-          <div>
-            <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="desired_margin">
-              <span>{t('target_margin_pct')}</span>
-              <HelpTip title={t('target_margin_pct')} text={t('help_target_margin')} />
-            </label>
-            <input
-              id="desired_margin"
-              type="text"
-              inputMode="decimal"
-              value={item.desiredMargin}
-              onChange={(e) => handleField('desiredMargin', e.target.value)}
-              placeholder="40"
-              className="w-full h-10 px-3 text-sm"
-            />
+            <div className="px-3.5 py-2 rounded-lg bg-blue-500/5 border border-blue-500/20">
+              <div className="text-[10px] font-bold uppercase text-[var(--accent-primary)]">
+                {t('total_price_for')} {piecesSold} {t('units_word')}
+              </div>
+              <div className="text-sm font-bold text-[var(--accent-primary)] tabular-nums">
+                {formatCurrency(calc.pricing.totalSalePrice)}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="unit_sale_price">
+                {t('unit_price')} ({currencySymbol})
+              </label>
+              <input
+                id="unit_sale_price"
+                type="text"
+                inputMode="decimal"
+                value={item.unitSalePrice}
+                onChange={(e) => handleUnitPriceChange(e.target.value)}
+                placeholder="0.00"
+                className="w-full h-10 px-3 text-sm font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5" htmlFor="total_sale_price">
+                {t('total_price_for')} {piecesSold} {t('units_word')} ({currencySymbol})
+              </label>
+              <input
+                id="total_sale_price"
+                type="text"
+                inputMode="decimal"
+                value={item.salePrice}
+                onChange={(e) => handleTotalPriceChange(e.target.value)}
+                placeholder="0.00"
+                className="w-full h-10 px-3 text-sm font-bold"
+              />
+            </div>
+
+            <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/60 border border-[var(--border-color)]">
+              <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                {t('real_margin')}
+              </div>
+              <div
+                className={`text-sm font-bold tabular-nums ${
+                  calc.pricing.margin < 0
+                    ? 'text-red-500'
+                    : calc.pricing.margin < 25
+                    ? 'text-amber-500'
+                    : 'text-emerald-500'
+                }`}
+              >
+                {calc.pricing.margin.toFixed(1)}%
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-4">
@@ -1061,6 +1362,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               <span>{t('margin_under_100_error')}</span>
             </div>
           ) : (
+            item.priceSource !== 'margin' &&
             calc.pricing.suggestedTotalPrice > 0 && (
               <div className="flex items-center gap-2.5">
                 <span className="text-[var(--text-secondary)]">

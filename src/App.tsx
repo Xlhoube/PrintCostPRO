@@ -1670,35 +1670,36 @@ export const App: React.FC = () => {
                     onRemoveItem={handleRemoveItem}
                     formatCurrency={formatCurrency}
                     t={t}
-                  />
-
-                  <LineItemEditor
-                    item={activeItem}
-                    itemIndex={activeItemIndex}
-                    calc={activeItemCalc}
-                    quoteItems={draft.items.map((it, i) => ({
-                      id: it.id,
-                      label: it.name.trim() || `${t('item_default_name')} #${i + 1}`,
-                    }))}
-                    onSelectItem={setActiveItemId}
-                    materials={materials}
-                    logistics={logistics}
-                    machines={machines}
-                    businessSettings={businessSettings}
-                    onChange={handleUpdateActiveItem}
-                    onApplyTierToast={(qty) => showToast(t('tiers_applied_toast', { q: qty }), 'success')}
-                    onOpenMaterialsModal={() => setIsMaterialsModalOpen(true)}
-                    onOpenShippingModal={() => setIsShippingModalOpen(true)}
-                    quantityTiersAllowed={entitlements.quantityTiers}
-                    onUpgradeRequest={() => setIsBillingModalOpen(true)}
-                    currencySymbol={curSymbol}
-                    formatCurrency={formatCurrency}
-                    t={t}
-                    lang={lang}
+                    renderActiveItem={() => (
+                      <LineItemEditor
+                        item={activeItem}
+                        itemIndex={activeItemIndex}
+                        calc={activeItemCalc}
+                        quoteItems={draft.items.map((it, i) => ({
+                          id: it.id,
+                          label: it.name.trim() || `${t('item_default_name')} #${i + 1}`,
+                        }))}
+                        onSelectItem={setActiveItemId}
+                        materials={materials}
+                        logistics={logistics}
+                        machines={machines}
+                        businessSettings={businessSettings}
+                        onChange={handleUpdateActiveItem}
+                        onApplyTierToast={(qty) => showToast(t('tiers_applied_toast', { q: qty }), 'success')}
+                        onOpenMaterialsModal={() => setIsMaterialsModalOpen(true)}
+                        onOpenShippingModal={() => setIsShippingModalOpen(true)}
+                        quantityTiersAllowed={entitlements.quantityTiers}
+                        onUpgradeRequest={() => setIsBillingModalOpen(true)}
+                        currencySymbol={curSymbol}
+                        formatCurrency={formatCurrency}
+                        t={t}
+                        lang={lang}
+                      />
+                    )}
                   />
                 </div>
 
-                <div className="lg:col-span-1">
+                <div className="lg:col-span-1 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:pr-1">
                   <FinancialSidebar
                     draft={draft}
                     result={quoteResult}

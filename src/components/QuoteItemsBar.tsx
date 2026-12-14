@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, Layers, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Layers, Plus, Trash2 } from 'lucide-react';
 import type { LineItemCalculation, LineItemInput } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 
@@ -12,6 +12,7 @@ interface QuoteItemsBarProps {
   onDuplicateItem: (id: string) => void;
   onRemoveItem: (id: string) => void;
   formatCurrency: (val: number) => string;
+  renderActiveItem?: (item: LineItemInput, index: number) => React.ReactNode;
   t: TranslatorFn;
 }
 
@@ -24,6 +25,7 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
   onDuplicateItem,
   onRemoveItem,
   formatCurrency,
+  renderActiveItem,
   t,
 }) => {
   return (
@@ -62,76 +64,101 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
           return (
             <div
               key={item.id}
-              role="button"
-              tabIndex={0}
-              aria-current={isActive ? 'true' : undefined}
-              onClick={() => onSelectItem(item.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onSelectItem(item.id);
-                }
-              }}
-              className={`group flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2 transition-all cursor-pointer select-none ${
+              className={`rounded-xl border transition-all overflow-hidden ${
                 isActive
-                  ? 'border-[var(--accent-primary)]/40 border-l-4 border-l-[var(--accent-primary)] bg-blue-500/10 text-[var(--text-primary)] shadow-sm'
-                  : 'border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 text-[var(--text-secondary)] hover:border-[var(--text-muted)]'
+                  ? 'border-[var(--accent-primary)]/50 shadow-sm bg-[var(--bg-secondary)]'
+                  : 'border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 hover:border-[var(--text-muted)]'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <span
-                  className={`inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-full border text-xs font-bold ${
-                    isActive
-                      ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
-                      : 'bg-[var(--bg-secondary)] border-[var(--border-color)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {idx + 1}
-                </span>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={isActive}
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => onSelectItem(item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectItem(item.id);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-2.5 px-3 py-2.5 transition-colors cursor-pointer select-none ${
+                  isActive
+                    ? 'border-l-4 border-l-[var(--accent-primary)] bg-blue-500/10 text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span
+                    className={`inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-full border text-xs font-bold ${
+                      isActive
+                        ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
+                        : 'bg-[var(--bg-secondary)] border-[var(--border-color)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold truncate">{label}</div>
-                  {metaText && (
-                    <div className="text-[11px] text-[var(--text-muted)] truncate">
-                      {metaText}
-                    </div>
-                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold truncate">{label}</div>
+                    {metaText && (
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {metaText}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <span className="text-sm font-bold tabular-nums text-[var(--accent-primary)]">
-                  {formatCurrency(saleTotal)}
-                </span>
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <span className="text-sm font-bold tabular-nums text-[var(--accent-primary)]">
+                    {formatCurrency(saleTotal)}
+                  </span>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDuplicateItem(item.id);
-                  }}
-                  className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10 transition-colors"
-                  title={t('duplicate_item')}
-                  aria-label={t('duplicate_item')}
-                >
-                  <Copy className="w-4 h-4" />
-                </button>
-
-                {items.length > 1 && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onRemoveItem(item.id);
+                      onDuplicateItem(item.id);
                     }}
-                    className="p-2 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                    title={t('remove_item')}
-                    aria-label={t('remove_item')}
+                    className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10 transition-colors"
+                    title={t('duplicate_item')}
+                    aria-label={t('duplicate_item')}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Copy className="w-4 h-4" />
                   </button>
-                )}
+
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveItem(item.id);
+                      }}
+                      className="p-2 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                      title={t('remove_item')}
+                      aria-label={t('remove_item')}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {renderActiveItem && (
+                    <span className="text-[var(--text-muted)] pl-0.5">
+                      {isActive ? (
+                        <ChevronUp className="w-4 h-4 text-[var(--accent-primary)]" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {isActive && renderActiveItem && (
+                <div className="border-t border-[var(--border-color)] p-3 sm:p-4 bg-[var(--bg-primary)]/40">
+                  {renderActiveItem(item, idx)}
+                </div>
+              )}
             </div>
           );
         })}

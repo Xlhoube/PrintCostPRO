@@ -510,23 +510,23 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             )}
           </div>
         </div>
-      </Card>
 
-      {/* 2. Materials, Rigid Sheets, Machine, Finishings & Nesting */}
-      <Card
-        title={t('materials_title')}
-        icon={<Package className="w-4 h-4" />}
-        action={
-          <button
-            type="button"
-            onClick={onOpenMaterialsModal}
-            className="text-xs text-[var(--accent-primary)] hover:underline font-semibold flex items-center gap-1"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            <span>{t('manage_inventory')}</span>
-          </button>
-        }
-      >
+        {/* 2. Materials, Rigid Sheets, Machine, Finishings & Nesting (Unified inside Article Card) */}
+        <div className="mt-6 pt-6 border-t-2 border-[var(--border-color)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Package className="w-4 h-4 text-[var(--accent-primary)]" />
+              <span>{t('materials_title')}</span>
+            </h3>
+            <button
+              type="button"
+              onClick={onOpenMaterialsModal}
+              className="text-xs text-[var(--accent-primary)] hover:underline font-semibold flex items-center gap-1"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>{t('manage_inventory')}</span>
+            </button>
+          </div>
         {/* Substrate Type Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-[var(--border-color)]">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
@@ -1074,6 +1074,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             <Plus className="w-3.5 h-3.5" />
             <span>{t('add_extra')}</span>
           </button>
+        </div>
         </div>
       </Card>
 

@@ -56,7 +56,7 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
   const profitPositive = result.totalProfit >= 0;
 
   return (
-    <div className="space-y-6 lg:sticky lg:top-6">
+    <div className="space-y-6">
       <Card
         title={t('quote_summary_title')}
         icon={<Wallet className="w-4 h-4" />}

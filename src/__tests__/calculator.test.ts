@@ -247,4 +247,61 @@ describe('calculateLineItem & calculateQuote v2', () => {
     expect(quote.totalSalePrice).toBeCloseTo(90, 5);
     expect(quote.belowMinimumOrder).toBe(true);
   });
+
+  it('calculates ink dynamically from selected printer and print mode (supports decimal rates like 0.33 ml/m2)', () => {
+    const machines: MachineProfile[] = [
+      {
+        id: 'm_epson',
+        nome: 'Epson SC-S40600',
+        hourlyCost: 18,
+        speedM2PerHour: 16.6,
+        setupMinutes: 10,
+        defaultInkMlPerM2: 0.5,
+        printModes: [
+          { id: 'mode_6pass', name: '6 Pass', speedM2PerHour: 16.6, inkMlPerM2: 0.33 },
+          { id: 'mode_8pass', name: '8 Pass', speedM2PerHour: 10.5, inkMlPerM2: 0.65 },
+        ],
+      },
+    ];
+
+    const item = createDefaultLineItem('metric', 'Epson 1x1m');
+    item.width = '1';
+    item.height = '1';
+    item.piecesSold = '1';
+    item.inkId = 'i1'; // €0.10/ml
+    item.inkMode = 'machine';
+    item.inkValue = '12'; // must be ignored when printer mode defines inkMlPerM2
+    item.machineId = 'm_epson';
+    item.machineModeId = 'mode_6pass';
+
+    const resSingle = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    expect(resSingle.totalInkMl).toBeCloseTo(0.33, 5);
+    expect(resSingle.costs.ink).toBeCloseTo(0.033, 5);
+
+    item.doubleSided = true;
+    const resDouble = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    expect(resDouble.totalInkMl).toBeCloseTo(0.66, 5);
+
+    // Switching print mode updates ink dynamically without touching item.inkValue
+    item.doubleSided = false;
+    item.machineModeId = 'mode_8pass';
+    const resModeSwitch = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    expect(resModeSwitch.totalInkMl).toBeCloseTo(0.65, 5);
+
+    // Clearing print mode falls back to machine.defaultInkMlPerM2
+    item.machineModeId = '';
+    const resDefault = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    expect(resDefault.totalInkMl).toBeCloseTo(0.5, 5);
+
+    // Updating the printer config directly updates quote ink cost
+    const updatedMachines: MachineProfile[] = [
+      {
+        ...machines[0],
+        defaultInkMlPerM2: 0.8,
+      },
+    ];
+    const resUpdatedMachine = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, updatedMachines);
+    expect(resUpdatedMachine.totalInkMl).toBeCloseTo(0.8, 5);
+    expect(resUpdatedMachine.costs.ink).toBeCloseTo(0.08, 5);
+  });
 });

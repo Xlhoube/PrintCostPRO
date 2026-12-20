@@ -279,8 +279,13 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
       machineId,
       machineModeId: firstMode?.id ?? '',
       inkId: resolvedInkId,
-      ...(resolvedInkMl
-        ? { inkMode: 'ml_per_m2' as InkMode, inkValue: String(resolvedInkMl) }
+      inkMode: m
+        ? ('machine' as InkMode)
+        : prev.inkMode === 'machine'
+        ? ('ml_per_m2' as InkMode)
+        : prev.inkMode,
+      ...(resolvedInkMl !== undefined && resolvedInkMl > 0
+        ? { inkValue: String(resolvedInkMl) }
         : {}),
       ...(m?.defaultRollMarginMm !== undefined
         ? { rollMarginMm: String(m.defaultRollMarginMm) }
@@ -290,11 +295,12 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
   const handleMachineModeChange = (modeId: string) => {
     const mode = selectedMachine?.printModes?.find((pm) => pm.id === modeId);
+    const nextInkMl = mode?.inkMlPerM2 ?? selectedMachine?.defaultInkMlPerM2;
     onChange((prev) => ({
       ...prev,
       machineModeId: modeId,
-      ...(mode?.inkMlPerM2
-        ? { inkMode: 'ml_per_m2' as InkMode, inkValue: String(mode.inkMlPerM2) }
+      ...(nextInkMl !== undefined && nextInkMl > 0
+        ? { inkValue: String(nextInkMl) }
         : {}),
     }));
   };
@@ -839,55 +845,100 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         </div>
 
         {/* Ink Consumption Controls */}
-        <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              <span>{t('ink_consumption')}</span>
-              <HelpTip title={t('ink_consumption')} text={t('help_ink_consumption')} />
-            </span>
-            <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => handleField('inkMode', 'ml_per_m2' as InkMode)}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                  item.inkMode === 'ml_per_m2'
-                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t('ink_mode_ml_m2')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleField('inkMode', 'total_ml' as InkMode)}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                  item.inkMode === 'total_ml'
-                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t('ink_mode_total_ml')}
-              </button>
-            </div>
-          </div>
+        {(() => {
+          const activePrintMode = selectedMachine?.printModes?.find(
+            (pm) => pm.id === item.machineModeId
+          );
+          const printerInkRate = activePrintMode?.inkMlPerM2 ?? selectedMachine?.defaultInkMlPerM2;
+          const usingPrinterMode = item.inkMode === 'machine' && Boolean(selectedMachine);
+          const hasPrinterRate = printerInkRate !== undefined && printerInkRate > 0;
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-            <input
-              type="text"
-              inputMode="decimal"
-              value={item.inkValue}
-              onChange={(e) => handleField('inkValue', e.target.value)}
-              placeholder={item.inkMode === 'ml_per_m2' ? '12 ml/m²' : '0 ml'}
-              className="w-full h-10 px-3 text-sm"
-            />
-            <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex justify-between items-center text-xs">
-              <span className="text-[var(--text-secondary)] font-medium">{t('ink_total_computed')}:</span>
-              <span className="font-bold text-[var(--text-primary)] tabular-nums">
-                {calc.totalInkMl.toFixed(1)} ml
-              </span>
+          return (
+            <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span>{t('ink_consumption')}</span>
+                  <HelpTip title={t('ink_consumption')} text={t('help_ink_consumption')} />
+                </span>
+                <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/70 p-0.5 text-xs">
+                  {selectedMachine && (
+                    <button
+                      type="button"
+                      onClick={() => handleField('inkMode', 'machine' as InkMode)}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                        item.inkMode === 'machine'
+                          ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {t('ink_mode_machine')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleField('inkMode', 'ml_per_m2' as InkMode)}
+                    className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                      item.inkMode === 'ml_per_m2' || (item.inkMode === 'machine' && !selectedMachine)
+                        ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {t('ink_mode_ml_m2')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleField('inkMode', 'total_ml' as InkMode)}
+                    className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                      item.inkMode === 'total_ml'
+                        ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {t('ink_mode_total_ml')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                {usingPrinterMode && selectedMachine ? (
+                  <div className="px-3.5 py-2 rounded-lg border border-blue-500/25 bg-blue-500/5 text-xs flex flex-wrap items-center justify-between gap-2 min-h-10">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[var(--text-primary)] truncate">
+                        {selectedMachine.nome} •{' '}
+                        {activePrintMode ? activePrintMode.name : t('machine_print_mode_default')}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        {hasPrinterRate
+                          ? t('ink_from_printer_label')
+                          : t('ink_machine_not_configured')}
+                      </div>
+                    </div>
+                    {hasPrinterRate && (
+                      <span className="font-bold text-[var(--accent-primary)] tabular-nums whitespace-nowrap">
+                        {printerInkRate} ml/m²
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={item.inkValue}
+                    onChange={(e) => handleField('inkValue', e.target.value)}
+                    placeholder={item.inkMode === 'total_ml' ? '0 ml' : '12 ml/m²'}
+                    className="w-full h-10 px-3 text-sm"
+                  />
+                )}
+                <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex justify-between items-center text-xs min-h-10">
+                  <span className="text-[var(--text-secondary)] font-medium">{t('ink_total_computed')}:</span>
+                  <span className="font-bold text-[var(--text-primary)] tabular-nums">
+                    {calc.totalInkMl.toFixed(2)} ml
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Finishings */}
         <div className="mt-5 pt-4 border-t border-[var(--border-color)]">

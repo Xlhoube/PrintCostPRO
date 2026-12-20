@@ -136,7 +136,7 @@ export type BillingMode = 'per_job' | 'per_unit';
 export type RollMode = 'roll_nesting' | 'net_area';
 export type SubstrateType = 'roll' | 'sheet';
 export type SheetBillingMode = 'full_sheet' | 'fractional_sheet' | 'net_area';
-export type InkMode = 'total_ml' | 'ml_per_m2';
+export type InkMode = 'machine' | 'total_ml' | 'ml_per_m2';
 export type QuoteStatus = 'draft' | 'sent' | 'approved' | 'production' | 'completed' | 'rejected';
 
 export type FinishingCalcMode =

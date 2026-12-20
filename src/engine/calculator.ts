@@ -252,10 +252,20 @@ export function calculateLineItem(
     facesMultiplier
   );
 
+  const machineMat = machines.find((m) => m.id === item.machineId);
+  const selectedMachineMode = machineMat?.printModes?.find((pm) => pm.id === item.machineModeId);
+  const machineInkMlPerM2 = selectedMachineMode?.inkMlPerM2 ?? machineMat?.defaultInkMlPerM2;
+
   const inkMat = materials.tinta.find((m) => m.id === item.inkId);
   const inkRawValue = parseNonNegative(item.inkValue);
   const totalInkMl =
-    item.inkMode === 'ml_per_m2' ? printedAreaM2 * facesMultiplier * inkRawValue : inkRawValue;
+    item.inkMode === 'machine'
+      ? printedAreaM2 *
+        facesMultiplier *
+        (machineInkMlPerM2 !== undefined && machineInkMlPerM2 > 0 ? machineInkMlPerM2 : inkRawValue)
+      : item.inkMode === 'ml_per_m2'
+      ? printedAreaM2 * facesMultiplier * inkRawValue
+      : inkRawValue;
   const discountedInkPrice = inkMat ? getDiscountedPrice(inkMat.preco, inkMat.discount) : 0;
   const pricePerMl = inkMat && inkMat.ml > 0 ? discountedInkPrice / inkMat.ml : 0;
   const costInk = inkMat ? totalInkMl * pricePerMl : 0;
@@ -339,11 +349,10 @@ export function calculateLineItem(
   const costExtras = extrasBreakdown.reduce((sum, e) => sum + e.totalCost, 0);
 
   // Machine cost (Printer + Cutter/CNC)
-  const machineMat = machines.find((m) => m.id === item.machineId);
   let costPrinter = 0;
   let machineBreakdown: LineItemCalculation['costs']['breakdown']['machine'] = null;
   if (machineMat) {
-    const selectedMode = machineMat.printModes?.find((pm) => pm.id === item.machineModeId);
+    const selectedMode = selectedMachineMode;
     const effectiveSpeed =
       selectedMode && selectedMode.speedM2PerHour > 0
         ? selectedMode.speedM2PerHour

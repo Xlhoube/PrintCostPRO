@@ -3,6 +3,7 @@ import { BookOpen, Cpu, Pencil, Plus, Scissors, Search, Sliders, Trash2, X } fro
 import type {
   BusinessSettings,
   CurrencyCode,
+  InkTechnology,
   LiquidMaterial,
   MachineCategory,
   MachineInkChannel,
@@ -54,9 +55,31 @@ interface InkChannelFormItem {
   defaultMlPerM2: string;
 }
 
+const INK_TECHNOLOGIES: InkTechnology[] = [
+  'eco_solvent',
+  'latex',
+  'uv',
+  'sublimation',
+  'aqueous',
+  'dtf',
+  'other',
+];
+
+function inferInkTechnology(techStr: string): InkTechnology {
+  const s = techStr.toLowerCase();
+  if (s.includes('látex') || s.includes('latex')) return 'latex';
+  if (s.includes('uv')) return 'uv';
+  if (s.includes('sublima')) return 'sublimation';
+  if (s.includes('água') || s.includes('agua') || s.includes('pigment')) return 'aqueous';
+  if (s.includes('dtf') || s.includes('têxtil') || s.includes('textil')) return 'dtf';
+  if (s.includes('solvente') || s.includes('solvent')) return 'eco_solvent';
+  return 'other';
+}
+
 interface MachineFormState {
   nome: string;
   category: MachineCategory;
+  inkTechnology: InkTechnology;
   hourlyCost: string;
   speedM2PerHour: string;
   setupMinutes: string;
@@ -70,6 +93,7 @@ interface MachineFormState {
 const EMPTY_MACHINE_FORM: MachineFormState = {
   nome: '',
   category: 'print',
+  inkTechnology: 'eco_solvent',
   hourlyCost: '',
   speedM2PerHour: '',
   setupMinutes: '10',
@@ -159,10 +183,12 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
           }) ?? null
         : null;
 
+    const inferredTech = inferInkTechnology(preset.technology || '');
     setEditingId(null);
     setMachineForm({
       nome: `${preset.brand} ${preset.model}`,
       category: preset.category,
+      inkTechnology: inferredTech,
       hourlyCost: String(preset.suggestedHourlyCost),
       speedM2PerHour: String(preset.speedM2PerHour),
       setupMinutes: String(preset.setupMinutes),
@@ -170,12 +196,22 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       defaultInkMlPerM2: preset.category === 'print' ? String(preset.defaultInkMlPerM2) : '',
       inkChannels:
         preset.category === 'print'
-          ? [
-              { id: createId('inkch'), name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
-              { id: createId('inkch'), name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
-              { id: createId('inkch'), name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
-              { id: createId('inkch'), name: 'Preto (K)', colorHex: '#0f172a', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
-            ]
+          ? inferredTech === 'latex'
+            ? [
+                { id: createId('inkch'), name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Preto (K)', colorHex: '#0f172a', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Light Cyan (Lc)', colorHex: '#67e8f9', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Light Magenta (Lm)', colorHex: '#f9a8d4', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Optimizer (OP)', colorHex: '#cbd5e1', volumeMl: '775', price: '125', isSpecial: true, defaultMlPerM2: '0.35' },
+              ]
+            : [
+                { id: createId('inkch'), name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+                { id: createId('inkch'), name: 'Preto (K)', colorHex: '#0f172a', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+              ]
           : [],
       defaultRollMarginMm: String(preset.defaultRollMarginMm),
       printModes: preset.printModes.map((pm) => ({
@@ -224,6 +260,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
     setMachineForm({
       nome: m.nome,
       category: m.category ?? 'print',
+      inkTechnology: m.inkTechnology ?? 'eco_solvent',
       hourlyCost: String(m.hourlyCost),
       speedM2PerHour: String(m.speedM2PerHour),
       setupMinutes: String(m.setupMinutes),
@@ -318,6 +355,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       id: editingId ?? createId('mch'),
       nome,
       category: machineForm.category,
+      inkTechnology: !isCut ? machineForm.inkTechnology : undefined,
       hourlyCost,
       speedM2PerHour,
       setupMinutes,
@@ -688,19 +726,23 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                   {machineForm.category === 'print' && (
                     <>
                       <div>
-                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_default_ink_id">
-                          {t('ink')}
+                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_ink_technology">
+                          {t('machine_ink_technology')}
                         </label>
                         <select
-                          id="machine_default_ink_id"
-                          value={machineForm.defaultInkId}
-                          onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkId: e.target.value }))}
+                          id="machine_ink_technology"
+                          value={machineForm.inkTechnology}
+                          onChange={(e) =>
+                            setMachineForm((p) => ({
+                              ...p,
+                              inkTechnology: e.target.value as InkTechnology,
+                            }))
+                          }
                           className="modal-input cursor-pointer"
                         >
-                          <option value="">{t('select_none')}</option>
-                          {inks.map((ink) => (
-                            <option key={ink.id} value={ink.id}>
-                              {ink.nome}
+                          {INK_TECHNOLOGIES.map((tech) => (
+                            <option key={tech} value={tech}>
+                              {t(`ink_tech_${tech}`)}
                             </option>
                           ))}
                         </select>
@@ -773,6 +815,28 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                             className="btn-outline btn-sm text-[11px] py-1 px-2"
                           >
                             {t('machine_ink_preset_cmyk')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMachineForm((p) => ({
+                                ...p,
+                                inkTechnology: 'latex',
+                                inkChannels: [
+                                  ...p.inkChannels,
+                                  { id: createId('inkch'), name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Preto (K)', colorHex: '#0f172a', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Light Cyan (Lc)', colorHex: '#67e8f9', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Light Magenta (Lm)', colorHex: '#f9a8d4', volumeMl: '775', price: '125', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Optimizer (OP)', colorHex: '#cbd5e1', volumeMl: '775', price: '125', isSpecial: true, defaultMlPerM2: '0.35' },
+                                ],
+                              }))
+                            }
+                            className="btn-outline btn-sm text-[11px] py-1 px-2"
+                          >
+                            {t('machine_ink_preset_hp_latex')}
                           </button>
                           <button
                             type="button"
@@ -1146,11 +1210,15 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-[var(--text-primary)] truncate">{m.nome}</span>
-                          {m.category === 'cut' && (
+                          {m.category === 'cut' ? (
                             <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">
                               {t('machine_cat_cut')}
                             </span>
-                          )}
+                          ) : m.inkTechnology ? (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-[var(--accent-primary)] text-[10px] font-bold shrink-0">
+                              {t(`ink_tech_${m.inkTechnology}`)}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="text-xs text-[var(--text-muted)] mt-0.5 flex flex-wrap gap-3">
                           <span>

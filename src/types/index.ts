@@ -220,10 +220,20 @@ export interface MachineInkChannel {
   defaultMlPerM2?: number;
 }
 
+export type InkTechnology =
+  | 'eco_solvent'
+  | 'latex'
+  | 'uv'
+  | 'sublimation'
+  | 'aqueous'
+  | 'dtf'
+  | 'other';
+
 export interface MachineProfile {
   id: string;
   nome: string;
   category?: MachineCategory;
+  inkTechnology?: InkTechnology;
   hourlyCost: number;
   speedM2PerHour: number;
   setupMinutes: number;

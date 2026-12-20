@@ -87,6 +87,24 @@ export function createDefaultMaterials(): MaterialsCatalog {
         preco: 115,
         ml: 1000,
       },
+      {
+        id: 'demo-ink-latex',
+        nome: 'Tinta HP Látex (Cartucho 775ml)',
+        preco: 125,
+        ml: 775,
+      },
+      {
+        id: 'demo-ink-sublimation',
+        nome: 'Tinta Sublimação (Garrafa 1000ml)',
+        preco: 65,
+        ml: 1000,
+      },
+      {
+        id: 'demo-ink-aqueous',
+        nome: 'Tinta Base Água / Pigmento (Cartucho 700ml)',
+        preco: 145,
+        ml: 700,
+      },
     ],
     acabamentos: [
       {

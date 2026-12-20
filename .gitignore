@@ -34,3 +34,4 @@ src-tauri/gen
 android/app/build
 android/.gradle
 android/local.properties
+releases/

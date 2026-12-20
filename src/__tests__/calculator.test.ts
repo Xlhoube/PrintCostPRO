@@ -401,4 +401,30 @@ describe('calculateLineItem & calculateQuote v2', () => {
     expect(resWhiteOnly.costs.ink).toBeCloseTo(stdCost + whiteCost, 5);
     expect(resWhiteOnly.costs.breakdown.ink?.specialInkLabel).toBe('Branco (W)');
   });
+
+  it('falls back to businessSettings.defaultLaborRate when item.laborRate is blank', () => {
+    const settings: BusinessSettings = {
+      overheadPercent: 0,
+      minimumOrderPrice: 0,
+      defaultLaborRate: 30,
+      defaultTaxRate: 23,
+    };
+    const item = createDefaultLineItem('metric', 'Corte Manual');
+    item.laborTime = '30'; // 0.5h
+    item.laborRate = ''; // blank -> must use defaultLaborRate (30)
+
+    const resDefault = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, TEST_MACHINES, settings);
+    expect(resDefault.costs.labor).toBeCloseTo(15, 5);
+    expect(resDefault.costs.breakdown.labor?.ratePerHour).toBeCloseTo(30, 5);
+
+    // Explicit override to 45
+    item.laborRate = '45';
+    const resOverride = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, TEST_MACHINES, settings);
+    expect(resOverride.costs.labor).toBeCloseTo(22.5, 5);
+
+    // Explicit override to 0
+    item.laborRate = '0';
+    const resZero = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, TEST_MACHINES, settings);
+    expect(resZero.costs.labor).toBeCloseTo(0, 5);
+  });
 });

@@ -481,7 +481,10 @@ export function calculateLineItem(
 
   // Labor
   const laborTime = parseNonNegative(item.laborTime);
-  const laborRate = parseNonNegative(item.laborRate);
+  const laborRate =
+    item.laborRate.trim() !== ''
+      ? parseNonNegative(item.laborRate)
+      : Math.max(0, businessSettings.defaultLaborRate ?? 0);
   const laborMultiplier = item.laborMode === 'per_unit' ? piecesSold : 1;
   const totalLaborMinutes = laborTime * laborMultiplier;
   const costLabor = (totalLaborMinutes / 60) * laborRate;

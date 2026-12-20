@@ -1322,7 +1322,11 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   inputMode="decimal"
                   value={item.laborRate}
                   onChange={(e) => handleField('laborRate', e.target.value)}
-                  placeholder="0.00"
+                  placeholder={
+                    businessSettings.defaultLaborRate > 0
+                      ? businessSettings.defaultLaborRate.toFixed(2)
+                      : '0.00'
+                  }
                   className="w-full h-10 px-3 text-sm"
                 />
               </div>

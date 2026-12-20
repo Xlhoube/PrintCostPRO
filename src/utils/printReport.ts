@@ -758,6 +758,63 @@ export function openPrintReport(params: BuildReportHtmlParams): { ok: true } | {
   const html = buildReportHtml(params);
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
+    if (typeof document !== 'undefined' && document.body) {
+      try {
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
+        iframe.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(iframe);
+
+        const cleanup = () => {
+          if (iframe.parentNode) {
+            iframe.parentNode.removeChild(iframe);
+          }
+        };
+
+        let iframePrinted = false;
+        const triggerIframePrint = () => {
+          if (iframePrinted) return;
+          iframePrinted = true;
+          try {
+            const win = iframe.contentWindow;
+            if (win) {
+              win.addEventListener('afterprint', cleanup, { once: true });
+              win.focus();
+              win.print();
+            }
+          } catch {
+            // ignore print errors on detached iframe
+          } finally {
+            setTimeout(cleanup, 60_000);
+          }
+        };
+
+        iframe.onload = () => {
+          setTimeout(triggerIframePrint, 120);
+        };
+
+        const frameDoc = iframe.contentDocument;
+        if (frameDoc) {
+          frameDoc.open();
+          frameDoc.write(html);
+          frameDoc.close();
+        } else {
+          iframe.srcdoc = html;
+        }
+
+        setTimeout(triggerIframePrint, 1000);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'popup_blocked' };
+      }
+    }
     return { ok: false, error: 'popup_blocked' };
   }
 

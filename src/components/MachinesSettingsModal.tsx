@@ -98,7 +98,7 @@ const EMPTY_MACHINE_FORM: MachineFormState = {
   speedM2PerHour: '',
   setupMinutes: '10',
   defaultInkId: '',
-  defaultInkMlPerM2: '0.33',
+  defaultInkMlPerM2: '10',
   inkChannels: [],
   defaultRollMarginMm: '15',
   printModes: [],
@@ -756,7 +756,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                           id="machine_default_ink"
                           value={machineForm.defaultInkMlPerM2}
                           onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkMlPerM2: e.target.value }))}
-                          placeholder="0.33"
+                          placeholder="10"
                           type="text"
                           inputMode="decimal"
                           className="modal-input"

@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CloudUpload } from 'lucide-react';
 import type {
+  AccountingBridgeConfig,
+  AccountingSyncLogEntry,
   AppTab,
   AuthUser,
   BackupPayloadV2,
@@ -66,6 +68,13 @@ import {
   validateLocalLicense,
 } from '@/services/licenseService';
 import {
+  ACCOUNTING_BRIDGE_STORAGE_KEY,
+  ACCOUNTING_LOGS_STORAGE_KEY,
+  buildAccountingWebhookPayload,
+  DEFAULT_ACCOUNTING_BRIDGE_CONFIG,
+  dispatchAccountingWebhook,
+} from '@/services/accountingBridgeService';
+import {
   clearAllQuotesInCloud,
   deleteClientInCloud,
   deleteQuoteInCloud,
@@ -114,6 +123,9 @@ const MachinesSettingsModal = lazy(() =>
 const CompanyProfileModal = lazy(() =>
   import('@/components/CompanyProfileModal').then((m) => ({ default: m.CompanyProfileModal }))
 );
+const AccountingBridgeModal = lazy(() =>
+  import('@/components/AccountingBridgeModal').then((m) => ({ default: m.AccountingBridgeModal }))
+);
 const LandingPage = lazy(() =>
   import('@/components/LandingPage').then((m) => ({ default: m.LandingPage }))
 );
@@ -155,6 +167,8 @@ const STORAGE_KEYS = {
   machines: 'pcp_v2_machines',
   businessSettings: 'pcp_v2_settings',
   clients: 'pcp_v2_clients',
+  accountingBridge: ACCOUNTING_BRIDGE_STORAGE_KEY,
+  accountingLogs: ACCOUNTING_LOGS_STORAGE_KEY,
 };
 
 function createLocalDemoWorkspace(plan: PlanTier): WorkspaceMeta {
@@ -310,6 +324,16 @@ export const App: React.FC = () => {
     () => createDefaultMachines(),
     handleStorageError
   );
+  const [accountingBridgeConfig, setAccountingBridgeConfig] = useLocalStorage<AccountingBridgeConfig>(
+    STORAGE_KEYS.accountingBridge,
+    () => DEFAULT_ACCOUNTING_BRIDGE_CONFIG,
+    handleStorageError
+  );
+  const [accountingSyncLogs, setAccountingSyncLogs] = useLocalStorage<AccountingSyncLogEntry[]>(
+    STORAGE_KEYS.accountingLogs,
+    () => [],
+    handleStorageError
+  );
   const [businessSettings, setBusinessSettings] = useLocalStorage<BusinessSettings>(
     STORAGE_KEYS.businessSettings,
     () => createDefaultBusinessSettings(),
@@ -445,6 +469,8 @@ export const App: React.FC = () => {
   const [isShippingModalOpen, setIsShippingModalOpen] = useState(false);
   const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+  const [isAccountingModalOpen, setIsAccountingModalOpen] = useState(false);
+  const [syncingAccountingQuoteId, setSyncingAccountingQuoteId] = useState<string | null>(null);
   const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
@@ -461,6 +487,7 @@ export const App: React.FC = () => {
     isShippingModalOpen ||
     isMachinesModalOpen ||
     isCompanyModalOpen ||
+    isAccountingModalOpen ||
     isBillingModalOpen ||
     isTeamModalOpen ||
     isSupportModalOpen ||
@@ -1474,6 +1501,102 @@ export const App: React.FC = () => {
     );
   };
 
+  const appendAccountingLog = useCallback(
+    (entry: AccountingSyncLogEntry) => {
+      setAccountingSyncLogs((prev) => [entry, ...prev].slice(0, 50));
+    },
+    [setAccountingSyncLogs]
+  );
+
+  const handleSyncQuoteToAccounting = useCallback(
+    async (
+      quote: SavedQuote,
+      event: 'quote.approved' | 'quote.manual_sync' = 'quote.manual_sync'
+    ) => {
+      if (!entitlements.csvAndShare) {
+        showToast(t('paywall_feature_locked'), 'info');
+        setIsBillingModalOpen(true);
+        return;
+      }
+
+      if (!accountingBridgeConfig.enabled || !accountingBridgeConfig.webhookUrl.trim()) {
+        showToast(t('accounting_not_configured_toast'), 'info');
+        setIsAccountingModalOpen(true);
+        return;
+      }
+
+      setSyncingAccountingQuoteId(quote.id);
+      try {
+        const payload = buildAccountingWebhookPayload({
+          quote,
+          companyProfile,
+          event,
+          providerPreset: accountingBridgeConfig.providerPreset,
+          includeInternalNotes: accountingBridgeConfig.includeInternalNotes,
+        });
+
+        const res = await dispatchAccountingWebhook({
+          config: accountingBridgeConfig,
+          payload,
+          functionUrl: APPWRITE_CONFIG.accountingBridgeFunctionUrl,
+        });
+
+        const nowIso = new Date().toISOString();
+        let updatedTarget: SavedQuote | null = null;
+        setQuotes((prev) =>
+          prev.map((q) => {
+            if (q.id !== quote.id) return q;
+            updatedTarget = {
+              ...q,
+              accountingSyncedAt: res.ok ? nowIso : q.accountingSyncedAt ?? null,
+              accountingSyncStatus: res.ok ? 'synced' : 'error',
+              accountingLastError: res.ok ? null : res.message,
+              updatedAt: nowIso,
+            };
+            return updatedTarget;
+          })
+        );
+
+        if (isCloudSyncEnabled && cloudWorkspace && updatedTarget) {
+          const target = updatedTarget;
+          void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+        }
+
+        appendAccountingLog({
+          id: createId('acclog'),
+          quoteId: quote.id,
+          quoteNumber: quote.quoteNumber,
+          event,
+          providerPreset: accountingBridgeConfig.providerPreset,
+          status: res.ok ? 'synced' : 'error',
+          httpStatus: res.httpStatus,
+          message: res.message,
+          timestamp: nowIso,
+        });
+
+        if (res.ok) {
+          showToast(t('accounting_sync_success_toast', { quoteNumber: quote.quoteNumber }), 'success');
+        } else {
+          showToast(t('accounting_sync_error_toast', { error: res.message }), 'error');
+        }
+      } finally {
+        setSyncingAccountingQuoteId(null);
+      }
+    },
+    [
+      accountingBridgeConfig,
+      appendAccountingLog,
+      cloudWorkspace,
+      companyProfile,
+      entitlements.csvAndShare,
+      isCloudSyncEnabled,
+      runCloudSync,
+      setQuotes,
+      showToast,
+      t,
+    ]
+  );
+
   const handleQuoteStatusChange = (id: string, status: QuoteStatus) => {
     let updatedQuote: SavedQuote | null = null;
     setQuotes((prev) =>
@@ -1491,6 +1614,15 @@ export const App: React.FC = () => {
     if (isCloudSyncEnabled && cloudWorkspace && updatedQuote) {
       const target = updatedQuote;
       void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+    }
+    if (
+      status === 'approved' &&
+      updatedQuote &&
+      accountingBridgeConfig.enabled &&
+      accountingBridgeConfig.autoSyncOnApproved &&
+      accountingBridgeConfig.webhookUrl.trim()
+    ) {
+      void handleSyncQuoteToAccounting(updatedQuote, 'quote.approved');
     }
   };
 
@@ -1811,6 +1943,17 @@ export const App: React.FC = () => {
             onRestoreClick={() => restoreInputRef.current?.click()}
             onOpenCompanyProfile={() => setIsCompanyModalOpen(true)}
             onOpenMachinesSettings={handleOpenMachinesSettings}
+            onOpenAccountingBridge={() => {
+              if (!entitlements.csvAndShare) {
+                showToast(t('paywall_feature_locked'), 'info');
+                setIsBillingModalOpen(true);
+                return;
+              }
+              setIsAccountingModalOpen(true);
+            }}
+            hasAccountingBridge={
+              accountingBridgeConfig.enabled && Boolean(accountingBridgeConfig.webhookUrl.trim())
+            }
             hasCompanyProfile={hasCompanyProfile}
             theme={theme}
             toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -1999,6 +2142,11 @@ export const App: React.FC = () => {
                 companyProfile={companyProfile}
                 whiteLabelAllowed={entitlements.whiteLabelPdf}
                 productionPdfAllowed={entitlements.productionOrderPdf}
+                onSyncToAccounting={(quote) => void handleSyncQuoteToAccounting(quote, 'quote.manual_sync')}
+                accountingBridgeEnabled={
+                  accountingBridgeConfig.enabled && Boolean(accountingBridgeConfig.webhookUrl.trim())
+                }
+                syncingQuoteId={syncingAccountingQuoteId}
                 onLoadQuote={handleLoadQuote}
                 onDuplicateQuote={handleDuplicateQuote}
                 onDeleteQuote={handleDeleteQuote}
@@ -2129,6 +2277,23 @@ export const App: React.FC = () => {
                     }
                   : undefined
               }
+              t={t}
+              showToast={showToast}
+            />
+          )}
+
+          {isAccountingModalOpen && (
+            <AccountingBridgeModal
+              isOpen={isAccountingModalOpen}
+              onClose={() => setIsAccountingModalOpen(false)}
+              config={accountingBridgeConfig}
+              onSaveConfig={setAccountingBridgeConfig}
+              logs={accountingSyncLogs}
+              onAppendLog={appendAccountingLog}
+              onClearLogs={() => setAccountingSyncLogs([])}
+              companyProfile={companyProfile}
+              functionUrl={APPWRITE_CONFIG.accountingBridgeFunctionUrl}
+              lang={lang}
               t={t}
               showToast={showToast}
             />

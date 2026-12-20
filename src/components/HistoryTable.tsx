@@ -13,6 +13,9 @@ interface HistoryTableProps {
   companyProfile: CompanyProfile;
   whiteLabelAllowed?: boolean;
   productionPdfAllowed?: boolean;
+  onSyncToAccounting?: (quote: SavedQuote) => void;
+  accountingBridgeEnabled?: boolean;
+  syncingQuoteId?: string | null;
   onLoadQuote: (quote: SavedQuote) => void;
   onDuplicateQuote: (quote: SavedQuote) => void;
   onDeleteQuote: (id: string) => void;
@@ -50,6 +53,9 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
   companyProfile,
   whiteLabelAllowed = true,
   productionPdfAllowed = true,
+  onSyncToAccounting,
+  accountingBridgeEnabled = false,
+  syncingQuoteId = null,
   onLoadQuote,
   onDuplicateQuote,
   onDeleteQuote,
@@ -137,6 +143,9 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
         onStatusChange={onStatusChange}
         whiteLabelAllowed={whiteLabelAllowed}
         productionPdfAllowed={productionPdfAllowed}
+        onSyncToAccounting={onSyncToAccounting}
+        accountingBridgeEnabled={accountingBridgeEnabled}
+        syncingQuoteId={syncingQuoteId}
         onUpgradeRequest={onUpgradeRequest}
         onShowToast={onShowToast}
       />

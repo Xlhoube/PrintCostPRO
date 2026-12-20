@@ -15,6 +15,7 @@ export const APPWRITE_CONFIG = {
     companyLogos: (import.meta.env.VITE_APPWRITE_BUCKET_LOGOS ?? 'company_logos').trim(),
   },
   publicQuoteFunctionUrl: (import.meta.env.VITE_APPWRITE_PUBLIC_QUOTE_FUNCTION_URL ?? '').trim(),
+  accountingBridgeFunctionUrl: (import.meta.env.VITE_APPWRITE_ACCOUNTING_BRIDGE_FUNCTION_URL ?? '').trim(),
 };
 
 export const PUSH_CONFIG = {

@@ -8,6 +8,7 @@ import {
   Crown,
   Download,
   LifeBuoy,
+  Link2,
   Lock,
   LogIn,
   LogOut,
@@ -46,6 +47,8 @@ interface HeaderProps {
   onRestoreClick: () => void;
   onOpenCompanyProfile: () => void;
   onOpenMachinesSettings: () => void;
+  onOpenAccountingBridge?: () => void;
+  hasAccountingBridge?: boolean;
   hasCompanyProfile: boolean;
   theme: ThemeMode;
   toggleTheme: () => void;
@@ -113,6 +116,8 @@ export const Header: React.FC<HeaderProps> = ({
   onRestoreClick,
   onOpenCompanyProfile,
   onOpenMachinesSettings,
+  onOpenAccountingBridge,
+  hasAccountingBridge = false,
   hasCompanyProfile,
   theme,
   toggleTheme,
@@ -435,6 +440,28 @@ export const Header: React.FC<HeaderProps> = ({
                       </span>
                     )}
                   </button>
+
+                  {onOpenAccountingBridge && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => runMenuAction(onOpenAccountingBridge)}
+                      className="w-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Link2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                        <span>{t('accounting_menu_btn')}</span>
+                      </span>
+                      {!entitlements.csvAndShare ? (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                          <Lock className="w-2.5 h-2.5" />
+                          {t('pro_lock_badge')}
+                        </span>
+                      ) : hasAccountingBridge ? (
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  )}
 
                   <div className="my-1.5 border-t border-[var(--border-color)]" />
 

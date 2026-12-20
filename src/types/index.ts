@@ -586,6 +586,45 @@ export interface SavedQuote {
   approvedAt?: string | null;
   approvedByName?: string | null;
   clientComment?: string | null;
+  accountingSyncedAt?: string | null;
+  accountingSyncStatus?: AccountingSyncStatus | null;
+  accountingLastError?: string | null;
+}
+
+export type AccountingProviderPreset =
+  | 'generic_webhook'
+  | 'make'
+  | 'zapier'
+  | 'n8n'
+  | 'moloni'
+  | 'invoicexpress'
+  | 'vendus'
+  | 'toconline'
+  | 'phc_primavera';
+
+export type AccountingSyncStatus = 'idle' | 'pending' | 'synced' | 'error';
+
+export interface AccountingBridgeConfig {
+  enabled: boolean;
+  providerPreset: AccountingProviderPreset;
+  webhookUrl: string;
+  signingSecret: string;
+  customHeaderName: string;
+  customHeaderValue: string;
+  autoSyncOnApproved: boolean;
+  includeInternalNotes: boolean;
+}
+
+export interface AccountingSyncLogEntry {
+  id: string;
+  quoteId?: string | null;
+  quoteNumber: string;
+  event: 'quote.approved' | 'quote.manual_sync' | 'bridge.test';
+  providerPreset: AccountingProviderPreset;
+  status: 'synced' | 'error';
+  httpStatus?: number;
+  message: string;
+  timestamp: string;
 }
 
 export type NotificationPermissionState = 'default' | 'granted' | 'denied' | 'unsupported';

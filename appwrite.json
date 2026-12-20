@@ -174,6 +174,15 @@
       "path": "functions/public-quote-approval",
       "entrypoint": "src/main.mjs",
       "commands": "npm install"
+    },
+    {
+      "$id": "accounting-bridge",
+      "name": "Accounting Webhook Bridge",
+      "runtime": "node-22",
+      "execute": ["any"],
+      "path": "functions/accounting-bridge",
+      "entrypoint": "src/main.mjs",
+      "commands": "npm install"
     }
   ]
 }

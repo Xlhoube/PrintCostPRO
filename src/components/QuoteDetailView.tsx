@@ -2,8 +2,11 @@ import React from 'react';
 import {
   ArrowLeft,
   Calculator,
+  CheckCircle2,
   ClipboardCheck,
   FileText,
+  Link2,
+  Loader2,
   Lock,
   MessageSquareText,
   Printer,
@@ -31,6 +34,9 @@ interface QuoteDetailViewProps {
   onStatusChange: (id: string, status: QuoteStatus) => void;
   whiteLabelAllowed?: boolean;
   productionPdfAllowed?: boolean;
+  onSyncToAccounting?: (quote: SavedQuote) => void;
+  accountingBridgeEnabled?: boolean;
+  syncingQuoteId?: string | null;
   onUpgradeRequest?: () => void;
   onShowToast?: (message: string, type?: ToastType) => void;
 }
@@ -63,6 +69,9 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
   onStatusChange,
   whiteLabelAllowed = true,
   productionPdfAllowed = true,
+  onSyncToAccounting,
+  accountingBridgeEnabled = false,
+  syncingQuoteId = null,
   onUpgradeRequest,
   onShowToast,
 }) => {
@@ -158,6 +167,33 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
             <FileText className="w-4 h-4 text-[var(--text-secondary)]" />
             <span>{t('internal_report_pdf')}</span>
           </button>
+
+          {onSyncToAccounting && (
+            <button
+              type="button"
+              onClick={() => onSyncToAccounting(quote)}
+              disabled={syncingQuoteId === quote.id}
+              className="btn-outline btn-sm flex items-center gap-1.5"
+              title={
+                accountingBridgeEnabled
+                  ? t('accounting_send_quote_btn')
+                  : t('accounting_not_configured_toast')
+              }
+            >
+              {syncingQuoteId === quote.id ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-primary)]" />
+              ) : quote.accountingSyncedAt ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              ) : (
+                <Link2 className="w-4 h-4 text-[var(--accent-primary)]" />
+              )}
+              <span>
+                {syncingQuoteId === quote.id
+                  ? t('accounting_sending_btn')
+                  : t('accounting_send_quote_btn')}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -228,6 +264,14 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
                 <span>{t('ink')}:</span>
                 <span className="font-semibold text-[var(--text-primary)] text-right tabular-nums">
                   {snapshot.totalInkMl.toFixed(1)} ml
+                </span>
+              </>
+            )}
+            {quote.accountingSyncedAt && (
+              <>
+                <span>{t('accounting_synced_badge')}:</span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-right">
+                  {formatQuoteDate(quote.accountingSyncedAt)}
                 </span>
               </>
             )}

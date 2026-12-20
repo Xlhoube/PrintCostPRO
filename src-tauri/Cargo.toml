@@ -1,0 +1,16 @@
+[package]
+name = "printcost-pro"
+version = "4.2.0"
+description = "PrintCost Pro — Print cost estimation, nesting, and quoting"
+authors = ["PrintCost Pro"]
+edition = "2021"
+
+[lib]
+name = "printcost_pro_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

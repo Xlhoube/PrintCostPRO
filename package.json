@@ -10,7 +10,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "appwrite:setup": "node scripts/setup-appwrite.mjs"
+    "appwrite:setup": "node scripts/setup-appwrite.mjs",
+    "tauri:dev": "npx --yes @tauri-apps/cli@^2 dev",
+    "tauri:build": "npx --yes @tauri-apps/cli@^2 build",
+    "android:init": "npx --yes @capacitor/cli@^7 add android",
+    "android:sync": "npm run build && npx --yes @capacitor/cli@^7 sync android",
+    "android:open": "npx --yes @capacitor/cli@^7 open android"
   },
   "dependencies": {
     "appwrite": "^30.0.0",

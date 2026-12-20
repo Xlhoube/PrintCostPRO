@@ -6,6 +6,7 @@ import {
   isRemoteBuildNewer,
   SEEN_VERSION_STORAGE_KEY,
 } from '@/data/changelog';
+import { isNativeShell } from '@/utils/platform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -16,6 +17,7 @@ const INSTALL_DISMISSED_KEY = 'pcp_v4_pwa_install_dismissed';
 
 function detectStandalone(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isNativeShell()) return true;
   const mediaMatch =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(display-mode: standalone)').matches;
@@ -153,7 +155,12 @@ export function usePwa(onInstalled?: () => void): UsePwaResult {
   }, []);
 
   useEffect(() => {
-    if (!import.meta.env.PROD || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    if (
+      !import.meta.env.PROD ||
+      typeof window === 'undefined' ||
+      isNativeShell() ||
+      !('serviceWorker' in navigator)
+    ) {
       return;
     }
 

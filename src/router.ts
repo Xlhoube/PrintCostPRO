@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AppRoute } from './types';
+import { isNativeShell, resolveNativeInitialRoute } from './utils/platform';
 
 const VALID_ROUTES: readonly AppRoute[] = [
   '/',
@@ -15,13 +16,16 @@ const VALID_ROUTES: readonly AppRoute[] = [
 
 const NAV_EVENT = 'printcost:navigate';
 
-export function parseRouteWithParam(pathOrUrl: string): { route: AppRoute; param: string | null } {
+export function parseRouteWithParam(
+  pathOrUrl: string,
+  isNative = isNativeShell()
+): { route: AppRoute; param: string | null } {
   const pathOnly = pathOrUrl.split('?')[0].split('#')[0];
   const normalized =
     pathOnly.length > 1 && pathOnly.endsWith('/') ? pathOnly.slice(0, -1) : pathOnly;
 
   if (normalized === '' || normalized === '/index.html') {
-    return { route: '/', param: null };
+    return { route: resolveNativeInitialRoute('/', isNative), param: null };
   }
 
   if (normalized.startsWith('/q/')) {
@@ -30,10 +34,11 @@ export function parseRouteWithParam(pathOrUrl: string): { route: AppRoute; param
   }
 
   if ((VALID_ROUTES as readonly string[]).includes(normalized)) {
-    return { route: normalized as AppRoute, param: null };
+    const matched = normalized as AppRoute;
+    return { route: resolveNativeInitialRoute(matched, isNative), param: null };
   }
 
-  return { route: '/', param: null };
+  return { route: resolveNativeInitialRoute('/', isNative), param: null };
 }
 
 export function parseRoute(pathOrUrl: string): AppRoute {

@@ -255,10 +255,10 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
     e.preventDefault();
     const isCut = machineForm.category === 'cut';
     const nome = machineForm.nome.trim();
-    const hourlyCost = parseNum(machineForm.hourlyCost);
-    const speedM2PerHour = isCut
-      ? Math.max(0, parseNum(machineForm.speedM2PerHour))
-      : parseNum(machineForm.speedM2PerHour);
+    const rawHourlyCost = parseNum(machineForm.hourlyCost);
+    const rawSpeedM2PerHour = parseNum(machineForm.speedM2PerHour);
+    const hourlyCost = Math.max(0, rawHourlyCost);
+    const speedM2PerHour = Math.max(0, rawSpeedM2PerHour);
     const setupMinutes = parseNum(machineForm.setupMinutes);
     const defaultInk = !isCut && machineForm.defaultInkMlPerM2.trim()
       ? parseNum(machineForm.defaultInkMlPerM2)
@@ -269,8 +269,8 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
 
     if (
       !nome ||
-      hourlyCost < 0 ||
-      (!isCut && speedM2PerHour <= 0) ||
+      rawHourlyCost < 0 ||
+      rawSpeedM2PerHour < 0 ||
       setupMinutes < 0 ||
       (defaultRollMargin !== undefined && defaultRollMargin < 0)
     ) {
@@ -283,11 +283,11 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
         const modeName = pm.name.trim();
         const modeSpeed = parseNum(pm.speedM2PerHour);
         const modeInk = !isCut && pm.inkMlPerM2.trim() ? parseNum(pm.inkMlPerM2) : undefined;
-        if (!modeName || (!isCut && modeSpeed <= 0)) return null;
+        if (!modeName || modeSpeed < 0) return null;
         return {
           id: pm.id || createId('mode'),
           name: modeName,
-          speedM2PerHour: isCut ? Math.max(0, modeSpeed) : modeSpeed,
+          speedM2PerHour: Math.max(0, modeSpeed),
           ...(modeInk && modeInk > 0 ? { inkMlPerM2: modeInk } : {}),
         };
       })
@@ -625,7 +625,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       {machineForm.category === 'cut'
                         ? t('cut_machine_cost_label')
                         : t('machine_hourly_cost')}{' '}
-                      ({curSymbol}/h) *
+                      ({curSymbol}/h)
                     </label>
                     <input
                       id="machine_hourly_cost"
@@ -635,7 +635,6 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       type="text"
                       inputMode="decimal"
                       className="modal-input"
-                      required
                     />
                     {machineForm.category === 'print' && (
                       <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
@@ -647,7 +646,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                   {machineForm.category === 'print' && (
                     <div>
                       <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_speed">
-                        {t('machine_speed_m2h')} *
+                        {t('machine_speed_m2h')}
                       </label>
                       <input
                         id="machine_speed"
@@ -657,7 +656,6 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                         type="text"
                         inputMode="decimal"
                         className="modal-input"
-                        required
                       />
                       <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
                         {t('help_machine_speed')}
@@ -1173,7 +1171,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                             </>
                           ) : (
                             <>
-                              <span>{m.speedM2PerHour} m²/h</span>
+                              {m.speedM2PerHour > 0 && <span>{m.speedM2PerHour} m²/h</span>}
                               <span>
                                 {t('machine_setup_short')}: {m.setupMinutes} min
                               </span>

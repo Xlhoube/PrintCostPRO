@@ -76,12 +76,12 @@ interface SelectControlProps<T extends string> {
 
 function SelectControl<T extends string>({ value, onChange, options, ariaLabel }: SelectControlProps<T>) {
   return (
-    <div className="relative min-w-[120px]">
+    <div className="relative w-full">
       <select
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className="w-full h-9 pl-3 pr-8 text-sm bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg appearance-none cursor-pointer font-medium"
+        className="w-full h-9 pl-3 pr-8 text-xs bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-lg appearance-none cursor-pointer font-medium text-[var(--text-primary)]"
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -90,7 +90,7 @@ function SelectControl<T extends string>({ value, onChange, options, ariaLabel }
         ))}
       </select>
       <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-[var(--text-secondary)]">
-        <ChevronDown className="w-4 h-4" />
+        <ChevronDown className="w-3.5 h-3.5" />
       </div>
     </div>
   );
@@ -292,20 +292,6 @@ export const Header: React.FC<HeaderProps> = ({
             <span>{planBadgeText}</span>
           </button>
 
-          <SelectControl value={lang} onChange={setLang} options={langOptions} ariaLabel="Language" />
-          <SelectControl value={unit} onChange={setUnit} options={unitOptions} ariaLabel={t('measurement_unit')} />
-          <SelectControl value={currency} onChange={onCurrencyChange} options={currencyOptions} ariaLabel="Currency" />
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={t('toggle_theme')}
-            aria-label={t('toggle_theme')}
-            className="h-9 w-9 flex items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
-          >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </button>
-
           {notificationCenterSlot}
 
           <div ref={settingsRef} className="relative">
@@ -343,8 +329,62 @@ export const Header: React.FC<HeaderProps> = ({
                 <div
                   role="menu"
                   aria-label={t('settings_menu_btn')}
-                  className="fixed inset-x-4 top-20 mx-auto max-w-[320px] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 sm:max-w-none sm:mx-0 z-50 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl py-2 text-left"
+                  className="fixed inset-x-4 top-20 mx-auto max-w-[320px] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 sm:max-w-none sm:mx-0 max-h-[85vh] overflow-y-auto z-50 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl py-2 text-left"
                 >
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    {t('settings_menu_section_preferences')}
+                  </div>
+
+                  <div className="px-3 py-1.5 space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                        {t('language_label')}
+                      </label>
+                      <SelectControl value={lang} onChange={setLang} options={langOptions} ariaLabel={t('language_label')} />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                        {t('measurement_unit')}
+                      </label>
+                      <SelectControl value={unit} onChange={setUnit} options={unitOptions} ariaLabel={t('measurement_unit')} />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                        {t('currency_label')}
+                      </label>
+                      <SelectControl value={currency} onChange={onCurrencyChange} options={currencyOptions} ariaLabel={t('currency_label')} />
+                    </div>
+
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        {t('theme_label')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={toggleTheme}
+                        title={t('toggle_theme')}
+                        aria-label={t('toggle_theme')}
+                        className="h-8 px-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] flex items-center gap-1.5 transition-colors"
+                      >
+                        {theme === 'dark' ? (
+                          <>
+                            <Sun className="w-3.5 h-3.5 text-amber-400" />
+                            <span>{t('theme_dark')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Moon className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                            <span>{t('theme_light')}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="my-1.5 border-t border-[var(--border-color)]" />
+
                   <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     {t('settings_menu_section_workspace')}
                   </div>

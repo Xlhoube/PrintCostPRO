@@ -1996,6 +1996,9 @@ export const App: React.FC = () => {
             {activeTab === 'history' && (
               <HistoryTable
                 quotes={quotes}
+                companyProfile={companyProfile}
+                whiteLabelAllowed={entitlements.whiteLabelPdf}
+                productionPdfAllowed={entitlements.productionOrderPdf}
                 onLoadQuote={handleLoadQuote}
                 onDuplicateQuote={handleDuplicateQuote}
                 onDeleteQuote={handleDeleteQuote}

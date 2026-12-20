@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, FileSpreadsheet, FolderOpen, History, Lock, Search, Trash2 } from 'lucide-react';
-import type { Language, QuoteStatus, SavedQuote } from '@/types';
+import { Copy, Download, Eye, FileSpreadsheet, History, Lock, Search, Trash2 } from 'lucide-react';
+import type { CompanyProfile, Language, QuoteStatus, SavedQuote } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
 import { downloadAccountingInvoiceCsv, downloadQuotesCsv } from '@/utils/csv';
 import { Card } from './Card';
+import { QuoteDetailView } from './QuoteDetailView';
 
 interface HistoryTableProps {
   quotes: SavedQuote[];
+  companyProfile: CompanyProfile;
+  whiteLabelAllowed?: boolean;
+  productionPdfAllowed?: boolean;
   onLoadQuote: (quote: SavedQuote) => void;
   onDuplicateQuote: (quote: SavedQuote) => void;
   onDeleteQuote: (id: string) => void;
@@ -43,6 +47,9 @@ const ALL_STATUSES: QuoteStatus[] = [
 
 export const HistoryTable: React.FC<HistoryTableProps> = ({
   quotes,
+  companyProfile,
+  whiteLabelAllowed = true,
+  productionPdfAllowed = true,
   onLoadQuote,
   onDuplicateQuote,
   onDeleteQuote,
@@ -57,6 +64,12 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | 'all'>('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+
+  const selectedQuote = useMemo(
+    () => (selectedQuoteId ? quotes.find((q) => q.id === selectedQuoteId) ?? null : null),
+    [quotes, selectedQuoteId]
+  );
 
   const filteredQuotes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -108,6 +121,27 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
     }
     return isoOrStr;
   };
+
+  if (selectedQuote) {
+    return (
+      <QuoteDetailView
+        quote={selectedQuote}
+        companyProfile={companyProfile}
+        lang={lang}
+        t={t}
+        onBack={() => setSelectedQuoteId(null)}
+        onSendToCalculator={(q) => {
+          setSelectedQuoteId(null);
+          onLoadQuote(q);
+        }}
+        onStatusChange={onStatusChange}
+        whiteLabelAllowed={whiteLabelAllowed}
+        productionPdfAllowed={productionPdfAllowed}
+        onUpgradeRequest={onUpgradeRequest}
+        onShowToast={onShowToast}
+      />
+    );
+  }
 
   return (
     <Card title={t('history_title')} icon={<History className="w-4 h-4" />}>
@@ -206,7 +240,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                 return (
                   <tr
                     key={quote.id}
-                    onClick={() => onLoadQuote(quote)}
+                    onClick={() => setSelectedQuoteId(quote.id)}
                     className="hover:bg-blue-500/5 transition-colors cursor-pointer group"
                   >
                     <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap">
@@ -274,12 +308,12 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                       <div className="flex justify-center items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => onLoadQuote(quote)}
-                          title={t('open_action')}
-                          aria-label={t('open_action')}
+                          onClick={() => setSelectedQuoteId(quote.id)}
+                          title={t('view_quote_action')}
+                          aria-label={t('view_quote_action')}
                           className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10"
                         >
-                          <FolderOpen className="w-4 h-4" />
+                          <Eye className="w-4 h-4" />
                         </button>
                         <button
                           type="button"

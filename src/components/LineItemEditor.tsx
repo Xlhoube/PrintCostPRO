@@ -1206,7 +1206,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              Valor Fixo ({currencySymbol})
+              {t('pricing_fixed_value', { symbol: currencySymbol })}
             </button>
             <button
               type="button"

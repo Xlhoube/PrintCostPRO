@@ -1,0 +1,8 @@
+{
+  "name": "session-watchdog",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Appwrite Cloud Function monitoring suspicious concurrent user sessions and emailing alerts via Google Apps Script webhook",
+  "type": "module",
+  "main": "src/main.mjs"
+}

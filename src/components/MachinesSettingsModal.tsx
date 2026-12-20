@@ -635,7 +635,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                           id="machine_default_ink"
                           value={machineForm.defaultInkMlPerM2}
                           onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkMlPerM2: e.target.value }))}
-                          placeholder="12"
+                          placeholder="0.33"
                           type="text"
                           inputMode="decimal"
                           className="modal-input"

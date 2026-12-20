@@ -32,7 +32,6 @@ import type {
   UnitKey,
 } from '@/types';
 import type { TranslatorFn } from '@/i18n';
-import { APP_VERSION } from '@/data/changelog';
 import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
@@ -270,9 +269,6 @@ export const Header: React.FC<HeaderProps> = ({
               <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 {t('app_name')}
               </h1>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                v{APP_VERSION.split('.').slice(0, 2).join('.')}
-              </span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
               {t('app_subtitle')}

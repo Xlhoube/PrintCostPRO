@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { APP_VERSION } from '@/data/changelog';
 import type { TranslatorFn } from '../i18n';
 import type { AppRoute, Language, ThemeMode } from '../types';
 
@@ -109,7 +110,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 py-6 text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} PrintCost Pro v4.0.0 • {t('footer_rights')}
+        © {new Date().getFullYear()} PrintCost Pro v{APP_VERSION} • {t('footer_rights')}
       </footer>
     </div>
   );

@@ -182,9 +182,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-white">
                   {t('app_name')}
                 </span>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
-                  v4.1
-                </span>
               </div>
             </div>
           </button>

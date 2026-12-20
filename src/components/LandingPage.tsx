@@ -4,15 +4,21 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   Cloud,
+  Download,
+  Droplets,
   FileText,
   Globe,
   Grid,
   HardDrive,
   Layers,
+  Link2,
+  Monitor,
   Moon,
   Settings2,
+  Smartphone,
   Sun,
   TrendingUp,
 } from 'lucide-react';
@@ -30,6 +36,11 @@ import type {
 } from '../types';
 
 const LANGUAGE_CODES: readonly Language[] = ['pt', 'en', 'fr', 'es'];
+
+const RELEASES_BASE_URL = 'https://github.com/Xlhoube/PrintCostPRO/releases/latest';
+const WINDOWS_EXE_URL = `${RELEASES_BASE_URL}/download/PrintCost-Pro-Windows-Setup.exe`;
+const WINDOWS_MSI_URL = `${RELEASES_BASE_URL}/download/PrintCost-Pro-Windows.msi`;
+const ANDROID_APK_URL = `${RELEASES_BASE_URL}/download/PrintCost-Pro-Android.apk`;
 
 interface LandingPageProps {
   lang: Language;
@@ -155,6 +166,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       title: t('landing_feat6_title'),
       desc: t('landing_feat6_desc'),
     },
+    {
+      icon: Droplets,
+      title: t('landing_feat7_title'),
+      desc: t('landing_feat7_desc'),
+    },
+    {
+      icon: CheckSquare,
+      title: t('landing_feat8_title'),
+      desc: t('landing_feat8_desc'),
+    },
+    {
+      icon: Link2,
+      title: t('landing_feat9_title'),
+      desc: t('landing_feat9_desc'),
+    },
   ];
 
   const faqs = [
@@ -192,6 +218,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
             >
               {t('landing_nav_features')}
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('download')}
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              {t('landing_nav_download')}
             </button>
             <button
               type="button"
@@ -293,6 +326,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span>{t('landing_hero_cta_secondary')}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('download')}
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline transition-colors text-left"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{t('landing_hero_platforms_hint')}</span>
+            </button>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               <div className="flex items-center gap-2">
@@ -421,6 +463,132 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* Download & Platforms Section */}
+      <section
+        id="download"
+        className="py-20 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 scroll-mt-16"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-12 space-y-3">
+            <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 dark:text-white">
+              {t('landing_download_title')}
+            </h2>
+            <p className="text-slate-600 dark:text-slate-300">
+              {t('landing_download_subtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto items-stretch">
+            {/* Web App (PWA) */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-sm hover:border-emerald-400 dark:hover:border-emerald-700 transition-colors">
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mb-4">
+                  <Globe className="w-6 h-6" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {t('landing_download_web_title')}
+                </h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
+                  {t('landing_download_web_desc')}
+                </p>
+              </div>
+              <div className="mt-6 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigate('/app')}
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  <span>{t('landing_download_web_cta')}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                  {t('landing_download_web_note')}
+                </p>
+              </div>
+            </div>
+
+            {/* Windows Desktop (.exe / .msi) */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-sm hover:border-blue-400 dark:hover:border-blue-700 transition-colors">
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 flex items-center justify-center mb-4">
+                  <Monitor className="w-6 h-6" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {t('landing_download_win_title')}
+                </h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
+                  {t('landing_download_win_desc')}
+                </p>
+              </div>
+              <div className="mt-6 space-y-2.5">
+                <a
+                  href={WINDOWS_EXE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t('landing_download_win_cta')}</span>
+                </a>
+                <div className="flex flex-col items-center gap-1">
+                  <a
+                    href={WINDOWS_MSI_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    {t('landing_download_win_msi')}
+                  </a>
+                  <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                    {t('landing_download_win_note')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Android App (.apk) */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-sm hover:border-teal-400 dark:hover:border-teal-700 transition-colors">
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 flex items-center justify-center mb-4">
+                  <Smartphone className="w-6 h-6" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {t('landing_download_android_title')}
+                </h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
+                  {t('landing_download_android_desc')}
+                </p>
+              </div>
+              <div className="mt-6 space-y-2.5">
+                <a
+                  href={ANDROID_APK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t('landing_download_android_cta')}</span>
+                </a>
+                <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                  {t('landing_download_android_note')}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 text-center">
+            <a
+              href={RELEASES_BASE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors"
+            >
+              {t('landing_download_all_releases')}
+            </a>
           </div>
         </div>
       </section>
@@ -751,6 +919,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="hover:text-emerald-600 transition-colors"
             >
               {t('landing_nav_open_app')}
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('download')}
+              className="hover:text-emerald-600 transition-colors"
+            >
+              {t('landing_nav_download')}
             </button>
             {onOpenSupport && (
               <button

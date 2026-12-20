@@ -666,8 +666,8 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_setup">
                       {machineForm.category === 'cut'
-                        ? `${t('cut_machine_time_label')} *`
-                        : `${t('machine_setup_min')} *`}
+                        ? t('cut_machine_time_label')
+                        : t('machine_setup_min')}
                     </label>
                     <input
                       id="machine_setup"
@@ -677,7 +677,6 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       type="text"
                       inputMode="decimal"
                       className="modal-input"
-                      required
                     />
                     {machineForm.category === 'print' && (
                       <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
@@ -1172,9 +1171,11 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                           ) : (
                             <>
                               {m.speedM2PerHour > 0 && <span>{m.speedM2PerHour} m²/h</span>}
-                              <span>
-                                {t('machine_setup_short')}: {m.setupMinutes} min
-                              </span>
+                              {m.setupMinutes > 0 && (
+                                <span>
+                                  {t('machine_setup_short')}: {m.setupMinutes} min
+                                </span>
+                              )}
                               {m.defaultInkId && (
                                 <span>{inks.find((ink) => ink.id === m.defaultInkId)?.nome ?? ''}</span>
                               )}

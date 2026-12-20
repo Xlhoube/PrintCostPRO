@@ -1,6 +1,7 @@
 import React from 'react';
-import { Download, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Download, Monitor, RefreshCw, Smartphone, Sparkles, X } from 'lucide-react';
 import type { TranslatorFn } from '@/i18n';
+import { DOWNLOAD_URLS } from '@/utils/platform';
 import { BrandLogo } from './BrandLogo';
 
 interface PwaBannerProps {
@@ -97,18 +98,36 @@ export const PwaBanner: React.FC<PwaBannerProps> = ({
           <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
             {isIosInstallable ? t('pwa_install_ios_steps') : t('pwa_banner_install_desc')}
           </p>
-          {canInstallPrompt && (
-            <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {canInstallPrompt && (
               <button
                 type="button"
                 onClick={onInstall}
-                className="btn-primary px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
+                className="btn-primary px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{t('pwa_banner_install_cta')}</span>
               </button>
-            </div>
-          )}
+            )}
+            <a
+              href={DOWNLOAD_URLS.windowsExe}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-outline px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1"
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>Windows (.exe)</span>
+            </a>
+            <a
+              href={DOWNLOAD_URLS.androidApk}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-outline px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Android (.apk)</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>

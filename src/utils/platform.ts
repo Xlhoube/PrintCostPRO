@@ -1,5 +1,14 @@
 import type { AppRoute } from '@/types';
 
+const RELEASES_BASE_URL = 'https://github.com/Xlhoube/PrintCostPRO/releases/latest';
+
+export const DOWNLOAD_URLS = {
+  releases: RELEASES_BASE_URL,
+  windowsExe: `${RELEASES_BASE_URL}/download/PrintCost-Pro-Windows-Setup.exe`,
+  windowsMsi: `${RELEASES_BASE_URL}/download/PrintCost-Pro-Windows.msi`,
+  androidApk: `${RELEASES_BASE_URL}/download/PrintCost-Pro-Android.apk`,
+} as const;
+
 export function isTauriApp(): boolean {
   if (typeof window === 'undefined') return false;
   return '__TAURI_INTERNALS__' in window || '__TAURI__' in window;

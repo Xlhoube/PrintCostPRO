@@ -26,6 +26,7 @@ import { BrandLogo } from './BrandLogo';
 import type { TranslatorFn } from '../i18n';
 import { getCloudCyclePrice, getLocalizedPricing } from '../engine/plans';
 import { BILLING_CONFIG } from '../services/appwrite/config';
+import { DOWNLOAD_URLS } from '../utils/platform';
 import { APP_VERSION } from '../data/changelog';
 import type {
   AppRoute,
@@ -36,11 +37,6 @@ import type {
 } from '../types';
 
 const LANGUAGE_CODES: readonly Language[] = ['pt', 'en', 'fr', 'es'];
-
-const RELEASES_BASE_URL = 'https://github.com/Xlhoube/PrintCostPRO/releases/latest';
-const WINDOWS_EXE_URL = `${RELEASES_BASE_URL}/download/PrintCost-Pro-Windows-Setup.exe`;
-const WINDOWS_MSI_URL = `${RELEASES_BASE_URL}/download/PrintCost-Pro-Windows.msi`;
-const ANDROID_APK_URL = `${RELEASES_BASE_URL}/download/PrintCost-Pro-Android.apk`;
 
 interface LandingPageProps {
   lang: Language;
@@ -526,7 +522,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div className="mt-6 space-y-2.5">
                 <a
-                  href={WINDOWS_EXE_URL}
+                  href={DOWNLOAD_URLS.windowsExe}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-3 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
@@ -536,7 +532,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </a>
                 <div className="flex flex-col items-center gap-1">
                   <a
-                    href={WINDOWS_MSI_URL}
+                    href={DOWNLOAD_URLS.windowsMsi}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
@@ -565,7 +561,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div className="mt-6 space-y-2.5">
                 <a
-                  href={ANDROID_APK_URL}
+                  href={DOWNLOAD_URLS.androidApk}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
@@ -582,7 +578,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="mt-8 text-center">
             <a
-              href={RELEASES_BASE_URL}
+              href={DOWNLOAD_URLS.releases}
               target="_blank"
               rel="noopener noreferrer"
               className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors"

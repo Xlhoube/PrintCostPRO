@@ -13,7 +13,6 @@ import {
   Layers,
   Moon,
   Settings2,
-  Sparkles,
   Sun,
   TrendingUp,
 } from 'lucide-react';
@@ -269,11 +268,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="relative overflow-hidden py-16 lg:py-24 border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t('landing_hero_badge')}</span>
-            </div>
-
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
               {t('landing_hero_title')}
             </h1>

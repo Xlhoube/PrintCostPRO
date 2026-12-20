@@ -1,6 +1,11 @@
 import React from 'react';
 import { AlertOctagon, Download, RotateCcw, Trash2 } from 'lucide-react';
 import type { TranslatorFn } from '@/i18n';
+import {
+  attemptChunkErrorReload,
+  clearAppCaches,
+  isChunkLoadError,
+} from '@/utils/chunkRecovery';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -24,6 +29,18 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       errorMessage: error?.message || 'Unknown error',
     };
   }
+
+  componentDidCatch(error: Error) {
+    if (isChunkLoadError(error?.message)) {
+      attemptChunkErrorReload();
+    }
+  }
+
+  handleReloadApp = () => {
+    void clearAppCaches().finally(() => {
+      window.location.reload();
+    });
+  };
 
   handleExportEmergencyBackup = () => {
     try {
@@ -91,7 +108,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             </button>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={this.handleReloadApp}
               className="btn-primary btn-sm flex items-center justify-center gap-2"
             >
               <RotateCcw className="w-4 h-4" />

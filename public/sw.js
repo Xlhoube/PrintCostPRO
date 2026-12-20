@@ -75,13 +75,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Immutable hashed Vite bundles: cache-first
+  // Immutable hashed Vite bundles: cache-first (never cache HTML SPA fallback rewrites)
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (
+            res &&
+            res.status === 200 &&
+            res.type === 'basic' &&
+            !contentType.includes('text/html')
+          ) {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
           }

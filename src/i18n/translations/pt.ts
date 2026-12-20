@@ -801,6 +801,10 @@ export const pt = {
   pwa_release_v42_item_history: 'Histórico de orçamentos por cliente com estado, responsável, data e comentário da decisão.',
   pwa_release_v42_item_push: 'Sistema completo de notificações push (navegador, Service Worker, Appwrite Realtime e centro de alertas).',
   pwa_release_v42_item_printer: 'Cartão de impressora no artigo simplificado: apresenta apenas a impressora e o tipo de impressão.',
+  cut_machine_cost_label: 'Gastos',
+  cut_machine_time_label: 'Tempo (min)',
+  cut_machine_time_short: 'Tempo',
+  cut_machine_modes_title: 'Tipo de corte',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

@@ -775,4 +775,8 @@ export const fr: Record<TranslationKey, string> = {
   pwa_release_v42_item_history: 'Historique des devis par client avec statut, signataire, date et commentaire.',
   pwa_release_v42_item_push: 'Système complet de notifications push (navigateur, Service Worker, Appwrite Realtime et centre d\'alertes).',
   pwa_release_v42_item_printer: 'Carte imprimante simplifiée dans l\'article : affiche uniquement l\'imprimante et le type d\'impression.',
+  cut_machine_cost_label: 'Coût',
+  cut_machine_time_label: 'Temps (min)',
+  cut_machine_time_short: 'Temps',
+  cut_machine_modes_title: 'Type de découpe',
 };

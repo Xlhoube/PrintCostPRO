@@ -672,12 +672,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   onChange={(e) => handleCutterModeChange(e.target.value)}
                   className="h-8 pl-2.5 pr-7 text-xs bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg cursor-pointer"
                 >
-                  <option value="">
-                    Padrão ({selectedCutter.speedM2PerHour} m²/h)
-                  </option>
+                  <option value="">{t('machine_print_mode_default')}</option>
                   {selectedCutter.printModes.map((pm) => (
                     <option key={pm.id} value={pm.id}>
-                      {pm.name} ({pm.speedM2PerHour} m²/h)
+                      {pm.name}
                     </option>
                   ))}
                 </select>

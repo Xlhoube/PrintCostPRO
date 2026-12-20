@@ -775,4 +775,8 @@ export const en: Record<TranslationKey, string> = {
   pwa_release_v42_item_history: 'Client quote history with approval/rejection status, approver name, date, and client comment.',
   pwa_release_v42_item_push: 'Full push notification system (browser, Service Worker, Appwrite Realtime, and notification center).',
   pwa_release_v42_item_printer: 'Simplified printer card in quote items: displays only the printer and print mode.',
+  cut_machine_cost_label: 'Cost',
+  cut_machine_time_label: 'Time (min)',
+  cut_machine_time_short: 'Time',
+  cut_machine_modes_title: 'Cut type',
 };

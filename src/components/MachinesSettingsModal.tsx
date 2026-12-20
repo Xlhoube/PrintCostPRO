@@ -190,21 +190,24 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
 
   const handleMachineSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const isCut = machineForm.category === 'cut';
     const nome = machineForm.nome.trim();
     const hourlyCost = parseNum(machineForm.hourlyCost);
-    const speedM2PerHour = parseNum(machineForm.speedM2PerHour);
+    const speedM2PerHour = isCut
+      ? Math.max(0, parseNum(machineForm.speedM2PerHour))
+      : parseNum(machineForm.speedM2PerHour);
     const setupMinutes = parseNum(machineForm.setupMinutes);
-    const defaultInk = machineForm.defaultInkMlPerM2.trim()
+    const defaultInk = !isCut && machineForm.defaultInkMlPerM2.trim()
       ? parseNum(machineForm.defaultInkMlPerM2)
       : undefined;
-    const defaultRollMargin = machineForm.defaultRollMarginMm.trim()
+    const defaultRollMargin = !isCut && machineForm.defaultRollMarginMm.trim()
       ? parseNum(machineForm.defaultRollMarginMm)
       : undefined;
 
     if (
       !nome ||
       hourlyCost < 0 ||
-      speedM2PerHour <= 0 ||
+      (!isCut && speedM2PerHour <= 0) ||
       setupMinutes < 0 ||
       (defaultRollMargin !== undefined && defaultRollMargin < 0)
     ) {
@@ -212,17 +215,16 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       return;
     }
 
-    const isCut = machineForm.category === 'cut';
     const parsedModes: MachinePrintMode[] = machineForm.printModes
       .map((pm) => {
         const modeName = pm.name.trim();
         const modeSpeed = parseNum(pm.speedM2PerHour);
         const modeInk = !isCut && pm.inkMlPerM2.trim() ? parseNum(pm.inkMlPerM2) : undefined;
-        if (!modeName || modeSpeed <= 0) return null;
+        if (!modeName || (!isCut && modeSpeed <= 0)) return null;
         return {
           id: pm.id || createId('mode'),
           name: modeName,
-          speedM2PerHour: modeSpeed,
+          speedM2PerHour: isCut ? Math.max(0, modeSpeed) : modeSpeed,
           ...(modeInk && modeInk > 0 ? { inkMlPerM2: modeInk } : {}),
         };
       })
@@ -237,7 +239,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       setupMinutes,
       defaultInkId: !isCut ? machineForm.defaultInkId || undefined : undefined,
       defaultInkMlPerM2: !isCut && defaultInk && defaultInk > 0 ? defaultInk : undefined,
-      defaultRollMarginMm: defaultRollMargin !== undefined ? defaultRollMargin : undefined,
+      defaultRollMarginMm: !isCut && defaultRollMargin !== undefined ? defaultRollMargin : undefined,
       printModes: parsedModes.length > 0 ? parsedModes : undefined,
     };
 
@@ -535,7 +537,10 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
 
                   <div>
                     <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_hourly_cost">
-                      {t('machine_hourly_cost')} ({curSymbol}/h) *
+                      {machineForm.category === 'cut'
+                        ? t('cut_machine_cost_label')
+                        : t('machine_hourly_cost')}{' '}
+                      ({curSymbol}/h) *
                     </label>
                     <input
                       id="machine_hourly_cost"
@@ -547,33 +552,39 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       className="modal-input"
                       required
                     />
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {t('help_machine_hourly_cost')}
-                    </p>
+                    {machineForm.category === 'print' && (
+                      <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                        {t('help_machine_hourly_cost')}
+                      </p>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_speed">
-                      {t('machine_speed_m2h')} *
-                    </label>
-                    <input
-                      id="machine_speed"
-                      value={machineForm.speedM2PerHour}
-                      onChange={(e) => setMachineForm((p) => ({ ...p, speedM2PerHour: e.target.value }))}
-                      placeholder="12"
-                      type="text"
-                      inputMode="decimal"
-                      className="modal-input"
-                      required
-                    />
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {t('help_machine_speed')}
-                    </p>
-                  </div>
+                  {machineForm.category === 'print' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_speed">
+                        {t('machine_speed_m2h')} *
+                      </label>
+                      <input
+                        id="machine_speed"
+                        value={machineForm.speedM2PerHour}
+                        onChange={(e) => setMachineForm((p) => ({ ...p, speedM2PerHour: e.target.value }))}
+                        placeholder="12"
+                        type="text"
+                        inputMode="decimal"
+                        className="modal-input"
+                        required
+                      />
+                      <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                        {t('help_machine_speed')}
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_setup">
-                      {t('machine_setup_min')} *
+                      {machineForm.category === 'cut'
+                        ? `${t('cut_machine_time_label')} *`
+                        : `${t('machine_setup_min')} *`}
                     </label>
                     <input
                       id="machine_setup"
@@ -585,9 +596,11 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                       className="modal-input"
                       required
                     />
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {t('help_machine_setup')}
-                    </p>
+                    {machineForm.category === 'print' && (
+                      <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                        {t('help_machine_setup')}
+                      </p>
+                    )}
                   </div>
 
                   {machineForm.category === 'print' && (
@@ -628,35 +641,35 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                           {t('help_machine_default_ink')}
                         </p>
                       </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_roll_margin">
+                          {t('roll_margin_mm')}
+                        </label>
+                        <input
+                          id="machine_roll_margin"
+                          value={machineForm.defaultRollMarginMm}
+                          onChange={(e) => setMachineForm((p) => ({ ...p, defaultRollMarginMm: e.target.value }))}
+                          placeholder="15"
+                          type="text"
+                          inputMode="decimal"
+                          className="modal-input"
+                        />
+                        <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                          {t('help_roll_margin')}
+                        </p>
+                      </div>
                     </>
                   )}
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_roll_margin">
-                      {t('roll_margin_mm')}
-                    </label>
-                    <input
-                      id="machine_roll_margin"
-                      value={machineForm.defaultRollMarginMm}
-                      onChange={(e) => setMachineForm((p) => ({ ...p, defaultRollMarginMm: e.target.value }))}
-                      placeholder="15"
-                      type="text"
-                      inputMode="decimal"
-                      className="modal-input"
-                    />
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {t('help_roll_margin')}
-                    </p>
-                  </div>
                 </div>
 
-                {/* Print Modes (Passes / Quality) */}
+                {/* Print Modes (Passes / Quality) or Cut Types */}
                 <div className="pt-3 border-t border-[var(--border-color)] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <span className="text-xs font-bold text-[var(--text-primary)]">
                         {machineForm.category === 'cut'
-                          ? 'Modos de Corte / Ferramenta'
+                          ? t('cut_machine_modes_title')
                           : 'Modos de Impressão (Passagens / Qualidade)'}
                       </span>
                       <p className="text-[11px] text-[var(--text-muted)]">
@@ -686,16 +699,20 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                   {machineForm.printModes.length > 0 && (
                     <div className="space-y-2">
                       <div className="grid grid-cols-12 gap-2 text-[11px] font-semibold text-[var(--text-secondary)] px-0.5">
-                        <div className={machineForm.category === 'cut' ? 'col-span-8' : 'col-span-5'}>
-                          {machineForm.category === 'cut' ? 'Modo / Ferramenta' : 'Modo / Perfil'}
+                        <div className={machineForm.category === 'cut' ? 'col-span-11' : 'col-span-5'}>
+                          {machineForm.category === 'cut' ? t('cut_machine_modes_title') : 'Modo / Perfil'}
                         </div>
-                        <div className="col-span-3">Velocidade (m²/h)</div>
-                        {machineForm.category === 'print' && <div className="col-span-3">Tinta (ml/m²)</div>}
+                        {machineForm.category === 'print' && (
+                          <>
+                            <div className="col-span-3">Velocidade (m²/h)</div>
+                            <div className="col-span-3">Tinta (ml/m²)</div>
+                          </>
+                        )}
                         <div className="col-span-1" />
                       </div>
                       {machineForm.printModes.map((pm, idx) => (
                         <div key={pm.id} className="grid grid-cols-12 gap-2 items-center">
-                          <div className={machineForm.category === 'cut' ? 'col-span-8' : 'col-span-5'}>
+                          <div className={machineForm.category === 'cut' ? 'col-span-11' : 'col-span-5'}>
                             <input
                               type="text"
                               value={pm.name}
@@ -715,41 +732,43 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                               className="modal-input text-xs"
                             />
                           </div>
-                          <div className="col-span-3">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={pm.speedM2PerHour}
-                              onChange={(e) =>
-                                setMachineForm((p) => ({
-                                  ...p,
-                                  printModes: p.printModes.map((x, i) =>
-                                    i === idx ? { ...x, speedM2PerHour: e.target.value } : x
-                                  ),
-                                }))
-                              }
-                              placeholder="m²/h"
-                              className="modal-input text-xs"
-                            />
-                          </div>
                           {machineForm.category === 'print' && (
-                            <div className="col-span-3">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={pm.inkMlPerM2}
-                                onChange={(e) =>
-                                  setMachineForm((p) => ({
-                                    ...p,
-                                    printModes: p.printModes.map((x, i) =>
-                                      i === idx ? { ...x, inkMlPerM2: e.target.value } : x
-                                    ),
-                                  }))
-                                }
-                                placeholder="ml/m² (opc.)"
-                                className="modal-input text-xs"
-                              />
-                            </div>
+                            <>
+                              <div className="col-span-3">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={pm.speedM2PerHour}
+                                  onChange={(e) =>
+                                    setMachineForm((p) => ({
+                                      ...p,
+                                      printModes: p.printModes.map((x, i) =>
+                                        i === idx ? { ...x, speedM2PerHour: e.target.value } : x
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="m²/h"
+                                  className="modal-input text-xs"
+                                />
+                              </div>
+                              <div className="col-span-3">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={pm.inkMlPerM2}
+                                  onChange={(e) =>
+                                    setMachineForm((p) => ({
+                                      ...p,
+                                      printModes: p.printModes.map((x, i) =>
+                                        i === idx ? { ...x, inkMlPerM2: e.target.value } : x
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="ml/m² (opc.)"
+                                  className="modal-input text-xs"
+                                />
+                              </div>
+                            </>
                           )}
                           <div className="col-span-1 flex justify-end">
                             <button
@@ -798,21 +817,34 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                             {curSymbol}
                             {m.hourlyCost.toFixed(2)}/h
                           </span>
-                          <span>{m.speedM2PerHour} m²/h</span>
-                          <span>Setup: {m.setupMinutes} min</span>
-                          {m.category !== 'cut' && m.defaultInkId && (
-                            <span>{inks.find((ink) => ink.id === m.defaultInkId)?.nome ?? ''}</span>
-                          )}
-                          {m.category !== 'cut' && m.defaultInkMlPerM2 && (
-                            <span>{m.defaultInkMlPerM2} ml/m²</span>
-                          )}
-                          {m.defaultRollMarginMm !== undefined && (
-                            <span>Roletes: {m.defaultRollMarginMm} mm/lado</span>
-                          )}
-                          {m.printModes && m.printModes.length > 0 && (
-                            <span>
-                              Modos: {m.printModes.map((pm) => `${pm.name} (${pm.speedM2PerHour} m²/h)`).join(' · ')}
-                            </span>
+                          {m.category === 'cut' ? (
+                            <>
+                              <span>
+                                {t('cut_machine_time_short')}: {m.setupMinutes} min
+                              </span>
+                              {m.printModes && m.printModes.length > 0 && (
+                                <span>
+                                  {t('cut_machine_modes_title')}: {m.printModes.map((pm) => pm.name).join(' · ')}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span>{m.speedM2PerHour} m²/h</span>
+                              <span>Setup: {m.setupMinutes} min</span>
+                              {m.defaultInkId && (
+                                <span>{inks.find((ink) => ink.id === m.defaultInkId)?.nome ?? ''}</span>
+                              )}
+                              {m.defaultInkMlPerM2 && <span>{m.defaultInkMlPerM2} ml/m²</span>}
+                              {m.defaultRollMarginMm !== undefined && (
+                                <span>Roletes: {m.defaultRollMarginMm} mm/lado</span>
+                              )}
+                              {m.printModes && m.printModes.length > 0 && (
+                                <span>
+                                  Modos: {m.printModes.map((pm) => `${pm.name} (${pm.speedM2PerHour} m²/h)`).join(' · ')}
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>

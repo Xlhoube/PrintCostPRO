@@ -45,31 +45,23 @@ function doPost(e) {
 
 ---
 
-## Step 2 — Deploy `session-watchdog` in Appwrite
+## Step 2 — Enable inside `public-quote-approval` (Appwrite Free 2-Function Limit)
 
-In Appwrite Cloud → **Functions → `+ Create function` → Connect Git repository (`Xlhoube/PrintCostPRO`)**:
+On Appwrite Free (max 2 functions), the session watchdog is **built directly into `public-quote-approval`** — no 3rd function is needed!
 
-- **Function name:** `session-watchdog`
-- **Runtime:** `Node.js 22`
-- **Public:** **OFF** *(internal trigger only)*
-- **Branch:** `main`
-- **Root directory:** `./functions/session-watchdog`
-- **Entrypoint:** `src/main.mjs`
-- **Build commands:** *(leave empty)*
+Open your existing **`public-quote-approval`** function in Appwrite Cloud:
 
-In **Settings → Events**, add:
-- `users.*.sessions.*.create`
-
-*(Optional: in **Settings → Schedule**, add `0 9 * * *` for a daily morning sweep.)*
-
-In **Settings → Environment variables**, add:
+1. In **Settings → Events**, add:
+   - `users.*.sessions.*.create`
+   *(Optional: in **Settings → Schedule**, add `0 9 * * *` for a daily morning sweep.)*
+2. Make sure the `APPWRITE_API_KEY` already configured on `public-quote-approval` also includes `users.read` and `sessions.read`.
+3. In **Settings → Environment variables**, add:
 
 | Key | Value | Secret? |
 | --- | --- | --- |
-| `APPWRITE_ENDPOINT` | `https://fra.cloud.appwrite.io/v1` | No |
-| `APPWRITE_PROJECT_ID` | `6b281f7e00271b313d66` | No |
-| `APPWRITE_API_KEY` | API key with `users.read` and `sessions.read` | **Yes** |
 | `WATCHDOG_MAX_SESSIONS` | `3` | No |
 | `WATCHDOG_ALERT_EMAIL` | `printcostpro.support@gmail.com` | No |
 | `GOOGLE_APPS_SCRIPT_WEBHOOK_URL` | Your `/exec` URL from Step 1 | **Yes** |
-| `GOOGLE_APPS_SCRIPT_SECRET` | Same `WATCHDOG_SECRET` from Step 1 | **Yes** |
+| `GOOGLE_APPS_SCRIPT_SECRET` | Optional — same `WATCHDOG_SECRET` from Step 1 | **Yes** |
+
+*(If you upgrade Appwrite later and prefer a standalone function, `functions/session-watchdog/` is also available.)*

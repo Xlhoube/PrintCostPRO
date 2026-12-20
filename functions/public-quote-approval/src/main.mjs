@@ -1,4 +1,5 @@
 import { applyDecisionToPublicQuote, validateDecisionPayload } from './handler.mjs';
+import { runSessionWatchdog } from './watchdog.mjs';
 
 async function appwriteFetch({ endpoint, projectId, apiKey }, path, method = 'GET', body) {
   const res = await fetch(`${endpoint}${path}`, {
@@ -104,7 +105,7 @@ async function sendWorkspaceWebPush({
   }
 }
 
-export default async ({ req, res, error }) => {
+export default async ({ req, res, log, error }) => {
   const endpoint = (process.env.APPWRITE_ENDPOINT || '').replace(/\/+$/, '');
   const projectId = process.env.APPWRITE_PROJECT_ID || process.env.APPWRITE_FUNCTION_PROJECT_ID || '';
   const apiKey = process.env.APPWRITE_API_KEY || '';
@@ -119,6 +120,11 @@ export default async ({ req, res, error }) => {
   }
 
   const ctx = { endpoint, projectId, apiKey };
+  const trigger = String(req.headers?.['x-appwrite-trigger'] || '').toLowerCase();
+  if (trigger === 'event' || trigger === 'schedule') {
+    return runSessionWatchdog({ req, res, ctx, log, error });
+  }
+
   const method = String(req.method || 'GET').toUpperCase();
 
   if (method === 'GET') {

@@ -49,9 +49,10 @@ interface LandingPageProps {
 const DEMO_SCENARIOS = [
   {
     id: 'banner',
-    label: 'Lona 440g • 1.2 × 0.8 m (6 un.)',
+    labelKey: 'demo_scenario_banner',
     efficiency: '84.6%',
     linearMeters: '3.28 m',
+    linearMetersKey: null,
     unitCost: 14.8,
     unitPrice: 29.6,
     margin: '50.0%',
@@ -60,9 +61,10 @@ const DEMO_SCENARIOS = [
   },
   {
     id: 'stickers',
-    label: 'Vinil Polimérico • 0.15 × 0.10 m (48 un.)',
+    labelKey: 'demo_scenario_stickers',
     efficiency: '91.2%',
     linearMeters: '1.08 m',
+    linearMetersKey: null,
     unitCost: 0.42,
     unitPrice: 1.05,
     margin: '60.0%',
@@ -71,9 +73,10 @@ const DEMO_SCENARIOS = [
   },
   {
     id: 'forex',
-    label: 'PVC Forex 5mm • 0.70 × 0.50 m (8 un.)',
+    labelKey: 'demo_scenario_forex',
     efficiency: '89.5%',
-    linearMeters: '2 chapas',
+    linearMeters: '2',
+    linearMetersKey: 'demo_scenario_sheets_label',
     unitCost: 18.5,
     unitPrice: 37.0,
     margin: '50.0%',
@@ -340,7 +343,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                     }`}
                   >
-                    {sc.label.split('•')[0].trim()}
+                    {t(sc.labelKey).split('•')[0].trim()}
                   </button>
                 ))}
               </div>
@@ -348,8 +351,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* SVG Mini Nesting Diagram */}
               <div className="bg-slate-950 rounded-xl p-4 border border-slate-800">
                 <div className="text-[11px] text-slate-400 mb-2 flex justify-between">
-                  <span>{demo.label}</span>
-                  <span className="font-mono text-emerald-400">{demo.linearMeters}</span>
+                  <span>{t(demo.labelKey)}</span>
+                  <span className="font-mono text-emerald-400">
+                    {demo.linearMetersKey ? t(demo.linearMetersKey) : demo.linearMeters}
+                  </span>
                 </div>
                 <div
                   className="grid gap-1.5 p-2 rounded-lg bg-slate-900 border border-dashed border-slate-700"

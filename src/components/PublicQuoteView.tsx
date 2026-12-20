@@ -464,7 +464,7 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                       type="text"
                       value={approverName}
                       onChange={(e) => setApproverName(e.target.value)}
-                      placeholder={record.clientName || 'Nome / Responsável'}
+                      placeholder={record.clientName || t('public_portal_approver_placeholder')}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     />
                   </div>

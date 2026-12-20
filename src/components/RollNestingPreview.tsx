@@ -195,13 +195,15 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)] bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg px-3 py-1.5">
         <span>
-          Rolo <strong>{nesting.rollWidthM.toFixed(2).replace('.', ',')} m</strong> → Útil{' '}
+          {t('nesting_roll_label')}{' '}
+          <strong>{nesting.rollWidthM.toFixed(2).replace('.', ',')} m</strong> →{' '}
+          {t('nesting_usable_label')}{' '}
           <strong className="text-[var(--accent-primary)]">
             {nesting.usableWidthM.toFixed(2).replace('.', ',')} m
           </strong>
         </span>
         <span className="text-[var(--text-muted)]">
-          (roletes: {Math.round(nesting.sideMarginM * 1000)} mm/lado)
+          {t('nesting_rollers_side', { mm: Math.round(nesting.sideMarginM * 1000) })}
         </span>
       </div>
 
@@ -260,7 +262,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             fontWeight="600"
             fill="#64748b"
           >
-            Largura {nesting.rollWidthM.toFixed(2).replace('.', ',')} m
+            {t('nesting_width_m', { w: nesting.rollWidthM.toFixed(2).replace('.', ',') })}
           </text>
 
           {/* Printer Housing & Printhead Carriage */}
@@ -300,7 +302,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             fontWeight="700"
             fill="#cbd5e1"
           >
-            Impressora
+            {t('nesting_printer_label')}
           </text>
 
           {/* Roll Background */}
@@ -384,7 +386,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
                   fontWeight="600"
                   fill="#dc2626"
                 >
-                  Não impresso: {unusedWidthM.toFixed(2).replace('.', ',')} m
+                  {t('nesting_unprinted_m', { w: unusedWidthM.toFixed(2).replace('.', ',') })}
                 </text>
               )}
             </g>
@@ -409,7 +411,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             fontWeight="600"
             fill="#3b82f6"
           >
-            Avanço do rolo ({nesting.linearMeters.toFixed(2).replace('.', ',')} m) →
+            {t('nesting_roll_feed_m', { m: nesting.linearMeters.toFixed(2).replace('.', ',') })}
           </text>
         </svg>
         {(nesting.sideMarginM > 0 || unusedWidthM > 0.005) && (
@@ -417,13 +419,13 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             {nesting.sideMarginM > 0 && (
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-2.5 rounded-xs bg-amber-500/35 border border-amber-500 inline-block" />
-                <span>Margem roletes ({Math.round(nesting.sideMarginM * 1000)} mm/lado)</span>
+                <span>{t('nesting_roller_margin_legend', { mm: Math.round(nesting.sideMarginM * 1000) })}</span>
               </span>
             )}
             {unusedWidthM > 0.005 && (
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-2.5 rounded-xs bg-red-500/15 border border-red-500/60 border-dashed inline-block" />
-                <span>Largura não impressa ({unusedWidthM.toFixed(2).replace('.', ',')} m)</span>
+                <span>{t('nesting_unprinted_legend', { w: unusedWidthM.toFixed(2).replace('.', ',') })}</span>
               </span>
             )}
           </div>

@@ -461,22 +461,22 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               <>
                 <img
                   src={item.artworkDataUrl}
-                  alt={item.artworkFileName || item.name || 'Arte'}
+                  alt={item.artworkFileName || item.name || t('artwork_alt')}
                   className="w-10 h-10 object-contain rounded-lg border border-[var(--border-color)] bg-white shrink-0"
                 />
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                    {item.artworkFileName || 'Arte carregada'}
+                    {item.artworkFileName || t('artwork_loaded')}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Visível no nesting e na Folha de Obra
+                    {t('artwork_visible_hint')}
                   </div>
                 </div>
               </>
             ) : (
               <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                 <ImagePlus className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
-                <span>Arte / Ficheiro do Trabalho (Folha de Obra &amp; Nesting)</span>
+                <span>{t('artwork_section_label')}</span>
               </div>
             )}
           </div>
@@ -488,7 +488,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               className="btn-outline btn-sm text-xs flex items-center gap-1.5"
             >
               <ImagePlus className="w-3.5 h-3.5" />
-              <span>{item.artworkDataUrl ? 'Trocar' : 'Carregar imagem (PNG, JPG, WebP)'}</span>
+              <span>{item.artworkDataUrl ? t('artwork_change_btn') : t('artwork_upload_btn')}</span>
             </button>
             {item.artworkDataUrl && (
               <button
@@ -502,7 +502,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                 }
                 className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
                 title={t('remove_item')}
-                aria-label="Remover arte"
+                aria-label={t('artwork_remove_label')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -599,7 +599,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
           <SelectById
             id="selected_cutter"
-            label="Corte / CNC (Opcional)"
+            label={t('cutter_select_label')}
             value={item.cutterMachineId ?? ''}
             onChange={handleCutterChange}
             options={cutMachines}
@@ -660,7 +660,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             {selectedCutter.printModes && selectedCutter.printModes.length > 0 && (
               <div className="flex items-center gap-1.5">
                 <label htmlFor="selected_cutter_mode" className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                  Modo:
+                  {t('cut_machine_modes_title')}:
                 </label>
                 <select
                   id="selected_cutter_mode"
@@ -1222,7 +1222,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              Por Margem (%)
+              {t('pricing_by_margin')}
             </button>
           </div>
         }

@@ -261,20 +261,36 @@ function tryBootstrapFromLegacyStorage(): {
   }
 }
 
+function detectInitialLanguage(): Language {
+  if (typeof navigator === 'undefined') return 'pt';
+  const raw = (navigator.language || navigator.languages?.[0] || '').toLowerCase();
+  if (raw.startsWith('en')) return 'en';
+  if (raw.startsWith('fr')) return 'fr';
+  if (raw.startsWith('es')) return 'es';
+  return 'pt';
+}
+
 export const App: React.FC = () => {
   const { toasts, showToast, dismissToast } = useToast();
+  const quotaMessageRef = useRef(
+    'Limite de armazenamento local atingido. Exporte um backup e limpe registos antigos.'
+  );
 
   const handleStorageError = useCallback(
     (err: unknown) => {
       const msg = err instanceof Error ? err.message : '';
       if (/quota/i.test(msg)) {
-        showToast('Local storage limit reached. Export a backup and clear old records.', 'error');
+        showToast(quotaMessageRef.current, 'error');
       }
     },
     [showToast]
   );
 
-  const [lang, setLang] = useLocalStorage<Language>(STORAGE_KEYS.lang, 'pt', handleStorageError);
+  const [lang, setLang] = useLocalStorage<Language>(
+    STORAGE_KEYS.lang,
+    detectInitialLanguage,
+    handleStorageError
+  );
   const [unit, setUnit] = useLocalStorage<UnitKey>(STORAGE_KEYS.unit, 'cm', handleStorageError);
   const [currency, setCurrency] = useLocalStorage<CurrencyCode>(STORAGE_KEYS.currency, 'EUR', handleStorageError);
   const [theme, setTheme] = useLocalStorage<ThemeMode>(STORAGE_KEYS.theme, 'light', handleStorageError);
@@ -312,6 +328,14 @@ export const App: React.FC = () => {
   const [quotes, setQuotes] = useLocalStorage<SavedQuote[]>(STORAGE_KEYS.quotes, [], handleStorageError);
 
   const t = useMemo(() => createTranslator(lang), [lang]);
+  quotaMessageRef.current = t('toast_storage_quota');
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
+
   const pushNotifications = usePushNotifications();
   const [activeTab, setActiveTab] = useState<AppTab>('quote');
 
@@ -1187,7 +1211,8 @@ export const App: React.FC = () => {
       clientComment?: string | null
     ) => {
       const translate = tRef.current;
-      const clientLabel = approverName?.trim() || quote.draft.clientName.trim() || 'Cliente';
+      const clientLabel =
+        approverName?.trim() || quote.draft.clientName.trim() || translate('default_client_label');
       const totalFormatted = formatCurrencyEngine(
         quote.snapshot.totalPriceWithTax,
         quote.currency,

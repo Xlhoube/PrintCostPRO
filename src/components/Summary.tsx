@@ -28,8 +28,8 @@ import { openPrintReport, type ReportType } from '@/utils/printReport';
 import {
   buildPdfCoverMessage,
   buildQuoteShareText,
+  resolveApprovalLinkForShare,
   shareQuotePdfChannel,
-  toSafeApprovalUrl,
 } from '@/utils/share';
 import { HelpTip } from './HelpTip';
 
@@ -94,6 +94,7 @@ export const Summary: React.FC<SummaryProps> = ({
   const [publishedPath, setPublishedPath] = useState<string | null>(existingPublicPath);
   const [includeApprovalLink, setIncludeApprovalLink] = useState(true);
   const [publishingPublic, setPublishingPublic] = useState(false);
+  const [printingClient, setPrintingClient] = useState(false);
   const [sharingChannel, setSharingChannel] = useState<'whatsapp' | 'email' | null>(null);
 
   const profitPositive = result.totalProfit >= 0;
@@ -107,30 +108,23 @@ export const Summary: React.FC<SummaryProps> = ({
     setPublishedPath(publicPortalAllowed ? existingPublicPath : null);
   }, [existingPublicPath, publicPortalAllowed, draft.id]);
 
-  const toAbsoluteUrl = (path: string | null): string | null => {
-    const safe = toSafeApprovalUrl(path);
-    if (!safe) return null;
-    if (/^https?:\/\//i.test(safe)) return safe;
-    return typeof window !== 'undefined' ? `${window.location.origin}${safe}` : safe;
-  };
-
   /**
    * Cloud Pro only: silently publishes (or re-publishes) the quote to the public
    * approval portal and returns the absolute `/q/<token>` URL. Never throws, never
    * writes to the clipboard, never shows paywall toasts - share flows keep working.
    */
   const resolveApprovalUrl = async (): Promise<string | null> => {
-    if (!approvalLinkActive || !onPublishPublicQuote) return null;
-    try {
-      const path = await onPublishPublicQuote({ silent: true });
-      if (path) {
-        setPublishedPath(path);
-        return toAbsoluteUrl(path);
-      }
-    } catch (error) {
-      console.warn('Silent public quote publish failed:', error);
+    const resolved = await resolveApprovalLinkForShare({
+      approvalLinkActive,
+      existingPath: publishedPath,
+      publishSilent: onPublishPublicQuote
+        ? () => onPublishPublicQuote({ silent: true })
+        : undefined,
+    });
+    if (resolved.path) {
+      setPublishedPath(resolved.path);
     }
-    return null;
+    return resolved.absoluteUrl;
   };
 
   const handleLockedFeature = () => {
@@ -155,9 +149,34 @@ export const Summary: React.FC<SummaryProps> = ({
     }
   };
 
-  const handlePrint = (reportType: ReportType) => {
+  const handlePrint = async (reportType: ReportType) => {
     if (reportType === 'production' && !productionPdfAllowed) {
       handleLockedFeature();
+      return;
+    }
+
+    if (reportType === 'client') {
+      if (printingClient) return;
+      setPrintingClient(true);
+      try {
+        const approvalUrl = approvalLinkActive ? await resolveApprovalUrl() : null;
+        const res = openPrintReport({
+          reportType,
+          draft,
+          result,
+          companyProfile,
+          lang,
+          currency,
+          whiteLabelAllowed,
+          approvalUrl,
+          t,
+        });
+        if (!res.ok) {
+          showToast(t('pdf_popup_blocked'), 'error');
+        }
+      } finally {
+        setPrintingClient(false);
+      }
       return;
     }
 
@@ -169,7 +188,7 @@ export const Summary: React.FC<SummaryProps> = ({
       lang,
       currency,
       whiteLabelAllowed,
-      approvalUrl: reportType === 'client' && approvalLinkActive ? toAbsoluteUrl(publishedPath) : null,
+      approvalUrl: null,
       t,
     });
     if (!res.ok) {
@@ -502,10 +521,15 @@ export const Summary: React.FC<SummaryProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => handlePrint('client')}
-            className="btn-primary btn-lg w-full flex items-center justify-center gap-2 font-bold shadow-md"
+            disabled={printingClient}
+            onClick={() => void handlePrint('client')}
+            className="btn-primary btn-lg w-full flex items-center justify-center gap-2 font-bold shadow-md disabled:opacity-60"
           >
-            <FileText className="w-4 h-4" />
+            {printingClient ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <FileText className="w-4 h-4" />
+            )}
             <span>{t('client_quote_pdf')}</span>
           </button>
           <button

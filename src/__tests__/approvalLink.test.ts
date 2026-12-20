@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { buildPdfCoverMessage, buildQuoteShareText, toSafeApprovalUrl } from '@/utils/share';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildPdfCoverMessage,
+  buildQuoteShareText,
+  resolveApprovalLinkForShare,
+  toSafeApprovalUrl,
+} from '@/utils/share';
 import { buildClientQuotePdfBytes } from '@/utils/quotePdf';
 import { buildReportHtml } from '@/utils/printReport';
 import { createTranslator } from '@/i18n';
@@ -113,5 +118,59 @@ describe('Cloud Pro online approval link', () => {
 
     const xssHtml = buildReportHtml({ ...base, reportType: 'client', approvalUrl: 'javascript:alert(1)' });
     expect(xssHtml).not.toContain('javascript:alert');
+  });
+
+  it('resolves approval link on first send/print and falls back cleanly on transient failure', async () => {
+    const publishFirst = vi.fn(async () => '/q/tok_first');
+    const first = await resolveApprovalLinkForShare({
+      approvalLinkActive: true,
+      existingPath: null,
+      publishSilent: publishFirst,
+      origin: 'https://example.com',
+    });
+    expect(publishFirst).toHaveBeenCalledTimes(1);
+    expect(first).toEqual({
+      path: '/q/tok_first',
+      absoluteUrl: 'https://example.com/q/tok_first',
+    });
+
+    const publishReturnsNull = vi.fn(async () => null);
+    const fallbackOnNull = await resolveApprovalLinkForShare({
+      approvalLinkActive: true,
+      existingPath: '/q/tok_existing',
+      publishSilent: publishReturnsNull,
+      origin: 'https://example.com',
+    });
+    expect(fallbackOnNull).toEqual({
+      path: '/q/tok_existing',
+      absoluteUrl: 'https://example.com/q/tok_existing',
+    });
+
+    const publishThrows = vi.fn(async () => {
+      throw new Error('network down');
+    });
+    const fallbackOnThrow = await resolveApprovalLinkForShare({
+      approvalLinkActive: true,
+      existingPath: '/q/tok_existing',
+      publishSilent: publishThrows,
+      origin: 'https://example.com',
+    });
+    expect(fallbackOnThrow).toEqual({
+      path: '/q/tok_existing',
+      absoluteUrl: 'https://example.com/q/tok_existing',
+    });
+
+    const publishSkipped = vi.fn(async () => '/q/tok_never');
+    const inactive = await resolveApprovalLinkForShare({
+      approvalLinkActive: false,
+      existingPath: '/q/tok_existing',
+      publishSilent: publishSkipped,
+      origin: 'https://example.com',
+    });
+    expect(publishSkipped).not.toHaveBeenCalled();
+    expect(inactive).toEqual({
+      path: '/q/tok_existing',
+      absoluteUrl: null,
+    });
   });
 });

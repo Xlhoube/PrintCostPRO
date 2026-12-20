@@ -90,6 +90,11 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
       return;
     }
 
+    const approvalUrl =
+      reportType === 'client' && quote.publicToken && typeof window !== 'undefined'
+        ? `${window.location.origin}/q/${quote.publicToken}`
+        : null;
+
     const res = openPrintReport({
       reportType,
       draft: quote.draft,
@@ -98,6 +103,7 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
       lang,
       currency: quote.currency,
       whiteLabelAllowed,
+      approvalUrl,
       t,
     });
     if (!res.ok) {

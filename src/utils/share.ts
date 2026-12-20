@@ -45,6 +45,58 @@ export function buildApprovalActionUrl(
   }
 }
 
+export interface ResolveApprovalLinkOptions {
+  approvalLinkActive: boolean;
+  existingPath: string | null;
+  publishSilent?: () => Promise<string | null>;
+  origin?: string;
+}
+
+export interface ResolveApprovalLinkResult {
+  path: string | null;
+  absoluteUrl: string | null;
+}
+
+/**
+ * Resolves the approval link path and absolute URL for sharing or printing a client quote.
+ * Always tries `publishSilent` first when active, falling back to `existingPath` on null/error.
+ */
+export async function resolveApprovalLinkForShare(
+  options: ResolveApprovalLinkOptions
+): Promise<ResolveApprovalLinkResult> {
+  const { approvalLinkActive, existingPath, publishSilent, origin } = options;
+  if (!approvalLinkActive) {
+    return { path: existingPath, absoluteUrl: null };
+  }
+
+  const baseOrigin =
+    origin ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
+
+  const toAbs = (rawPath: string | null): string | null => {
+    const safe = toSafeApprovalUrl(rawPath);
+    if (!safe) return null;
+    if (/^https?:\/\//i.test(safe)) return safe;
+    return baseOrigin ? `${baseOrigin}${safe}` : safe;
+  };
+
+  if (publishSilent) {
+    try {
+      const next = await publishSilent();
+      if (next) {
+        return { path: next, absoluteUrl: toAbs(next) };
+      }
+    } catch {
+      // Fall back to existingPath if silent publish throws transiently
+    }
+  }
+
+  if (existingPath) {
+    return { path: existingPath, absoluteUrl: toAbs(existingPath) };
+  }
+
+  return { path: null, absoluteUrl: null };
+}
+
 export function buildQuoteShareText({
   draft,
   result,

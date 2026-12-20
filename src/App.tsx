@@ -1111,8 +1111,10 @@ export const App: React.FC = () => {
       const hasNameOrClient =
         Boolean(draft.clientName.trim()) || draft.items.some((item) => Boolean(item.name.trim()));
       const hasValue = quoteResult.totalCost > 0 || quoteResult.totalSalePrice > 0;
-      if (!hasNameOrClient || !hasValue) {
-        if (!silent) showToast(t('toast_validation_quote'), 'error');
+      if (silent) {
+        if (!hasValue) return null;
+      } else if (!hasNameOrClient || !hasValue) {
+        showToast(t('toast_validation_quote'), 'error');
         return null;
       }
       const now = new Date().toISOString();

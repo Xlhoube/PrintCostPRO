@@ -774,6 +774,8 @@ export const fr: Record<TranslationKey, string> = {
   toast_pwa_updating: 'Application de la mise à jour et rechargement...',
   share_include_approval_link: 'Inclure le lien de validation en ligne lors de l\'envoi',
   share_approval_link_line: 'Acceptez ou refusez ce devis en ligne en 1 clic : {url}',
+  share_approval_approve_link_line: 'Accepter le devis directement : {url}',
+  share_approval_reject_link_line: 'Refuser le devis directement : {url}',
   pdf_online_approval_title: 'Validation en ligne',
   pdf_online_approval_hint: 'Acceptez ou refusez ce devis en ligne en 1 clic, sans répondre par email :',
   toast_pdf_shared_with_link: 'PDF {filename} partagé avec le lien de validation en ligne.',

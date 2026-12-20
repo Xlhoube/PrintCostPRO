@@ -800,6 +800,8 @@ export const pt = {
   toast_pwa_updating: 'A aplicar atualização e a recarregar...',
   share_include_approval_link: 'Incluir link de aprovação online no envio',
   share_approval_link_line: 'Aprove ou recuse o orçamento online com 1 clique: {url}',
+  share_approval_approve_link_line: 'Aprovar orçamento directamente: {url}',
+  share_approval_reject_link_line: 'Recusar orçamento directamente: {url}',
   pdf_online_approval_title: 'Aprovação Online',
   pdf_online_approval_hint: 'Aprove ou recuse este orçamento online com 1 clique, sem precisar de responder por email:',
   toast_pdf_shared_with_link: 'PDF {filename} partilhado com link de aprovação online.',

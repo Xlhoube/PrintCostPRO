@@ -248,6 +248,7 @@ export const Summary: React.FC<SummaryProps> = ({
         lang,
         currency,
         approvalUrl,
+        channel,
         t,
       });
       const subject = `${t('pdf_quote_title')} ${draft.quoteNumber} - ${companyProfile.name.trim() || 'PrintCost Pro'}`;

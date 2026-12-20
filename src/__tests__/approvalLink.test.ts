@@ -62,6 +62,16 @@ describe('Cloud Pro online approval link', () => {
     expect(coverWithout).not.toContain('/q/');
     expect(coverXss).not.toContain('javascript:');
 
+    const coverEmail = buildPdfCoverMessage({ ...base, channel: 'email', approvalUrl: APPROVAL_URL });
+    expect(coverEmail).toContain(APPROVAL_URL);
+    expect(coverEmail).toContain(`${APPROVAL_URL}?action=approve`);
+    expect(coverEmail).toContain(`${APPROVAL_URL}?action=reject`);
+
+    const coverWhatsapp = buildPdfCoverMessage({ ...base, channel: 'whatsapp', approvalUrl: APPROVAL_URL });
+    expect(coverWhatsapp).toContain(APPROVAL_URL);
+    expect(coverWhatsapp).not.toContain('?action=approve');
+    expect(coverWhatsapp).not.toContain('?action=reject');
+
     const textWith = buildQuoteShareText({ ...base, approvalUrl: APPROVAL_URL });
     const textWithout = buildQuoteShareText(base);
     expect(textWith).toContain(APPROVAL_URL);

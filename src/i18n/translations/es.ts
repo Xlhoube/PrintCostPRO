@@ -774,6 +774,8 @@ export const es: Record<TranslationKey, string> = {
   toast_pwa_updating: 'Aplicando actualización y recargando...',
   share_include_approval_link: 'Incluir enlace de aprobación online al enviar',
   share_approval_link_line: 'Apruebe o rechace el presupuesto online con 1 clic: {url}',
+  share_approval_approve_link_line: 'Aprobar presupuesto directamente: {url}',
+  share_approval_reject_link_line: 'Rechazar presupuesto directamente: {url}',
   pdf_online_approval_title: 'Aprobación Online',
   pdf_online_approval_hint: 'Apruebe o rechace este presupuesto online con 1 clic, sin responder por email:',
   toast_pdf_shared_with_link: 'PDF {filename} compartido con enlace de aprobación online.',

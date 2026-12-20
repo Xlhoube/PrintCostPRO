@@ -158,8 +158,10 @@ export function buildQuoteShareText({
   return lines.join('\n');
 }
 
-export function buildPdfCoverMessage(params: QuoteShareParams): string {
-  const { draft, result, companyProfile, lang, currency, approvalUrl, t } = params;
+export function buildPdfCoverMessage(
+  params: QuoteShareParams & { channel?: SharePdfChannel }
+): string {
+  const { draft, result, companyProfile, lang, currency, approvalUrl, channel, t } = params;
   const sender = (companyProfile.name ?? '').trim() || 'PrintCost Pro';
   const formattedTotal = formatCurrency(result.totalPriceWithTax, currency, lang)
     .replace(/[\u00A0\u202F]/g, ' ');
@@ -177,6 +179,14 @@ export function buildPdfCoverMessage(params: QuoteShareParams): string {
   const safeUrl = toSafeApprovalUrl(approvalUrl);
   if (safeUrl) {
     lines.push(t('share_approval_link_line', { url: safeUrl }));
+    if (channel === 'email') {
+      const approveUrl = buildApprovalActionUrl(safeUrl, 'approve');
+      const rejectUrl = buildApprovalActionUrl(safeUrl, 'reject');
+      if (approveUrl && rejectUrl) {
+        lines.push(t('share_approval_approve_link_line', { url: approveUrl }));
+        lines.push(t('share_approval_reject_link_line', { url: rejectUrl }));
+      }
+    }
   }
   return lines.join('\n');
 }

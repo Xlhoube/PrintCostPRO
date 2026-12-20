@@ -774,6 +774,8 @@ export const en: Record<TranslationKey, string> = {
   toast_pwa_updating: 'Applying update and reloading...',
   share_include_approval_link: 'Include online approval link when sharing',
   share_approval_link_line: 'Approve or decline this quote online in 1 click: {url}',
+  share_approval_approve_link_line: 'Approve quote directly: {url}',
+  share_approval_reject_link_line: 'Decline quote directly: {url}',
   pdf_online_approval_title: 'Online Approval',
   pdf_online_approval_hint: 'Approve or decline this quote online in 1 click, no email reply needed:',
   toast_pdf_shared_with_link: 'PDF {filename} shared with online approval link.',

@@ -287,6 +287,11 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
       ...(resolvedInkMl !== undefined && resolvedInkMl > 0
         ? { inkValue: String(resolvedInkMl) }
         : {}),
+      useSpecialInk: false,
+      specialInkMlPerM2:
+        m?.specialInkMlPerM2 !== undefined && m.specialInkMlPerM2 > 0
+          ? String(m.specialInkMlPerM2)
+          : '',
       ...(m?.defaultRollMarginMm !== undefined
         ? { rollMarginMm: String(m.defaultRollMarginMm) }
         : {}),
@@ -936,6 +941,50 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   </span>
                 </div>
               </div>
+
+              {selectedMachine &&
+                selectedMachine.specialInkPrice !== undefined &&
+                selectedMachine.specialInkPrice > 0 &&
+                selectedMachine.specialInkVolumeMl !== undefined &&
+                selectedMachine.specialInkVolumeMl > 0 && (
+                  <div className="mt-3 p-3 rounded-lg border border-amber-500/25 bg-amber-500/5 flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.useSpecialInk)}
+                        onChange={(e) => handleField('useSpecialInk', e.target.checked)}
+                        className="w-4 h-4 accent-amber-500 rounded"
+                      />
+                      <span>
+                        {t('special_ink_toggle_label', {
+                          label: selectedMachine.specialInkLabel?.trim() || t('special_ink_default_label'),
+                        })}
+                      </span>
+                    </label>
+                    {item.useSpecialInk && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-[var(--text-secondary)]">{t('machine_special_ink_rate')}:</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={
+                            item.specialInkMlPerM2 ??
+                            (selectedMachine.specialInkMlPerM2 !== undefined
+                              ? String(selectedMachine.specialInkMlPerM2)
+                              : '')
+                          }
+                          onChange={(e) => handleField('specialInkMlPerM2', e.target.value)}
+                          placeholder="0.50"
+                          className="w-24 h-8 px-2.5 text-xs font-semibold bg-[var(--bg-secondary)] border border-amber-500/40 rounded-lg tabular-nums"
+                        />
+                        <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                          {currencySymbol}
+                          {(selectedMachine.specialInkPrice / selectedMachine.specialInkVolumeMl).toFixed(3)}/ml
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
             </div>
           );
         })()}

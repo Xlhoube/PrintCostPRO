@@ -304,4 +304,50 @@ describe('calculateLineItem & calculateQuote v2', () => {
     expect(resUpdatedMachine.totalInkMl).toBeCloseTo(0.8, 5);
     expect(resUpdatedMachine.costs.ink).toBeCloseTo(0.08, 5);
   });
+
+  it('calculates direct cartridge price/volume and optional specialty ink costs on printer profile', () => {
+    const machines: MachineProfile[] = [
+      {
+        id: 'm_uv',
+        nome: 'UV Flatbed',
+        hourlyCost: 25,
+        speedM2PerHour: 10,
+        setupMinutes: 10,
+        defaultInkMlPerM2: 0.33,
+        cartridgePrice: 110,
+        cartridgeVolumeMl: 700,
+        specialInkLabel: 'Branco',
+        specialInkPrice: 165,
+        specialInkVolumeMl: 350,
+        specialInkMlPerM2: 0.5,
+      },
+    ];
+
+    const item = createDefaultLineItem('metric', 'Chapa Acrylic');
+    item.width = '1';
+    item.height = '1';
+    item.piecesSold = '1';
+    item.inkId = ''; // No inventory ink selected — must use printer cartridge price/volume directly
+    item.inkMode = 'machine';
+    item.machineId = 'm_uv';
+    item.useSpecialInk = false;
+
+    const resStd = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    const expectedStdCost = 0.33 * (110 / 700);
+    expect(resStd.totalInkMl).toBeCloseTo(0.33, 5);
+    expect(resStd.costs.ink).toBeCloseTo(expectedStdCost, 5);
+    expect(resStd.costs.breakdown.ink?.specialInkMl).toBeUndefined();
+
+    // Enable specialty ink on 2 m²
+    item.piecesSold = '2';
+    item.useSpecialInk = true;
+    const resSpecial = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    const expectedStd2 = 0.66 * (110 / 700);
+    const expectedSpec2 = 1.0 * (165 / 350);
+    expect(resSpecial.totalInkMl).toBeCloseTo(1.66, 5);
+    expect(resSpecial.costs.ink).toBeCloseTo(expectedStd2 + expectedSpec2, 5);
+    expect(resSpecial.costs.breakdown.ink?.specialInkLabel).toBe('Branco');
+    expect(resSpecial.costs.breakdown.ink?.specialInkMl).toBeCloseTo(1.0, 5);
+    expect(resSpecial.costs.breakdown.ink?.specialInkCost).toBeCloseTo(expectedSpec2, 5);
+  });
 });

@@ -258,7 +258,7 @@ export function calculateLineItem(
 
   const inkMat = materials.tinta.find((m) => m.id === item.inkId);
   const inkRawValue = parseNonNegative(item.inkValue);
-  const totalInkMl =
+  const standardInkMl =
     item.inkMode === 'machine'
       ? printedAreaM2 *
         facesMultiplier *
@@ -266,9 +266,46 @@ export function calculateLineItem(
       : item.inkMode === 'ml_per_m2'
       ? printedAreaM2 * facesMultiplier * inkRawValue
       : inkRawValue;
+
+  const hasMachineCartridge = Boolean(
+    machineMat &&
+      machineMat.cartridgePrice !== undefined &&
+      machineMat.cartridgePrice > 0 &&
+      machineMat.cartridgeVolumeMl !== undefined &&
+      machineMat.cartridgeVolumeMl > 0
+  );
   const discountedInkPrice = inkMat ? getDiscountedPrice(inkMat.preco, inkMat.discount) : 0;
-  const pricePerMl = inkMat && inkMat.ml > 0 ? discountedInkPrice / inkMat.ml : 0;
-  const costInk = inkMat ? totalInkMl * pricePerMl : 0;
+  const pricePerMl =
+    hasMachineCartridge && machineMat && (item.inkMode === 'machine' || !inkMat)
+      ? machineMat.cartridgePrice! / machineMat.cartridgeVolumeMl!
+      : inkMat && inkMat.ml > 0
+      ? discountedInkPrice / inkMat.ml
+      : 0;
+  const hasStandardInk = Boolean(inkMat) || hasMachineCartridge;
+  const standardInkCost = hasStandardInk ? standardInkMl * pricePerMl : 0;
+
+  const hasMachineSpecialInk = Boolean(
+    item.useSpecialInk &&
+      machineMat &&
+      machineMat.specialInkPrice !== undefined &&
+      machineMat.specialInkPrice > 0 &&
+      machineMat.specialInkVolumeMl !== undefined &&
+      machineMat.specialInkVolumeMl > 0
+  );
+  const specialInkRate =
+    hasMachineSpecialInk && machineMat
+      ? item.specialInkMlPerM2?.trim()
+        ? parseNonNegative(item.specialInkMlPerM2)
+        : Math.max(0, machineMat.specialInkMlPerM2 ?? 0)
+      : 0;
+  const specialInkMl = hasMachineSpecialInk ? printedAreaM2 * facesMultiplier * specialInkRate : 0;
+  const specialInkCost =
+    hasMachineSpecialInk && machineMat
+      ? specialInkMl * (machineMat.specialInkPrice! / machineMat.specialInkVolumeMl!)
+      : 0;
+
+  const totalInkMl = (hasStandardInk ? standardInkMl : 0) + specialInkMl;
+  const costInk = standardInkCost + specialInkCost;
 
   // Finishings
   const finishingsCatalog = materials.acabamentos ?? [];
@@ -497,7 +534,7 @@ export function calculateLineItem(
     doubleSided,
     printedAreaM2,
     billedAreaM2: primaryBilledAreaM2,
-    totalInkMl: inkMat ? totalInkMl : 0,
+    totalInkMl,
     costs: {
       vinil: vinilCalc.cost,
       sheet: sheetCalc.cost,
@@ -551,16 +588,27 @@ export function calculateLineItem(
               nesting: lamCalc.nesting,
             }
           : null,
-        ink: inkMat
-          ? {
-              materialId: inkMat.id,
-              name: inkMat.nome,
-              pricePerMl,
-              totalMl: totalInkMl,
-              mode: item.inkMode,
-              discount: inkMat.discount,
-            }
-          : null,
+        ink:
+          hasStandardInk || specialInkCost > 0
+            ? {
+                materialId: inkMat?.id ?? machineMat?.id ?? '',
+                name: inkMat?.nome ?? machineMat?.nome ?? '',
+                pricePerMl,
+                totalMl: totalInkMl,
+                mode: item.inkMode,
+                discount:
+                  hasMachineCartridge && (item.inkMode === 'machine' || !inkMat)
+                    ? undefined
+                    : inkMat?.discount,
+                ...(specialInkMl > 0
+                  ? {
+                      specialInkLabel: machineMat?.specialInkLabel?.trim() || undefined,
+                      specialInkMl,
+                      specialInkCost,
+                    }
+                  : {}),
+              }
+            : null,
         finishings: finishingsBreakdown,
         extras: extrasBreakdown,
         machine: machineBreakdown,

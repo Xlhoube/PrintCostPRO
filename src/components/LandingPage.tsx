@@ -21,6 +21,7 @@ import { BrandLogo } from './BrandLogo';
 import type { TranslatorFn } from '../i18n';
 import { getCloudCyclePrice, getLocalizedPricing } from '../engine/plans';
 import { BILLING_CONFIG } from '../services/appwrite/config';
+import { APP_VERSION } from '../data/changelog';
 import type {
   AppRoute,
   BillingCycle,
@@ -745,7 +746,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            © {new Date().getFullYear()} PrintCost Pro v4.1.0 • {t('footer_rights')}
+            © {new Date().getFullYear()} PrintCost Pro v{APP_VERSION} • {t('footer_rights')}
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <button

@@ -1,9 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { FilePlus2, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
-import type { ClientRecord, ClientTier, CurrencyCode, Language, SavedQuote } from '@/types';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  FilePlus2,
+  FolderOpen,
+  History,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import type { ClientRecord, ClientTier, CurrencyCode, Language, QuoteStatus, SavedQuote } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
-import { createId, formatCurrency, parseNonNegative } from '@/engine/numbers';
+import { createId, formatCurrency, getLocaleForLang, parseNonNegative } from '@/engine/numbers';
 import { Card } from './Card';
 
 interface ClientsViewProps {
@@ -11,6 +25,7 @@ interface ClientsViewProps {
   setClients: React.Dispatch<React.SetStateAction<ClientRecord[]>>;
   quotes: SavedQuote[];
   onCreateQuoteForClient: (client: ClientRecord) => void;
+  onLoadQuote?: (quote: SavedQuote) => void;
   onRequestConfirm: (message: string, onConfirm: () => void, danger?: boolean) => void;
   maxClients?: number | null;
   onUpgradeRequest?: () => void;
@@ -29,6 +44,15 @@ const TIER_BADGES: Record<ClientTier, string> = {
   reseller: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
   agency: 'bg-purple-500/15 text-purple-600 dark:text-purple-400',
   vip: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+};
+
+const QUOTE_STATUS_BADGE_CLASS: Record<QuoteStatus, string> = {
+  draft: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20',
+  sent: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+  approved: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+  production: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+  completed: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20',
+  rejected: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
 };
 
 interface ClientFormState {
@@ -60,6 +84,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   setClients,
   quotes,
   onCreateQuoteForClient,
+  onLoadQuote,
   onRequestConfirm,
   maxClients = null,
   onUpgradeRequest,
@@ -75,21 +100,47 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [form, setForm] = useState<ClientFormState>(EMPTY_CLIENT_FORM);
+  const [expandedClientId, setExpandedClientId] = useState<string | null>(null);
 
-  const clientStats = useMemo(() => {
-    const map = new Map<string, { count: number; wonRevenue: number }>();
+  const clientQuotesMap = useMemo(() => {
+    const byId = new Map<string, SavedQuote[]>();
+    const byName = new Map<string, SavedQuote[]>();
     for (const q of quotes) {
-      const key = q.draft.clientId || q.draft.clientName.trim().toLowerCase();
-      if (!key) continue;
-      const cur = map.get(key) ?? { count: 0, wonRevenue: 0 };
-      cur.count += 1;
-      if (q.status === 'approved' || q.status === 'production' || q.status === 'completed') {
-        cur.wonRevenue += q.snapshot.totalSalePrice;
+      const idKey = q.draft.clientId?.trim();
+      const nameKey = q.draft.clientName.trim().toLowerCase();
+      if (idKey) {
+        const list = byId.get(idKey) ?? [];
+        list.push(q);
+        byId.set(idKey, list);
+      } else if (nameKey) {
+        const list = byName.get(nameKey) ?? [];
+        list.push(q);
+        byName.set(nameKey, list);
       }
-      map.set(key, cur);
     }
-    return map;
-  }, [quotes]);
+
+    const result = new Map<string, SavedQuote[]>();
+    for (const c of clients) {
+      const matched = [
+        ...(byId.get(c.id) ?? []),
+        ...(byName.get(c.name.trim().toLowerCase()) ?? []),
+      ].sort((a, b) => {
+        const tA = new Date(a.updatedAt || a.createdAt).getTime() || 0;
+        const tB = new Date(b.updatedAt || b.createdAt).getTime() || 0;
+        return tB - tA;
+      });
+      result.set(c.id, matched);
+    }
+    return result;
+  }, [clients, quotes]);
+
+  const formatQuoteDate = (isoOrStr: string) => {
+    const parsed = new Date(isoOrStr);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleDateString(getLocaleForLang(lang));
+    }
+    return isoOrStr;
+  };
 
   const filteredClients = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -358,9 +409,20 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {filteredClients.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredClients.map((client) => {
-              const statsById = clientStats.get(client.id);
-              const statsByName = clientStats.get(client.name.trim().toLowerCase());
-              const stats = statsById ?? statsByName ?? { count: 0, wonRevenue: 0 };
+              const clientQuotes = clientQuotesMap.get(client.id) ?? [];
+              const wonRevenue = clientQuotes.reduce(
+                (sum, q) =>
+                  q.status === 'approved' || q.status === 'production' || q.status === 'completed'
+                    ? sum + q.snapshot.totalSalePrice
+                    : sum,
+                0
+              );
+              const approvedCount = clientQuotes.filter(
+                (q) => q.status === 'approved' || q.status === 'production' || q.status === 'completed'
+              ).length;
+              const rejectedCount = clientQuotes.filter((q) => q.status === 'rejected').length;
+              const pendingCount = clientQuotes.filter((q) => q.status === 'sent').length;
+              const isExpanded = expandedClientId === client.id;
 
               return (
                 <div
@@ -398,45 +460,172 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {clientQuotes.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                        {approvedCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>
+                              {approvedCount} {t('status_approved')}
+                            </span>
+                          </span>
+                        )}
+                        {rejectedCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20">
+                            <XCircle className="w-3 h-3" />
+                            <span>
+                              {rejectedCount} {t('status_rejected')}
+                            </span>
+                          </span>
+                        )}
+                        {pendingCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+                            <Clock className="w-3 h-3" />
+                            <span>
+                              {pendingCount} {t('status_sent')}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="pt-3 border-t border-[var(--border-color)] flex items-center justify-between gap-2">
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      <span>
-                        <strong>{stats.count}</strong> {t('client_quotes_count').toLowerCase()}
-                      </span>
-                      {' • '}
-                      <strong className="text-[var(--text-primary)]">
-                        {formatCurrency(stats.wonRevenue, currency, lang)}
-                      </strong>
+                  <div className="pt-3 border-t border-[var(--border-color)] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        <span>
+                          <strong>{clientQuotes.length}</strong> {t('client_quotes_count').toLowerCase()}
+                        </span>
+                        {' • '}
+                        <strong className="text-[var(--text-primary)]">
+                          {formatCurrency(wonRevenue, currency, lang)}
+                        </strong>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedClientId((prev) => (prev === client.id ? null : client.id))
+                          }
+                          aria-expanded={isExpanded}
+                          className="btn-outline btn-sm text-[11px] py-1 px-2 flex items-center gap-1"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                          <span>{t('client_history_btn')}</span>
+                          {isExpanded ? (
+                            <ChevronUp className="w-3 h-3" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onCreateQuoteForClient(client)}
+                          className="btn-primary btn-sm text-[11px] py-1 px-2.5 flex items-center gap-1"
+                        >
+                          <FilePlus2 className="w-3.5 h-3.5" />
+                          <span>{t('create_quote_for_client')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(client)}
+                          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10"
+                          aria-label={t('edit_client')}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(client.id)}
+                          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10"
+                          aria-label={t('delete_action')}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onCreateQuoteForClient(client)}
-                        className="btn-primary btn-sm text-[11px] py-1 px-2.5 flex items-center gap-1"
-                      >
-                        <FilePlus2 className="w-3.5 h-3.5" />
-                        <span>{t('create_quote_for_client')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleEdit(client)}
-                        className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10"
-                        aria-label={t('edit_client')}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(client.id)}
-                        className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10"
-                        aria-label={t('delete_action')}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {isExpanded && (
+                      <div className="pt-2 border-t border-[var(--border-color)]/70 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          {t('client_history_title')}
+                        </div>
+                        {clientQuotes.length === 0 ? (
+                          <div className="text-xs text-[var(--text-muted)] py-2">
+                            {t('client_history_empty')}
+                          </div>
+                        ) : (
+                          <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                            {clientQuotes.map((q) => (
+                              <div
+                                key={q.id}
+                                onClick={() => onLoadQuote?.(q)}
+                                role={onLoadQuote ? 'button' : undefined}
+                                tabIndex={onLoadQuote ? 0 : undefined}
+                                onKeyDown={(e) => {
+                                  if (onLoadQuote && (e.key === 'Enter' || e.key === ' ')) {
+                                    e.preventDefault();
+                                    onLoadQuote(q);
+                                  }
+                                }}
+                                className={`p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 text-xs space-y-1 ${
+                                  onLoadQuote ? 'cursor-pointer hover:border-[var(--accent-primary)]/50 transition-colors' : ''
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex items-center gap-1.5">
+                                    <span className="font-mono font-bold text-[var(--text-primary)] truncate">
+                                      {q.quoteNumber}
+                                    </span>
+                                    <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                                      {formatQuoteDate(q.createdAt)}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                                      QUOTE_STATUS_BADGE_CLASS[q.status]
+                                    }`}
+                                  >
+                                    {t(`status_${q.status}`)}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                                    {formatCurrency(q.snapshot.totalPriceWithTax, q.currency, lang)}
+                                  </span>
+                                  {onLoadQuote && (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[var(--accent-primary)]">
+                                      <FolderOpen className="w-3 h-3" />
+                                      <span>{t('open_action')}</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                {(q.approvedByName || q.approvedAt) &&
+                                  (q.status === 'approved' || q.status === 'rejected') && (
+                                    <div className="text-[10px] text-[var(--text-muted)]">
+                                      {q.approvedByName
+                                        ? t('client_decided_by', { name: q.approvedByName })
+                                        : ''}
+                                      {q.approvedByName && q.approvedAt ? ' • ' : ''}
+                                      {q.approvedAt ? formatQuoteDate(q.approvedAt) : ''}
+                                    </div>
+                                  )}
+
+                                {q.clientComment && (
+                                  <div className="text-[10px] italic text-[var(--text-secondary)]">
+                                    “{q.clientComment}”
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

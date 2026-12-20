@@ -61,6 +61,7 @@ interface HeaderProps {
   isPwaInstalled?: boolean;
   hasPwaUpdate?: boolean;
   hasUnseenChangelog?: boolean;
+  notificationCenterSlot?: React.ReactNode;
   user: AuthUser | null;
   onLogout: () => void;
   onNavigate: (to: AppRoute | string) => void;
@@ -127,6 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
   isPwaInstalled = false,
   hasPwaUpdate = false,
   hasUnseenChangelog = false,
+  notificationCenterSlot,
   user,
   onLogout,
   onNavigate,
@@ -303,6 +305,8 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
+
+          {notificationCenterSlot}
 
           <div ref={settingsRef} className="relative">
             <button

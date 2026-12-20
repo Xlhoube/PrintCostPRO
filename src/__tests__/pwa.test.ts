@@ -63,8 +63,8 @@ describe('PWA installability, icons, changelog & update helpers', () => {
   });
 
   it('provides valid translated release notes matching current APP_VERSION', () => {
-    expect(APP_VERSION).toBe('4.1.0');
-    expect(RELEASE_NOTES[0].version).toBe('4.1.0');
+    expect(APP_VERSION).toBe('4.2.0');
+    expect(RELEASE_NOTES[0].version).toBe('4.2.0');
     const t = createTranslator('pt');
     for (const release of RELEASE_NOTES) {
       expect(t(release.titleKey).length).toBeGreaterThan(3);

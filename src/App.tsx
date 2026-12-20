@@ -53,7 +53,8 @@ import { buildPublicQuoteRecord, generatePublicToken } from '@/utils/publicQuote
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useToast } from '@/hooks/useToast';
 import { useRoute } from '@/router';
-import { isAppwriteConfigured } from '@/services/appwrite/config';
+import { APPWRITE_CONFIG, isAppwriteConfigured } from '@/services/appwrite/config';
+import { getAppwriteServices } from '@/services/appwrite/client';
 import { getCurrentUser, logout } from '@/services/appwrite/authService';
 import { publishPublicQuote } from '@/services/appwrite/publicQuoteService';
 import {
@@ -79,6 +80,7 @@ import {
 } from '@/services/appwrite/workspaceService';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Header } from '@/components/Header';
+import { NotificationCenter } from '@/components/NotificationCenter';
 import { NavTabs } from '@/components/NavTabs';
 import { QuoteItemsBar } from '@/components/QuoteItemsBar';
 import { LineItemEditor } from '@/components/LineItemEditor';
@@ -88,6 +90,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ToastContainer } from '@/components/ToastContainer';
 import { PwaBanner } from '@/components/PwaBanner';
 import { usePwa } from '@/hooks/usePwa';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { APP_VERSION } from '@/data/changelog';
 
 const HistoryTable = lazy(() =>
@@ -309,6 +312,7 @@ export const App: React.FC = () => {
   const [quotes, setQuotes] = useLocalStorage<SavedQuote[]>(STORAGE_KEYS.quotes, [], handleStorageError);
 
   const t = useMemo(() => createTranslator(lang), [lang]);
+  const pushNotifications = usePushNotifications();
   const [activeTab, setActiveTab] = useState<AppTab>('quote');
 
   // First-run legacy migration or v1 -> v2 catalog hydration
@@ -1162,6 +1166,58 @@ export const App: React.FC = () => {
   const currentPublicPath =
     entitlements.publicPortal && currentPublicToken ? `/q/${currentPublicToken}` : null;
 
+  const quotesRef = useRef(quotes);
+  quotesRef.current = quotes;
+  const draftIdRef = useRef(draft.id);
+  draftIdRef.current = draft.id;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const pushNotifyRef = useRef(pushNotifications.notify);
+  pushNotifyRef.current = pushNotifications.notify;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+
+  const notifyQuoteDecision = useCallback(
+    (
+      quote: Pick<SavedQuote, 'id' | 'quoteNumber' | 'currency' | 'draft' | 'snapshot'>,
+      decision: 'approved' | 'rejected',
+      approverName?: string | null,
+      clientComment?: string | null
+    ) => {
+      const translate = tRef.current;
+      const clientLabel = approverName?.trim() || quote.draft.clientName.trim() || 'Cliente';
+      const totalFormatted = formatCurrencyEngine(
+        quote.snapshot.totalPriceWithTax,
+        quote.currency,
+        langRef.current
+      );
+      const titleKey =
+        decision === 'approved'
+          ? 'notifications_quote_approved_title'
+          : 'notifications_quote_rejected_title';
+      const title = translate(titleKey, { quoteNumber: quote.quoteNumber });
+      const body = translate('notifications_quote_decision_body', {
+        client: clientLabel,
+        total: totalFormatted,
+      });
+
+      pushNotifyRef.current({
+        type: decision === 'approved' ? 'quote_approved' : 'quote_rejected',
+        title,
+        body,
+        quoteId: quote.id,
+        quoteNumber: quote.quoteNumber,
+        clientName: clientLabel,
+        clientComment: clientComment ?? null,
+        url: '/app',
+      });
+      showToastRef.current(title, decision === 'approved' ? 'success' : 'info');
+    },
+    []
+  );
+
   const handlePublicQuoteDecisionSync = (updated: PublicQuoteRecord) => {
     const nextStatus: QuoteStatus =
       updated.decision === 'approved' ? 'approved' : updated.decision === 'rejected' ? 'rejected' : 'sent';
@@ -1177,6 +1233,7 @@ export const App: React.FC = () => {
             publicToken: updated.token,
             approvedAt: updated.decidedAt,
             approvedByName: updated.approvedByName,
+            clientComment: updated.clientComment ?? null,
             draft: { ...q.draft, status: nextStatus },
           };
           return syncedQuote;
@@ -1189,11 +1246,130 @@ export const App: React.FC = () => {
       setDraft((prev) => ({ ...prev, status: nextStatus }));
     }
 
+    if (updated.decision === 'approved' || updated.decision === 'rejected') {
+      const existing = quotesRef.current.find(
+        (q) => q.id === updated.quoteId || q.publicToken === updated.token
+      );
+      if (existing) {
+        notifyQuoteDecision(existing, updated.decision, updated.approvedByName, updated.clientComment);
+      }
+    }
+
     if (isCloudSyncEnabled && cloudWorkspace && syncedQuote) {
       const target = syncedQuote;
       void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
     }
   };
+
+  // Cross-tab detection when a public quote is approved/rejected in another browser tab
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== 'pcp_v4_public_quotes' || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue) as Record<string, PublicQuoteRecord>;
+        if (!parsed || typeof parsed !== 'object') return;
+        const currentQuotes = quotesRef.current;
+
+        for (const rec of Object.values(parsed)) {
+          if (!rec || (rec.decision !== 'approved' && rec.decision !== 'rejected')) continue;
+          const match = currentQuotes.find(
+            (q) => q.id === rec.quoteId || (rec.token && q.publicToken === rec.token)
+          );
+          if (!match) continue;
+          if (match.status === rec.decision && match.approvedAt === rec.decidedAt) continue;
+
+          const nextStatus: QuoteStatus = rec.decision;
+          setQuotes((prev) =>
+            prev.map((q) =>
+              q.id === match.id
+                ? {
+                    ...q,
+                    status: nextStatus,
+                    updatedAt: rec.decidedAt ?? new Date().toISOString(),
+                    publicToken: rec.token,
+                    approvedAt: rec.decidedAt,
+                    approvedByName: rec.approvedByName,
+                    clientComment: rec.clientComment ?? null,
+                    draft: { ...q.draft, status: nextStatus },
+                  }
+                : q
+            )
+          );
+          if (draftIdRef.current === match.id) {
+            setDraft((prev) => ({ ...prev, status: nextStatus }));
+          }
+          notifyQuoteDecision(match, rec.decision, rec.approvedByName, rec.clientComment);
+        }
+      } catch {
+        // Ignore malformed storage payloads
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [notifyQuoteDecision, setQuotes]);
+
+  // Appwrite Realtime detection for remote quote approvals/rejections
+  useEffect(() => {
+    if (!isCloudSyncEnabled || !cloudWorkspace) return;
+    const services = getAppwriteServices();
+    if (!services) return;
+
+    const channel = `databases.${APPWRITE_CONFIG.databaseId}.collections.${APPWRITE_CONFIG.collections.quotes}.documents`;
+    let unsubscribe: (() => void) | null = null;
+    try {
+      unsubscribe = services.client.subscribe<{
+        workspaceId?: string;
+        payloadJson?: string;
+      }>(channel, (event) => {
+        const doc = event.payload;
+        if (!doc || doc.workspaceId !== cloudWorkspace.id || !doc.payloadJson) return;
+        try {
+          const remoteQuote = JSON.parse(doc.payloadJson) as SavedQuote;
+          if (!remoteQuote || !remoteQuote.id) return;
+          const prevQuote = quotesRef.current.find((q) => q.id === remoteQuote.id);
+          const statusChanged = prevQuote
+            ? prevQuote.status !== remoteQuote.status
+            : false;
+
+          setQuotes((prev) => {
+            const exists = prev.some((q) => q.id === remoteQuote.id);
+            if (!exists) return [remoteQuote, ...prev];
+            return prev.map((q) => (q.id === remoteQuote.id ? remoteQuote : q));
+          });
+
+          if (draftIdRef.current === remoteQuote.id && statusChanged) {
+            setDraft((prev) => ({ ...prev, status: remoteQuote.status }));
+          }
+
+          if (
+            statusChanged &&
+            (remoteQuote.status === 'approved' || remoteQuote.status === 'rejected')
+          ) {
+            notifyQuoteDecision(
+              remoteQuote,
+              remoteQuote.status,
+              remoteQuote.approvedByName,
+              remoteQuote.clientComment
+            );
+          }
+        } catch {
+          // Ignore malformed realtime payloads
+        }
+      });
+    } catch {
+      // Ignore realtime connection issues when offline
+    }
+
+    return () => {
+      try {
+        unsubscribe?.();
+      } catch {
+        // Ignore teardown errors
+      }
+    };
+  }, [isCloudSyncEnabled, cloudWorkspace, notifyQuoteDecision, setQuotes]);
 
   const checkMissingMaterials = (targetDraft: QuoteDraft): boolean => {
     for (const item of targetDraft.items) {
@@ -1626,6 +1802,58 @@ export const App: React.FC = () => {
             isPwaInstalled={pwa.isInstalled}
             hasPwaUpdate={pwa.updateAvailable}
             hasUnseenChangelog={pwa.hasUnseenChangelog}
+            notificationCenterSlot={
+              <NotificationCenter
+                notifications={pushNotifications.notifications}
+                unreadCount={pushNotifications.unreadCount}
+                permission={pushNotifications.permission}
+                enabled={pushNotifications.enabled}
+                busy={pushNotifications.busy}
+                lang={lang}
+                t={t}
+                onEnablePush={() => {
+                  const ctx =
+                    isCloudSyncEnabled && cloudWorkspace && user
+                      ? {
+                          workspaceId: cloudWorkspace.id,
+                          userId: user.id,
+                          teamId: cloudWorkspace.teamId,
+                        }
+                      : undefined;
+                  void pushNotifications.enablePush(ctx).then((perm) => {
+                    if (perm === 'granted') {
+                      showToast(t('toast_push_enabled'), 'success');
+                    } else if (perm === 'denied') {
+                      showToast(t('toast_push_denied'), 'error');
+                    }
+                  });
+                }}
+                onDisablePush={() => {
+                  void pushNotifications
+                    .disablePush(isCloudSyncEnabled && cloudWorkspace ? cloudWorkspace.id : undefined)
+                    .then(() => {
+                      showToast(t('toast_push_disabled'), 'info');
+                    });
+                }}
+                onSendTest={() => {
+                  void pushNotifications.sendTestNotification(
+                    t('notifications_test_title'),
+                    t('notifications_test_body')
+                  );
+                }}
+                onMarkAsRead={pushNotifications.markAsRead}
+                onMarkAllAsRead={pushNotifications.markAllAsRead}
+                onClearAll={pushNotifications.clearNotifications}
+                onSelectQuote={(quoteId) => {
+                  const target = quotesRef.current.find((q) => q.id === quoteId);
+                  if (target) {
+                    handleLoadQuote(target);
+                  } else {
+                    setActiveTab('history');
+                  }
+                }}
+              />
+            }
             user={user}
             onLogout={handleLogout}
             onNavigate={navigate}
@@ -1762,6 +1990,7 @@ export const App: React.FC = () => {
                 setClients={setClients}
                 quotes={quotes}
                 onCreateQuoteForClient={handleCreateQuoteForClient}
+                onLoadQuote={handleLoadQuote}
                 onRequestConfirm={requestConfirm}
                 maxClients={entitlements.maxClients}
                 onUpgradeRequest={() => setIsBillingModalOpen(true)}

@@ -25,6 +25,85 @@ function queryParamEqual(attribute, value) {
   return JSON.stringify({ method: 'equal', attribute, values: [value] });
 }
 
+async function sendWorkspaceWebPush({
+  ctx,
+  databaseId,
+  pushCol,
+  workspaceId,
+  quoteId,
+  quoteNumber,
+  decision,
+  approvedByName,
+  error,
+}) {
+  const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+  const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:suporte@printcostpro.com').trim();
+  if (!vapidPublicKey || !vapidPrivateKey) {
+    return;
+  }
+
+  let webpush;
+  try {
+    const mod = await import('web-push');
+    webpush = mod.default || mod;
+  } catch {
+    // Optional dependency: skip silently if web-push is not installed
+    return;
+  }
+
+  try {
+    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    const qWs = encodeURIComponent(queryParamEqual('workspaceId', workspaceId));
+    const subsRes = await appwriteFetch(
+      ctx,
+      `/databases/${databaseId}/collections/${pushCol}/documents?queries[]=${qWs}`
+    );
+    const subs = Array.isArray(subsRes.data?.documents) ? subsRes.data.documents : [];
+    if (subs.length === 0) return;
+
+    const title =
+      decision === 'approved'
+        ? `Orçamento ${quoteNumber} aprovado!`
+        : `Orçamento ${quoteNumber} recusado`;
+    const body = `${approvedByName} respondeu ao orçamento.`;
+    const payload = JSON.stringify({
+      title,
+      body,
+      url: '/app',
+      tag: `quote-${quoteId}-${decision}`,
+      quoteId,
+      decision,
+    });
+
+    await Promise.all(
+      subs.map(async (subDoc) => {
+        if (!subDoc.endpoint || !subDoc.p256dh || !subDoc.auth) return;
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: subDoc.endpoint,
+              keys: { p256dh: subDoc.p256dh, auth: subDoc.auth },
+            },
+            payload
+          );
+        } catch (err) {
+          const statusCode = err && typeof err === 'object' ? err.statusCode : undefined;
+          if (statusCode === 404 || statusCode === 410) {
+            await appwriteFetch(
+              ctx,
+              `/databases/${databaseId}/collections/${pushCol}/documents/${subDoc.$id}`,
+              'DELETE'
+            ).catch(() => undefined);
+          }
+        }
+      })
+    );
+  } catch (err) {
+    error?.(`Web Push dispatch failed: ${err?.message || err}`);
+  }
+}
+
 export default async ({ req, res, error }) => {
   const endpoint = (process.env.APPWRITE_ENDPOINT || '').replace(/\/+$/, '');
   const projectId = process.env.APPWRITE_PROJECT_ID || process.env.APPWRITE_FUNCTION_PROJECT_ID || '';
@@ -32,6 +111,7 @@ export default async ({ req, res, error }) => {
   const databaseId = process.env.APPWRITE_DATABASE_ID || 'printcost_pro';
   const publicQuotesCol = process.env.APPWRITE_COLLECTION_PUBLIC_QUOTES || 'public_quotes';
   const quotesCol = process.env.APPWRITE_COLLECTION_QUOTES || 'quotes';
+  const pushCol = process.env.APPWRITE_COLLECTION_PUSH_SUBSCRIPTIONS || 'push_subscriptions';
 
   if (!endpoint || !projectId || !apiKey) {
     error('Missing Appwrite environment configuration.');
@@ -150,6 +230,7 @@ export default async ({ req, res, error }) => {
           publicToken: token,
           approvedAt: nowIso,
           approvedByName,
+          clientComment: updatedPublicRecord.clientComment ?? null,
           draft: {
             ...parsedQuote.draft,
             status: quoteStatus,
@@ -171,6 +252,18 @@ export default async ({ req, res, error }) => {
         // Non-fatal if private quote doc sync fails
       }
     }
+
+    await sendWorkspaceWebPush({
+      ctx,
+      databaseId,
+      pushCol,
+      workspaceId: updatedPublicRecord.workspaceId,
+      quoteId: updatedPublicRecord.quoteId,
+      quoteNumber: updatedPublicRecord.quoteNumber,
+      decision: updatedPublicRecord.decision,
+      approvedByName: updatedPublicRecord.approvedByName || updatedPublicRecord.clientName || 'Cliente',
+      error,
+    });
 
     return res.json({ ok: true, quote: updatedPublicRecord }, 200);
   }

@@ -585,6 +585,23 @@ export interface SavedQuote {
   publicToken?: string | null;
   approvedAt?: string | null;
   approvedByName?: string | null;
+  clientComment?: string | null;
+}
+
+export type NotificationPermissionState = 'default' | 'granted' | 'denied' | 'unsupported';
+export type AppNotificationType = 'quote_approved' | 'quote_rejected' | 'system';
+
+export interface AppNotification {
+  id: string;
+  type: AppNotificationType;
+  title: string;
+  body: string;
+  quoteId?: string | null;
+  quoteNumber?: string | null;
+  clientName?: string | null;
+  clientComment?: string | null;
+  createdAt: string;
+  read: boolean;
 }
 
 export interface UserPreferences {

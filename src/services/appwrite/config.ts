@@ -9,11 +9,16 @@ export const APPWRITE_CONFIG = {
     quotes: (import.meta.env.VITE_APPWRITE_COLLECTION_QUOTES ?? 'quotes').trim(),
     publicQuotes: (import.meta.env.VITE_APPWRITE_COLLECTION_PUBLIC_QUOTES ?? 'public_quotes').trim(),
     supportTickets: (import.meta.env.VITE_APPWRITE_COLLECTION_SUPPORT_TICKETS ?? 'support_tickets').trim(),
+    pushSubscriptions: (import.meta.env.VITE_APPWRITE_COLLECTION_PUSH_SUBSCRIPTIONS ?? 'push_subscriptions').trim(),
   },
   buckets: {
     companyLogos: (import.meta.env.VITE_APPWRITE_BUCKET_LOGOS ?? 'company_logos').trim(),
   },
   publicQuoteFunctionUrl: (import.meta.env.VITE_APPWRITE_PUBLIC_QUOTE_FUNCTION_URL ?? '').trim(),
+};
+
+export const PUSH_CONFIG = {
+  vapidPublicKey: (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim(),
 };
 
 export const SUPPORT_CONFIG = {

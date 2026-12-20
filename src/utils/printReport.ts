@@ -8,6 +8,7 @@ import type {
 import type { TranslatorFn } from '@/i18n';
 import { UNITS } from '@/i18n/constants';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
+import { buildApprovalActionUrl } from './share';
 
 export type ReportType = 'client' | 'internal' | 'production';
 
@@ -714,11 +715,19 @@ export function buildReportHtml({
 
     ${
       safeApprovalUrl
-        ? `<div class="notes-box" style="background: #ecfdf5; border: 1px solid #10b981;">
+        ? (() => {
+            const approveUrl = buildApprovalActionUrl(safeApprovalUrl, 'approve');
+            const rejectUrl = buildApprovalActionUrl(safeApprovalUrl, 'reject');
+            if (!approveUrl || !rejectUrl) return '';
+            return `<div class="notes-box" style="background: #ecfdf5; border: 1px solid #10b981;">
             <div class="section-label" style="color: #047857;">${escapeHtml(t('pdf_online_approval_title'))}</div>
-            <div style="margin-bottom: 4px;">${escapeHtml(t('pdf_online_approval_hint'))}</div>
-            <a href="${escapeHtml(safeApprovalUrl)}" target="_blank" rel="noopener noreferrer" style="color: #059669; font-weight: 700; word-break: break-all;">${escapeHtml(safeApprovalUrl)}</a>
-          </div>`
+            <div style="margin-bottom: 10px;">${escapeHtml(t('pdf_online_approval_hint'))}</div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <a href="${escapeHtml(approveUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 8px 20px; border-radius: 6px; background: #059669; color: #ffffff; font-weight: 700; font-size: 13px; text-decoration: none;">${escapeHtml(t('pdf_approval_btn_approve'))}</a>
+              <a href="${escapeHtml(rejectUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 8px 20px; border-radius: 6px; background: #e11d48; color: #ffffff; font-weight: 700; font-size: 13px; text-decoration: none;">${escapeHtml(t('pdf_approval_btn_reject'))}</a>
+            </div>
+          </div>`;
+          })()
         : ''
     }
 

@@ -237,6 +237,23 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                           </option>
                         ))}
                       </select>
+                      {(quote.status === 'approved' || quote.status === 'rejected') &&
+                        (quote.approvedByName || quote.approvedAt) && (
+                          <div
+                            className="mt-1 text-[10px] leading-tight text-[var(--text-muted)] max-w-[170px] truncate"
+                            title={
+                              quote.clientComment
+                                ? `${quote.approvedByName ? `${t('client_decided_by', { name: quote.approvedByName })} — ` : ''}"${quote.clientComment}"`
+                                : quote.approvedByName
+                                ? t('client_decided_by', { name: quote.approvedByName })
+                                : undefined
+                            }
+                          >
+                            {quote.approvedByName ? t('client_decided_by', { name: quote.approvedByName }) : ''}
+                            {quote.approvedByName && quote.approvedAt ? ' • ' : ''}
+                            {quote.approvedAt ? formatQuoteDate(quote.approvedAt) : ''}
+                          </div>
+                        )}
                     </td>
                     <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap">
                       <div>{quote.snapshot.totalPrintedAreaM2.toFixed(2)} m²</div>

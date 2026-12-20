@@ -260,7 +260,6 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   const cutMachines = machines.filter((m) => m.category === 'cut');
   const selectedMachine = machines.find((m) => m.id === item.machineId);
   const selectedCutter = cutMachines.find((m) => m.id === item.cutterMachineId);
-  const selectedInk = materials.tinta.find((ink) => ink.id === item.inkId);
 
   const handleMachineChange = (machineId: string) => {
     const m = machines.find((x) => x.id === machineId);
@@ -610,25 +609,15 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
         {selectedMachine && (
           <div className="mt-3 px-3.5 py-2.5 rounded-lg bg-[var(--bg-tertiary)]/50 border border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+            <div className="flex items-center gap-2 text-[var(--text-primary)]">
               <Cpu className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
-              <span>
-                <strong>{selectedMachine.nome}</strong>
-                {selectedInk ? ` • ${selectedInk.nome}` : ''} •{' '}
-                {calc.costs.breakdown.machine
-                  ? `${Math.round(calc.costs.breakdown.machine.totalHours * 60)} min`
-                  : ''}{' '}
-                •{' '}
-                <strong className="text-[var(--text-primary)]">
-                  {formatCurrency(calc.costs.breakdown.machine?.totalCost ?? 0)}
-                </strong>
-              </span>
+              <strong>{selectedMachine.nome}</strong>
             </div>
 
             {selectedMachine.printModes && selectedMachine.printModes.length > 0 && (
               <div className="flex items-center gap-1.5">
                 <label htmlFor="selected_machine_mode" className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                  Modo:
+                  {t('machine_print_mode_label')}
                 </label>
                 <select
                   id="selected_machine_mode"
@@ -640,12 +629,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   onChange={(e) => handleMachineModeChange(e.target.value)}
                   className="h-8 pl-2.5 pr-7 text-xs bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg cursor-pointer"
                 >
-                  <option value="">
-                    Padrão ({selectedMachine.speedM2PerHour} m²/h)
-                  </option>
+                  <option value="">{t('machine_print_mode_default')}</option>
                   {selectedMachine.printModes.map((pm) => (
                     <option key={pm.id} value={pm.id}>
-                      {pm.name} ({pm.speedM2PerHour} m²/h)
+                      {pm.name}
                     </option>
                   ))}
                 </select>

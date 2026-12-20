@@ -28,6 +28,23 @@ export function toSafeApprovalUrl(raw?: string | null): string | null {
   return null;
 }
 
+export function buildApprovalActionUrl(
+  baseUrl: string,
+  action: 'approve' | 'reject'
+): string | null {
+  const cleaned = String(baseUrl ?? '').trim();
+  if (!/^https?:\/\//i.test(cleaned)) {
+    return null;
+  }
+  try {
+    const url = new URL(cleaned);
+    url.searchParams.set('action', action);
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function buildQuoteShareText({
   draft,
   result,

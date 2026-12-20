@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -54,6 +54,14 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
   const [approverName, setApproverName] = useState('');
   const [clientComment, setClientComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [preselectedAction] = useState<'approved' | 'rejected' | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('action')?.toLowerCase();
+    if (raw === 'approve' || raw === 'approved') return 'approved';
+    if (raw === 'reject' || raw === 'rejected') return 'rejected';
+    return null;
+  });
+  const decisionSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +76,9 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
       .then((found) => {
         if (!cancelled) {
           setRecord(found);
+          if (found?.clientName) {
+            setApproverName((prev) => prev || found.clientName);
+          }
         }
       })
       .catch(() => {
@@ -81,6 +92,12 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
       cancelled = true;
     };
   }, [token]);
+
+  useEffect(() => {
+    if (!loading && record?.decision === 'pending' && preselectedAction && decisionSectionRef.current) {
+      decisionSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [loading, record?.decision, preselectedAction]);
 
   const handleDecision = async (decision: 'approved' | 'rejected') => {
     if (!record || !token) return;
@@ -407,7 +424,37 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
 
             {/* Interactive Client Decision Panel */}
             {record.decision === 'pending' && (
-              <section className="print:hidden bg-white dark:bg-slate-900 rounded-2xl border-2 border-emerald-500/40 p-6 shadow-md space-y-4">
+              <section
+                ref={decisionSectionRef}
+                className={`print:hidden bg-white dark:bg-slate-900 rounded-2xl border-2 p-6 shadow-md space-y-4 ${
+                  preselectedAction === 'rejected'
+                    ? 'border-rose-500/60'
+                    : 'border-emerald-500/40'
+                }`}
+              >
+                {preselectedAction && (
+                  <div
+                    className={`rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center gap-2 ${
+                      preselectedAction === 'approved'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                        : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700'
+                    }`}
+                  >
+                    {preselectedAction === 'approved' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <XCircle className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {t(
+                        preselectedAction === 'approved'
+                          ? 'public_portal_action_selected_approve'
+                          : 'public_portal_action_selected_reject'
+                      )}
+                    </span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
@@ -437,7 +484,11 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     type="button"
                     disabled={submitting}
                     onClick={() => handleDecision('rejected')}
-                    className="px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50"
+                    className={`px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50 ${
+                      preselectedAction === 'rejected'
+                        ? 'bg-rose-600 !text-white border-rose-600 ring-2 ring-rose-500 ring-offset-2 dark:ring-offset-slate-900 hover:!bg-rose-700'
+                        : ''
+                    }`}
                   >
                     {t('public_portal_reject_btn')}
                   </button>
@@ -445,7 +496,11 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     type="button"
                     disabled={submitting}
                     onClick={() => handleDecision('approved')}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm disabled:opacity-50"
+                    className={`px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm disabled:opacity-50 ${
+                      preselectedAction === 'approved'
+                        ? 'ring-2 ring-emerald-500 ring-offset-2 dark:ring-offset-slate-900'
+                        : ''
+                    }`}
                   >
                     <Send className="w-4 h-4" />
                     <span>{t('public_portal_approve_btn')}</span>

@@ -125,6 +125,25 @@
       "indexes": [
         { "key": "idx_support_ws_cat", "type": "key", "attributes": ["workspaceId", "category"] }
       ]
+    },
+    {
+      "$id": "push_subscriptions",
+      "databaseId": "printcost_pro",
+      "name": "Web Push Subscriptions",
+      "documentSecurity": true,
+      "attributes": [
+        { "key": "workspaceId", "type": "string", "size": 64, "required": true },
+        { "key": "userId", "type": "string", "size": 64, "required": true },
+        { "key": "endpoint", "type": "string", "size": 1024, "required": true },
+        { "key": "p256dh", "type": "string", "size": 256, "required": true },
+        { "key": "auth", "type": "string", "size": 128, "required": true },
+        { "key": "userAgent", "type": "string", "size": 256, "required": false },
+        { "key": "createdAt", "type": "string", "size": 64, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_push_ws", "type": "key", "attributes": ["workspaceId"] },
+        { "key": "idx_push_endpoint", "type": "key", "attributes": ["workspaceId", "userId"] }
+      ]
     }
   ],
   "buckets": [

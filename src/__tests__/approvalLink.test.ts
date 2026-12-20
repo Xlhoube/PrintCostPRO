@@ -64,7 +64,7 @@ describe('Cloud Pro online approval link', () => {
     expect(textWith).not.toContain('NOTA_INTERNA_SECRETA_42');
   });
 
-  it('embeds a clickable approval link annotation in the client PDF only when provided', async () => {
+  it('embeds clickable Approved and Rejected button annotations in the client PDF without printing raw URL text', async () => {
     const { t, company, draft, result } = buildFixture();
     const base = {
       draft,
@@ -78,8 +78,12 @@ describe('Cloud Pro online approval link', () => {
 
     const withLink = Buffer.from(await buildClientQuotePdfBytes({ ...base, approvalUrl: APPROVAL_URL })).toString('latin1');
     expect(withLink).toContain('/URI');
-    expect(withLink).toContain(APPROVAL_URL);
+    expect(withLink).toContain(`${APPROVAL_URL}?action=approve`);
+    expect(withLink).toContain(`${APPROVAL_URL}?action=reject`);
+    expect(withLink).toContain(t('pdf_approval_btn_approve'));
+    expect(withLink).toContain(t('pdf_approval_btn_reject'));
     expect(withLink).toContain(t('pdf_online_approval_title').toUpperCase());
+    expect(withLink).not.toContain(`(${APPROVAL_URL}) Tj`);
     expect(withLink).not.toContain('NOTA_INTERNA_SECRETA_42');
 
     const withoutLink = Buffer.from(await buildClientQuotePdfBytes(base)).toString('latin1');
@@ -90,12 +94,16 @@ describe('Cloud Pro online approval link', () => {
     expect(relativeOnly).not.toContain('/URI');
   });
 
-  it('renders the approval link box on client reports only', () => {
+  it('renders Approved and Rejected buttons on client reports without raw URL text', () => {
     const { t, company, draft, result } = buildFixture();
     const base = { draft, result, companyProfile: company, lang: 'pt' as const, currency: 'EUR' as const, t };
 
     const clientHtml = buildReportHtml({ ...base, reportType: 'client', approvalUrl: APPROVAL_URL });
-    expect(clientHtml).toContain(`href="${APPROVAL_URL}"`);
+    expect(clientHtml).toContain(`href="${APPROVAL_URL}?action=approve"`);
+    expect(clientHtml).toContain(`href="${APPROVAL_URL}?action=reject"`);
+    expect(clientHtml).toContain(`>${t('pdf_approval_btn_approve')}</a>`);
+    expect(clientHtml).toContain(`>${t('pdf_approval_btn_reject')}</a>`);
+    expect(clientHtml).not.toContain(`>${APPROVAL_URL}</a>`);
     expect(clientHtml).toContain(t('pdf_online_approval_title'));
 
     for (const reportType of ['production', 'internal'] as const) {

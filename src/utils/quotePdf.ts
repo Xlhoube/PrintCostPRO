@@ -11,6 +11,7 @@ import type { TranslatorFn } from '@/i18n';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
 import { UNITS } from '@/i18n/constants';
 import { getSafeRasterLogoUrl } from './printReport';
+import { buildApprovalActionUrl } from './share';
 
 export interface QuotePdfParams {
   draft: QuoteDraft;
@@ -383,13 +384,12 @@ export async function buildClientQuotePdfBytes(params: QuotePdfParams): Promise<
     cursorY += neededHeight + 6;
   }
 
-  // --- Cloud Pro: Online Approval Link (absolute http(s) only) ---
+  // --- Cloud Pro: Online Approval Buttons (no raw URL text printed) ---
   const cleanApprovalUrl = safeTrim(approvalUrl ?? '');
-  if (cleanApprovalUrl && /^https?:\/\//i.test(cleanApprovalUrl)) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    const wrappedUrl: string[] = doc.splitTextToSize(sanitizePdfText(cleanApprovalUrl), contentWidth - 8);
-    const boxHeight = 15 + wrappedUrl.length * 4.2;
+  const approveUrl = buildApprovalActionUrl(cleanApprovalUrl, 'approve');
+  const rejectUrl = buildApprovalActionUrl(cleanApprovalUrl, 'reject');
+  if (approveUrl && rejectUrl) {
+    const boxHeight = 25;
 
     if (cursorY + boxHeight > pageHeight - 22) {
       doc.addPage();
@@ -410,21 +410,34 @@ export async function buildClientQuotePdfBytes(params: QuotePdfParams): Promise<
     doc.setTextColor(51, 65, 85);
     doc.text(sanitizePdfText(t('pdf_online_approval_hint')), margin + 4, cursorY + 10);
 
+    const btnW = 42;
+    const btnH = 8.5;
+    const btnGap = 5;
+    const btnY = cursorY + 13;
+    const approveX = margin + 4;
+    const rejectX = approveX + btnW + btnGap;
+
+    const approveLabel = sanitizePdfText(t('pdf_approval_btn_approve'));
+    const rejectLabel = sanitizePdfText(t('pdf_approval_btn_reject'));
+
+    // Approve button (emerald)
+    doc.setFillColor(5, 150, 105);
+    doc.roundedRect(approveX, btnY, btnW, btnH, 1.8, 1.8, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    doc.setTextColor(5, 150, 105);
-    let linkY = cursorY + 15;
-    for (const line of wrappedUrl) {
-      const withLink = (doc as unknown as {
-        textWithLink?: (text: string, x: number, y: number, opts: { url: string }) => number;
-      }).textWithLink;
-      if (typeof withLink === 'function') {
-        withLink.call(doc, line, margin + 4, linkY, { url: cleanApprovalUrl });
-      } else {
-        doc.text(line, margin + 4, linkY);
-      }
-      linkY += 4.2;
-    }
+    doc.setTextColor(255, 255, 255);
+    doc.text(approveLabel, approveX + btnW / 2, btnY + 5.6, { align: 'center' });
+    doc.link(approveX, btnY, btnW, btnH, { url: approveUrl });
+
+    // Reject button (rose)
+    doc.setFillColor(225, 29, 72);
+    doc.roundedRect(rejectX, btnY, btnW, btnH, 1.8, 1.8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(rejectLabel, rejectX + btnW / 2, btnY + 5.6, { align: 'center' });
+    doc.link(rejectX, btnY, btnW, btnH, { url: rejectUrl });
+
     cursorY += boxHeight + 6;
   }
 

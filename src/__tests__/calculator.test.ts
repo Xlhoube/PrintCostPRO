@@ -350,4 +350,55 @@ describe('calculateLineItem & calculateQuote v2', () => {
     expect(resSpecial.costs.breakdown.ink?.specialInkMl).toBeCloseTo(1.0, 5);
     expect(resSpecial.costs.breakdown.ink?.specialInkCost).toBeCloseTo(expectedSpec2, 5);
   });
+
+  it('calculates Epson LFP-style multi-channel ink sets (CMYK + independent specialty inks)', () => {
+    const machines: MachineProfile[] = [
+      {
+        id: 'm_epson_lfp',
+        nome: 'Epson SC-S80600',
+        hourlyCost: 26,
+        speedM2PerHour: 13.2,
+        setupMinutes: 10,
+        defaultInkMlPerM2: 0.33,
+        inkChannels: [
+          { id: 'ch_c', name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: 700, price: 110, isSpecial: false },
+          { id: 'ch_m', name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: 700, price: 110, isSpecial: false },
+          { id: 'ch_y', name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: 700, price: 110, isSpecial: false },
+          { id: 'ch_k', name: 'Preto (K)', colorHex: '#0f172a', volumeMl: 700, price: 110, isSpecial: false },
+          { id: 'ch_w', name: 'Branco (W)', colorHex: '#f8fafc', volumeMl: 350, price: 165, isSpecial: true, defaultMlPerM2: 0.5 },
+          { id: 'ch_ms', name: 'Metálico (Ms)', colorHex: '#94a3b8', volumeMl: 350, price: 220, isSpecial: true, defaultMlPerM2: 0.4 },
+        ],
+      },
+    ];
+
+    const item = createDefaultLineItem('metric', 'Autocolante Metálico');
+    item.width = '1';
+    item.height = '1';
+    item.piecesSold = '2'; // 2 m²
+    item.inkId = '';
+    item.inkMode = 'machine';
+    item.machineId = 'm_epson_lfp';
+    item.specialInkSelections = { ch_w: '0.5', ch_ms: '0.4' };
+
+    const res = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    const stdMl = 2 * 0.33;
+    const stdCost = stdMl * (110 / 700);
+    const whiteMl = 2 * 0.5;
+    const whiteCost = whiteMl * (165 / 350);
+    const metallicMl = 2 * 0.4;
+    const metallicCost = metallicMl * (220 / 350);
+
+    expect(res.totalInkMl).toBeCloseTo(stdMl + whiteMl + metallicMl, 5);
+    expect(res.costs.ink).toBeCloseTo(stdCost + whiteCost + metallicCost, 5);
+    expect(res.costs.breakdown.ink?.specialInkMl).toBeCloseTo(whiteMl + metallicMl, 5);
+    expect(res.costs.breakdown.ink?.specialInkCost).toBeCloseTo(whiteCost + metallicCost, 5);
+    expect(res.costs.breakdown.ink?.specialInkLabel).toBe('Branco (W), Metálico (Ms)');
+
+    // Turning off Metallic keeps only White
+    item.specialInkSelections = { ch_w: '0.5' };
+    const resWhiteOnly = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    expect(resWhiteOnly.totalInkMl).toBeCloseTo(stdMl + whiteMl, 5);
+    expect(resWhiteOnly.costs.ink).toBeCloseTo(stdCost + whiteCost, 5);
+    expect(resWhiteOnly.costs.breakdown.ink?.specialInkLabel).toBe('Branco (W)');
+  });
 });

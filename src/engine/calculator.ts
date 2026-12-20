@@ -267,6 +267,14 @@ export function calculateLineItem(
       ? printedAreaM2 * facesMultiplier * inkRawValue
       : inkRawValue;
 
+  const validStandardChannels = (machineMat?.inkChannels ?? []).filter(
+    (ch) => !ch.isSpecial && ch.volumeMl > 0 && ch.price >= 0
+  );
+  const validSpecialChannels = (machineMat?.inkChannels ?? []).filter(
+    (ch) => Boolean(ch.isSpecial) && ch.volumeMl > 0 && ch.price >= 0
+  );
+  const hasStandardChannels = validStandardChannels.length > 0;
+
   const hasMachineCartridge = Boolean(
     machineMat &&
       machineMat.cartridgePrice !== undefined &&
@@ -275,34 +283,61 @@ export function calculateLineItem(
       machineMat.cartridgeVolumeMl > 0
   );
   const discountedInkPrice = inkMat ? getDiscountedPrice(inkMat.preco, inkMat.discount) : 0;
+  const usingMachineInkSource = item.inkMode === 'machine' || !inkMat;
   const pricePerMl =
-    hasMachineCartridge && machineMat && (item.inkMode === 'machine' || !inkMat)
+    hasStandardChannels && usingMachineInkSource
+      ? validStandardChannels.reduce((acc, ch) => acc + ch.price / ch.volumeMl, 0) /
+        validStandardChannels.length
+      : hasMachineCartridge && machineMat && usingMachineInkSource
       ? machineMat.cartridgePrice! / machineMat.cartridgeVolumeMl!
       : inkMat && inkMat.ml > 0
       ? discountedInkPrice / inkMat.ml
       : 0;
-  const hasStandardInk = Boolean(inkMat) || hasMachineCartridge;
+  const hasStandardInk = Boolean(inkMat) || hasStandardChannels || hasMachineCartridge;
   const standardInkCost = hasStandardInk ? standardInkMl * pricePerMl : 0;
 
-  const hasMachineSpecialInk = Boolean(
-    item.useSpecialInk &&
-      machineMat &&
-      machineMat.specialInkPrice !== undefined &&
-      machineMat.specialInkPrice > 0 &&
-      machineMat.specialInkVolumeMl !== undefined &&
-      machineMat.specialInkVolumeMl > 0
-  );
-  const specialInkRate =
-    hasMachineSpecialInk && machineMat
-      ? item.specialInkMlPerM2?.trim()
-        ? parseNonNegative(item.specialInkMlPerM2)
-        : Math.max(0, machineMat.specialInkMlPerM2 ?? 0)
-      : 0;
-  const specialInkMl = hasMachineSpecialInk ? printedAreaM2 * facesMultiplier * specialInkRate : 0;
-  const specialInkCost =
-    hasMachineSpecialInk && machineMat
-      ? specialInkMl * (machineMat.specialInkPrice! / machineMat.specialInkVolumeMl!)
-      : 0;
+  let specialInkMl = 0;
+  let specialInkCost = 0;
+  const activeSpecialLabels: string[] = [];
+
+  if (validSpecialChannels.length > 0 && item.specialInkSelections) {
+    for (const ch of validSpecialChannels) {
+      if (!Object.prototype.hasOwnProperty.call(item.specialInkSelections, ch.id)) continue;
+      const rawStr = item.specialInkSelections[ch.id] ?? '';
+      const rate =
+        rawStr.trim() !== ''
+          ? parseNonNegative(rawStr)
+          : Math.max(0, ch.defaultMlPerM2 ?? 0);
+      const chMl = printedAreaM2 * facesMultiplier * rate;
+      const chCost = chMl * (ch.price / ch.volumeMl);
+      specialInkMl += chMl;
+      specialInkCost += chCost;
+      if (ch.name.trim()) activeSpecialLabels.push(ch.name.trim());
+    }
+  } else {
+    const hasMachineSpecialInk = Boolean(
+      item.useSpecialInk &&
+        machineMat &&
+        machineMat.specialInkPrice !== undefined &&
+        machineMat.specialInkPrice > 0 &&
+        machineMat.specialInkVolumeMl !== undefined &&
+        machineMat.specialInkVolumeMl > 0
+    );
+    const specialInkRate =
+      hasMachineSpecialInk && machineMat
+        ? item.specialInkMlPerM2?.trim()
+          ? parseNonNegative(item.specialInkMlPerM2)
+          : Math.max(0, machineMat.specialInkMlPerM2 ?? 0)
+        : 0;
+    specialInkMl = hasMachineSpecialInk ? printedAreaM2 * facesMultiplier * specialInkRate : 0;
+    specialInkCost =
+      hasMachineSpecialInk && machineMat
+        ? specialInkMl * (machineMat.specialInkPrice! / machineMat.specialInkVolumeMl!)
+        : 0;
+    if (specialInkMl > 0 && machineMat?.specialInkLabel?.trim()) {
+      activeSpecialLabels.push(machineMat.specialInkLabel.trim());
+    }
+  }
 
   const totalInkMl = (hasStandardInk ? standardInkMl : 0) + specialInkMl;
   const costInk = standardInkCost + specialInkCost;
@@ -597,12 +632,17 @@ export function calculateLineItem(
                 totalMl: totalInkMl,
                 mode: item.inkMode,
                 discount:
-                  hasMachineCartridge && (item.inkMode === 'machine' || !inkMat)
+                  (hasStandardChannels || hasMachineCartridge) && usingMachineInkSource
                     ? undefined
                     : inkMat?.discount,
+                ...(hasStandardChannels && usingMachineInkSource
+                  ? {
+                      channelsSummary: validStandardChannels.map((c) => c.name).join(', '),
+                    }
+                  : {}),
                 ...(specialInkMl > 0
                   ? {
-                      specialInkLabel: machineMat?.specialInkLabel?.trim() || undefined,
+                      specialInkLabel: activeSpecialLabels.length > 0 ? activeSpecialLabels.join(', ') : undefined,
                       specialInkMl,
                       specialInkCost,
                     }

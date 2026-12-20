@@ -288,6 +288,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         ? { inkValue: String(resolvedInkMl) }
         : {}),
       useSpecialInk: false,
+      specialInkSelections: {},
       specialInkMlPerM2:
         m?.specialInkMlPerM2 !== undefined && m.specialInkMlPerM2 > 0
           ? String(m.specialInkMlPerM2)
@@ -919,9 +920,26 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                       </div>
                     </div>
                     {hasPrinterRate && (
-                      <span className="font-bold text-[var(--accent-primary)] tabular-nums whitespace-nowrap">
-                        {printerInkRate} ml/m²
-                      </span>
+                      <div className="text-right tabular-nums whitespace-nowrap">
+                        <div className="font-bold text-[var(--accent-primary)]">
+                          {printerInkRate} ml/m²
+                        </div>
+                        {(() => {
+                          const stdChannels = (selectedMachine.inkChannels ?? []).filter(
+                            (c) => !c.isSpecial && c.volumeMl > 0
+                          );
+                          if (stdChannels.length === 0) return null;
+                          const avgCost =
+                            stdChannels.reduce((acc, c) => acc + c.price / c.volumeMl, 0) /
+                            stdChannels.length;
+                          return (
+                            <div className="text-[10px] text-[var(--text-secondary)]">
+                              {currencySymbol}
+                              {avgCost.toFixed(3)}/ml
+                            </div>
+                          );
+                        })()}
+                      </div>
                     )}
                   </div>
                 ) : (
@@ -942,49 +960,139 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                 </div>
               </div>
 
-              {selectedMachine &&
-                selectedMachine.specialInkPrice !== undefined &&
-                selectedMachine.specialInkPrice > 0 &&
-                selectedMachine.specialInkVolumeMl !== undefined &&
-                selectedMachine.specialInkVolumeMl > 0 && (
-                  <div className="mt-3 p-3 rounded-lg border border-amber-500/25 bg-amber-500/5 flex flex-wrap items-center justify-between gap-3">
-                    <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(item.useSpecialInk)}
-                        onChange={(e) => handleField('useSpecialInk', e.target.checked)}
-                        className="w-4 h-4 accent-amber-500 rounded"
-                      />
-                      <span>
-                        {t('special_ink_toggle_label', {
-                          label: selectedMachine.specialInkLabel?.trim() || t('special_ink_default_label'),
-                        })}
-                      </span>
-                    </label>
-                    {item.useSpecialInk && (
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-[var(--text-secondary)]">{t('machine_special_ink_rate')}:</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={
-                            item.specialInkMlPerM2 ??
-                            (selectedMachine.specialInkMlPerM2 !== undefined
-                              ? String(selectedMachine.specialInkMlPerM2)
-                              : '')
-                          }
-                          onChange={(e) => handleField('specialInkMlPerM2', e.target.value)}
-                          placeholder="0.50"
-                          className="w-24 h-8 px-2.5 text-xs font-semibold bg-[var(--bg-secondary)] border border-amber-500/40 rounded-lg tabular-nums"
-                        />
-                        <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                          {currencySymbol}
-                          {(selectedMachine.specialInkPrice / selectedMachine.specialInkVolumeMl).toFixed(3)}/ml
-                        </span>
+              {(() => {
+                const specialChannels = (selectedMachine?.inkChannels ?? []).filter(
+                  (ch) => Boolean(ch.isSpecial) && ch.volumeMl > 0
+                );
+                if (specialChannels.length > 0) {
+                  const selections = item.specialInkSelections ?? {};
+                  return (
+                    <div className="mt-3 p-3 rounded-lg border border-amber-500/25 bg-amber-500/5 space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                        {t('special_inks_section_label')}
                       </div>
-                    )}
-                  </div>
-                )}
+                      <div className="space-y-2">
+                        {specialChannels.map((ch) => {
+                          const isChecked = Object.prototype.hasOwnProperty.call(selections, ch.id);
+                          const costPerMl = ch.price / ch.volumeMl;
+                          return (
+                            <div
+                              key={ch.id}
+                              className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <label className="flex items-center gap-2 font-semibold text-[var(--text-primary)] cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    onChange((prev) => {
+                                      const next = { ...(prev.specialInkSelections ?? {}) };
+                                      if (e.target.checked) {
+                                        next[ch.id] =
+                                          ch.defaultMlPerM2 !== undefined && ch.defaultMlPerM2 > 0
+                                            ? String(ch.defaultMlPerM2)
+                                            : '';
+                                      } else {
+                                        delete next[ch.id];
+                                      }
+                                      return { ...prev, specialInkSelections: next };
+                                    });
+                                  }}
+                                  className="w-4 h-4 accent-amber-500 rounded"
+                                />
+                                <span
+                                  className="w-3 h-3 rounded-full border border-slate-400/50 shrink-0"
+                                  style={{ backgroundColor: ch.colorHex || '#e2e8f0' }}
+                                  aria-hidden="true"
+                                />
+                                <span>{ch.name}</span>
+                                <span className="text-[11px] font-normal text-amber-700 dark:text-amber-300 tabular-nums">
+                                  ({currencySymbol}
+                                  {costPerMl.toFixed(3)}/ml)
+                                </span>
+                              </label>
+                              {isChecked && (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[11px] text-[var(--text-secondary)]">ml/m²:</span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={selections[ch.id] ?? ''}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      onChange((prev) => ({
+                                        ...prev,
+                                        specialInkSelections: {
+                                          ...(prev.specialInkSelections ?? {}),
+                                          [ch.id]: val,
+                                        },
+                                      }));
+                                    }}
+                                    placeholder={
+                                      ch.defaultMlPerM2 !== undefined ? String(ch.defaultMlPerM2) : '0.50'
+                                    }
+                                    className="w-20 h-8 px-2 text-xs font-semibold bg-[var(--bg-secondary)] border border-amber-500/40 rounded-lg tabular-nums"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (
+                  selectedMachine &&
+                  selectedMachine.specialInkPrice !== undefined &&
+                  selectedMachine.specialInkPrice > 0 &&
+                  selectedMachine.specialInkVolumeMl !== undefined &&
+                  selectedMachine.specialInkVolumeMl > 0
+                ) {
+                  return (
+                    <div className="mt-3 p-3 rounded-lg border border-amber-500/25 bg-amber-500/5 flex flex-wrap items-center justify-between gap-3">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(item.useSpecialInk)}
+                          onChange={(e) => handleField('useSpecialInk', e.target.checked)}
+                          className="w-4 h-4 accent-amber-500 rounded"
+                        />
+                        <span>
+                          {t('special_ink_toggle_label', {
+                            label: selectedMachine.specialInkLabel?.trim() || t('special_ink_default_label'),
+                          })}
+                        </span>
+                      </label>
+                      {item.useSpecialInk && (
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-[var(--text-secondary)]">{t('machine_special_ink_rate')}:</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={
+                              item.specialInkMlPerM2 ??
+                              (selectedMachine.specialInkMlPerM2 !== undefined
+                                ? String(selectedMachine.specialInkMlPerM2)
+                                : '')
+                            }
+                            onChange={(e) => handleField('specialInkMlPerM2', e.target.value)}
+                            placeholder="0.50"
+                            className="w-24 h-8 px-2.5 text-xs font-semibold bg-[var(--bg-secondary)] border border-amber-500/40 rounded-lg tabular-nums"
+                          />
+                          <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                            {currencySymbol}
+                            {(selectedMachine.specialInkPrice / selectedMachine.specialInkVolumeMl).toFixed(3)}/ml
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return null;
+              })()}
             </div>
           );
         })()}

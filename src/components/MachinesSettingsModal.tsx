@@ -5,6 +5,7 @@ import type {
   CurrencyCode,
   LiquidMaterial,
   MachineCategory,
+  MachineInkChannel,
   MachinePrintMode,
   MachineProfile,
 } from '@/types';
@@ -43,6 +44,16 @@ interface PrintModeFormItem {
   inkMlPerM2: string;
 }
 
+interface InkChannelFormItem {
+  id: string;
+  name: string;
+  colorHex: string;
+  volumeMl: string;
+  price: string;
+  isSpecial: boolean;
+  defaultMlPerM2: string;
+}
+
 interface MachineFormState {
   nome: string;
   category: MachineCategory;
@@ -51,12 +62,7 @@ interface MachineFormState {
   setupMinutes: string;
   defaultInkId: string;
   defaultInkMlPerM2: string;
-  cartridgePrice: string;
-  cartridgeVolumeMl: string;
-  specialInkLabel: string;
-  specialInkPrice: string;
-  specialInkVolumeMl: string;
-  specialInkMlPerM2: string;
+  inkChannels: InkChannelFormItem[];
   defaultRollMarginMm: string;
   printModes: PrintModeFormItem[];
 }
@@ -69,12 +75,7 @@ const EMPTY_MACHINE_FORM: MachineFormState = {
   setupMinutes: '10',
   defaultInkId: '',
   defaultInkMlPerM2: '0.33',
-  cartridgePrice: '',
-  cartridgeVolumeMl: '',
-  specialInkLabel: '',
-  specialInkPrice: '',
-  specialInkVolumeMl: '',
-  specialInkMlPerM2: '',
+  inkChannels: [],
   defaultRollMarginMm: '15',
   printModes: [],
 };
@@ -167,12 +168,15 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       setupMinutes: String(preset.setupMinutes),
       defaultInkId: matchedInk?.id ?? '',
       defaultInkMlPerM2: preset.category === 'print' ? String(preset.defaultInkMlPerM2) : '',
-      cartridgePrice: matchedInk && preset.category === 'print' ? String(matchedInk.preco) : '',
-      cartridgeVolumeMl: matchedInk && preset.category === 'print' ? String(matchedInk.ml) : '',
-      specialInkLabel: '',
-      specialInkPrice: '',
-      specialInkVolumeMl: '',
-      specialInkMlPerM2: '',
+      inkChannels:
+        preset.category === 'print'
+          ? [
+              { id: createId('inkch'), name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+              { id: createId('inkch'), name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+              { id: createId('inkch'), name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+              { id: createId('inkch'), name: 'Preto (K)', colorHex: '#0f172a', volumeMl: matchedInk ? String(matchedInk.ml) : '700', price: matchedInk ? String(matchedInk.preco) : '110', isSpecial: false, defaultMlPerM2: '' },
+            ]
+          : [],
       defaultRollMarginMm: String(preset.defaultRollMarginMm),
       printModes: preset.printModes.map((pm) => ({
         id: createId('mode'),
@@ -190,6 +194,32 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
   };
 
   const handleEditMachine = (m: MachineProfile) => {
+    const legacyChannels: InkChannelFormItem[] = [];
+    if (!m.inkChannels || m.inkChannels.length === 0) {
+      if (m.cartridgePrice && m.cartridgeVolumeMl) {
+        legacyChannels.push({
+          id: createId('inkch'),
+          name: 'CMYK',
+          colorHex: '#06b6d4',
+          volumeMl: String(m.cartridgeVolumeMl),
+          price: String(m.cartridgePrice),
+          isSpecial: false,
+          defaultMlPerM2: '',
+        });
+      }
+      if (m.specialInkPrice && m.specialInkVolumeMl) {
+        legacyChannels.push({
+          id: createId('inkch'),
+          name: m.specialInkLabel || t('special_ink_default_label'),
+          colorHex: '#e2e8f0',
+          volumeMl: String(m.specialInkVolumeMl),
+          price: String(m.specialInkPrice),
+          isSpecial: true,
+          defaultMlPerM2: m.specialInkMlPerM2 !== undefined ? String(m.specialInkMlPerM2) : '',
+        });
+      }
+    }
+
     setEditingId(m.id);
     setMachineForm({
       nome: m.nome,
@@ -199,12 +229,18 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       setupMinutes: String(m.setupMinutes),
       defaultInkId: m.defaultInkId ?? '',
       defaultInkMlPerM2: m.defaultInkMlPerM2 !== undefined ? String(m.defaultInkMlPerM2) : '',
-      cartridgePrice: m.cartridgePrice !== undefined ? String(m.cartridgePrice) : '',
-      cartridgeVolumeMl: m.cartridgeVolumeMl !== undefined ? String(m.cartridgeVolumeMl) : '',
-      specialInkLabel: m.specialInkLabel ?? '',
-      specialInkPrice: m.specialInkPrice !== undefined ? String(m.specialInkPrice) : '',
-      specialInkVolumeMl: m.specialInkVolumeMl !== undefined ? String(m.specialInkVolumeMl) : '',
-      specialInkMlPerM2: m.specialInkMlPerM2 !== undefined ? String(m.specialInkMlPerM2) : '',
+      inkChannels:
+        m.inkChannels && m.inkChannels.length > 0
+          ? m.inkChannels.map((ch) => ({
+              id: ch.id,
+              name: ch.name,
+              colorHex: ch.colorHex || (ch.isSpecial ? '#e2e8f0' : '#06b6d4'),
+              volumeMl: String(ch.volumeMl),
+              price: String(ch.price),
+              isSpecial: Boolean(ch.isSpecial),
+              defaultMlPerM2: ch.defaultMlPerM2 !== undefined ? String(ch.defaultMlPerM2) : '',
+            }))
+          : legacyChannels,
       defaultRollMarginMm: m.defaultRollMarginMm !== undefined ? String(m.defaultRollMarginMm) : '',
       printModes: (m.printModes ?? []).map((pm) => ({
         id: pm.id,
@@ -226,21 +262,6 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
     const setupMinutes = parseNum(machineForm.setupMinutes);
     const defaultInk = !isCut && machineForm.defaultInkMlPerM2.trim()
       ? parseNum(machineForm.defaultInkMlPerM2)
-      : undefined;
-    const cartridgePrice = !isCut && machineForm.cartridgePrice.trim()
-      ? parseNum(machineForm.cartridgePrice)
-      : undefined;
-    const cartridgeVolumeMl = !isCut && machineForm.cartridgeVolumeMl.trim()
-      ? parseNum(machineForm.cartridgeVolumeMl)
-      : undefined;
-    const specialInkPrice = !isCut && machineForm.specialInkPrice.trim()
-      ? parseNum(machineForm.specialInkPrice)
-      : undefined;
-    const specialInkVolumeMl = !isCut && machineForm.specialInkVolumeMl.trim()
-      ? parseNum(machineForm.specialInkVolumeMl)
-      : undefined;
-    const specialInkMlPerM2 = !isCut && machineForm.specialInkMlPerM2.trim()
-      ? parseNum(machineForm.specialInkMlPerM2)
       : undefined;
     const defaultRollMargin = !isCut && machineForm.defaultRollMarginMm.trim()
       ? parseNum(machineForm.defaultRollMarginMm)
@@ -272,6 +293,27 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       })
       .filter((pm): pm is MachinePrintMode => pm !== null);
 
+    const parsedInkChannels: MachineInkChannel[] = isCut
+      ? []
+      : machineForm.inkChannels
+          .map((ch): MachineInkChannel | null => {
+            const chName = ch.name.trim();
+            const volumeMl = parseNum(ch.volumeMl);
+            const price = parseNum(ch.price);
+            const defaultRate = ch.defaultMlPerM2.trim() ? parseNum(ch.defaultMlPerM2) : undefined;
+            if (!chName || volumeMl <= 0 || price < 0) return null;
+            return {
+              id: ch.id || createId('inkch'),
+              name: chName,
+              ...(ch.colorHex ? { colorHex: ch.colorHex } : {}),
+              volumeMl,
+              price,
+              isSpecial: ch.isSpecial,
+              ...(ch.isSpecial && defaultRate && defaultRate > 0 ? { defaultMlPerM2: defaultRate } : {}),
+            };
+          })
+          .filter((ch): ch is MachineInkChannel => ch !== null);
+
     const nextMachine: MachineProfile = {
       id: editingId ?? createId('mch'),
       nome,
@@ -281,12 +323,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
       setupMinutes,
       defaultInkId: !isCut ? machineForm.defaultInkId || undefined : undefined,
       defaultInkMlPerM2: !isCut && defaultInk && defaultInk > 0 ? defaultInk : undefined,
-      cartridgePrice: !isCut && cartridgePrice && cartridgePrice > 0 ? cartridgePrice : undefined,
-      cartridgeVolumeMl: !isCut && cartridgeVolumeMl && cartridgeVolumeMl > 0 ? cartridgeVolumeMl : undefined,
-      specialInkLabel: !isCut && machineForm.specialInkLabel.trim() ? machineForm.specialInkLabel.trim() : undefined,
-      specialInkPrice: !isCut && specialInkPrice && specialInkPrice > 0 ? specialInkPrice : undefined,
-      specialInkVolumeMl: !isCut && specialInkVolumeMl && specialInkVolumeMl > 0 ? specialInkVolumeMl : undefined,
-      specialInkMlPerM2: !isCut && specialInkMlPerM2 && specialInkMlPerM2 > 0 ? specialInkMlPerM2 : undefined,
+      inkChannels: !isCut && parsedInkChannels.length > 0 ? parsedInkChannels : undefined,
       defaultRollMarginMm: !isCut && defaultRollMargin !== undefined ? defaultRollMargin : undefined,
       printModes: parsedModes.length > 0 ? parsedModes : undefined,
     };
@@ -660,20 +697,7 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                         <select
                           id="machine_default_ink_id"
                           value={machineForm.defaultInkId}
-                          onChange={(e) => {
-                            const nextId = e.target.value;
-                            const chosen = inks.find((ink) => ink.id === nextId);
-                            setMachineForm((p) => ({
-                              ...p,
-                              defaultInkId: nextId,
-                              ...(chosen
-                                ? {
-                                    cartridgePrice: String(chosen.preco),
-                                    cartridgeVolumeMl: String(chosen.ml),
-                                  }
-                                : {}),
-                            }));
-                          }}
+                          onChange={(e) => setMachineForm((p) => ({ ...p, defaultInkId: e.target.value }))}
                           className="modal-input cursor-pointer"
                         >
                           <option value="">{t('select_none')}</option>
@@ -683,45 +707,6 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                             </option>
                           ))}
                         </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_cartridge_price">
-                          {t('machine_cartridge_price')} ({curSymbol})
-                        </label>
-                        <input
-                          id="machine_cartridge_price"
-                          value={machineForm.cartridgePrice}
-                          onChange={(e) => setMachineForm((p) => ({ ...p, cartridgePrice: e.target.value }))}
-                          placeholder="110"
-                          type="text"
-                          inputMode="decimal"
-                          className="modal-input"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_cartridge_volume">
-                          {t('machine_cartridge_volume')}
-                        </label>
-                        <input
-                          id="machine_cartridge_volume"
-                          value={machineForm.cartridgeVolumeMl}
-                          onChange={(e) => setMachineForm((p) => ({ ...p, cartridgeVolumeMl: e.target.value }))}
-                          placeholder="700"
-                          type="text"
-                          inputMode="decimal"
-                          className="modal-input"
-                        />
-                        {parseNum(machineForm.cartridgePrice) > 0 && parseNum(machineForm.cartridgeVolumeMl) > 0 && (
-                          <p className="text-[11px] font-semibold text-[var(--accent-primary)] mt-1 tabular-nums">
-                            {t('machine_ink_cost_per_ml', {
-                              cost: `${curSymbol}${(
-                                parseNum(machineForm.cartridgePrice) / parseNum(machineForm.cartridgeVolumeMl)
-                              ).toFixed(3)}`,
-                            })}
-                          </p>
-                        )}
                       </div>
 
                       <div>
@@ -760,81 +745,259 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                         </p>
                       </div>
 
-                      {/* Specialty Inks (White, Varnish, Metallic, Fluorescent) */}
-                      <div className="sm:col-span-2 mt-2 p-3.5 rounded-xl border border-amber-500/25 bg-amber-500/5 space-y-3">
-                        <div>
-                          <div className="text-xs font-bold text-[var(--text-primary)]">
-                            {t('machine_special_ink_title')}
-                          </div>
-                          <p className="text-[11px] text-[var(--text-muted)]">
-                            {t('machine_special_ink_hint')}
-                          </p>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {/* Epson LFP-style Per-Printer Multi-Channel Ink Set */}
+                      <div className="sm:col-span-2 mt-2 p-3.5 rounded-xl border border-blue-500/25 bg-blue-500/5 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
-                            <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_special_ink_name">
-                              {t('machine_special_ink_name')}
-                            </label>
-                            <input
-                              id="machine_special_ink_name"
-                              value={machineForm.specialInkLabel}
-                              onChange={(e) => setMachineForm((p) => ({ ...p, specialInkLabel: e.target.value }))}
-                              placeholder={t('machine_special_ink_name_placeholder')}
-                              type="text"
-                              className="modal-input text-xs"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_special_ink_price">
-                              {t('machine_cartridge_price')} ({curSymbol})
-                            </label>
-                            <input
-                              id="machine_special_ink_price"
-                              value={machineForm.specialInkPrice}
-                              onChange={(e) => setMachineForm((p) => ({ ...p, specialInkPrice: e.target.value }))}
-                              placeholder="165"
-                              type="text"
-                              inputMode="decimal"
-                              className="modal-input text-xs"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_special_ink_vol">
-                              {t('machine_cartridge_volume')}
-                            </label>
-                            <input
-                              id="machine_special_ink_vol"
-                              value={machineForm.specialInkVolumeMl}
-                              onChange={(e) => setMachineForm((p) => ({ ...p, specialInkVolumeMl: e.target.value }))}
-                              placeholder="350"
-                              type="text"
-                              inputMode="decimal"
-                              className="modal-input text-xs"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1" htmlFor="machine_special_ink_rate">
-                              {t('machine_special_ink_rate')}
-                            </label>
-                            <input
-                              id="machine_special_ink_rate"
-                              value={machineForm.specialInkMlPerM2}
-                              onChange={(e) => setMachineForm((p) => ({ ...p, specialInkMlPerM2: e.target.value }))}
-                              placeholder="0.50"
-                              type="text"
-                              inputMode="decimal"
-                              className="modal-input text-xs"
-                            />
+                            <div className="text-xs font-bold text-[var(--text-primary)]">
+                              {t('machine_ink_set_title')}
+                            </div>
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                              {t('machine_ink_set_hint')}
+                            </p>
                           </div>
                         </div>
-                        {parseNum(machineForm.specialInkPrice) > 0 && parseNum(machineForm.specialInkVolumeMl) > 0 && (
-                          <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                            {t('machine_ink_cost_per_ml', {
-                              cost: `${curSymbol}${(
-                                parseNum(machineForm.specialInkPrice) / parseNum(machineForm.specialInkVolumeMl)
-                              ).toFixed(3)}`,
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMachineForm((p) => ({
+                                ...p,
+                                inkChannels: [
+                                  ...p.inkChannels,
+                                  { id: createId('inkch'), name: 'Ciano (C)', colorHex: '#06b6d4', volumeMl: '700', price: '110', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Magenta (M)', colorHex: '#ec4899', volumeMl: '700', price: '110', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Amarelo (Y)', colorHex: '#eab308', volumeMl: '700', price: '110', isSpecial: false, defaultMlPerM2: '' },
+                                  { id: createId('inkch'), name: 'Preto (K)', colorHex: '#0f172a', volumeMl: '700', price: '110', isSpecial: false, defaultMlPerM2: '' },
+                                ],
+                              }))
+                            }
+                            className="btn-outline btn-sm text-[11px] py-1 px-2"
+                          >
+                            {t('machine_ink_preset_cmyk')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMachineForm((p) => ({
+                                ...p,
+                                inkChannels: [
+                                  ...p.inkChannels,
+                                  { id: createId('inkch'), name: 'Branco (W)', colorHex: '#f8fafc', volumeMl: '350', price: '165', isSpecial: true, defaultMlPerM2: '0.50' },
+                                ],
+                              }))
+                            }
+                            className="btn-outline btn-sm text-[11px] py-1 px-2"
+                          >
+                            {t('machine_ink_preset_white')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMachineForm((p) => ({
+                                ...p,
+                                inkChannels: [
+                                  ...p.inkChannels,
+                                  { id: createId('inkch'), name: 'Metálico (Ms)', colorHex: '#94a3b8', volumeMl: '350', price: '220', isSpecial: true, defaultMlPerM2: '0.40' },
+                                ],
+                              }))
+                            }
+                            className="btn-outline btn-sm text-[11px] py-1 px-2"
+                          >
+                            {t('machine_ink_preset_metallic')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMachineForm((p) => ({
+                                ...p,
+                                inkChannels: [
+                                  ...p.inkChannels,
+                                  { id: createId('inkch'), name: 'Verniz (V)', colorHex: '#cbd5e1', volumeMl: '500', price: '140', isSpecial: true, defaultMlPerM2: '0.45' },
+                                ],
+                              }))
+                            }
+                            className="btn-outline btn-sm text-[11px] py-1 px-2"
+                          >
+                            {t('machine_ink_preset_varnish')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMachineForm((p) => ({
+                                ...p,
+                                inkChannels: [
+                                  ...p.inkChannels,
+                                  { id: createId('inkch'), name: '', colorHex: '#6366f1', volumeMl: '700', price: '', isSpecial: false, defaultMlPerM2: '' },
+                                ],
+                              }))
+                            }
+                            className="btn-outline btn-sm text-[11px] py-1 px-2"
+                          >
+                            {t('machine_ink_add_channel')}
+                          </button>
+                        </div>
+
+                        {machineForm.inkChannels.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="hidden sm:grid grid-cols-12 gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] px-0.5">
+                              <div className="col-span-4">{t('machine_ink_col_channel')}</div>
+                              <div className="col-span-2">{t('machine_ink_col_type')}</div>
+                              <div className="col-span-2">ml</div>
+                              <div className="col-span-2">{curSymbol}</div>
+                              <div className="col-span-1 text-right">{curSymbol}/ml</div>
+                              <div className="col-span-1" />
+                            </div>
+                            {machineForm.inkChannels.map((ch, idx) => {
+                              const vol = parseNum(ch.volumeMl);
+                              const pr = parseNum(ch.price);
+                              const unitCost = vol > 0 && pr >= 0 ? pr / vol : 0;
+                              return (
+                                <div key={ch.id} className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] p-2 space-y-1.5">
+                                  <div className="grid grid-cols-12 gap-1.5 items-center">
+                                    <div className="col-span-12 sm:col-span-4 flex items-center gap-1.5">
+                                      <span
+                                        className="w-3.5 h-3.5 rounded-full border border-slate-400/50 shrink-0"
+                                        style={{ backgroundColor: ch.colorHex || '#64748b' }}
+                                        aria-hidden="true"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={ch.name}
+                                        onChange={(e) =>
+                                          setMachineForm((p) => ({
+                                            ...p,
+                                            inkChannels: p.inkChannels.map((x, i) =>
+                                              i === idx ? { ...x, name: e.target.value } : x
+                                            ),
+                                          }))
+                                        }
+                                        placeholder="Ciano (C)"
+                                        className="modal-input text-xs h-8 py-0 px-2"
+                                      />
+                                    </div>
+                                    <div className="col-span-4 sm:col-span-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setMachineForm((p) => ({
+                                            ...p,
+                                            inkChannels: p.inkChannels.map((x, i) =>
+                                              i === idx ? { ...x, isSpecial: !x.isSpecial } : x
+                                            ),
+                                          }))
+                                        }
+                                        className={`w-full h-8 rounded-lg text-[10px] font-bold border transition-colors ${
+                                          ch.isSpecial
+                                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                            : 'border-[var(--border-color)] bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'
+                                        }`}
+                                      >
+                                        {ch.isSpecial
+                                          ? t('machine_ink_type_special')
+                                          : t('machine_ink_type_standard')}
+                                      </button>
+                                    </div>
+                                    <div className="col-span-3 sm:col-span-2">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={ch.volumeMl}
+                                        onChange={(e) =>
+                                          setMachineForm((p) => ({
+                                            ...p,
+                                            inkChannels: p.inkChannels.map((x, i) =>
+                                              i === idx ? { ...x, volumeMl: e.target.value } : x
+                                            ),
+                                          }))
+                                        }
+                                        placeholder="700"
+                                        className="modal-input text-xs h-8 py-0 px-2 tabular-nums"
+                                      />
+                                    </div>
+                                    <div className="col-span-3 sm:col-span-2">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={ch.price}
+                                        onChange={(e) =>
+                                          setMachineForm((p) => ({
+                                            ...p,
+                                            inkChannels: p.inkChannels.map((x, i) =>
+                                              i === idx ? { ...x, price: e.target.value } : x
+                                            ),
+                                          }))
+                                        }
+                                        placeholder="110"
+                                        className="modal-input text-xs h-8 py-0 px-2 tabular-nums"
+                                      />
+                                    </div>
+                                    <div className="col-span-1 text-right text-[10px] font-semibold text-[var(--text-primary)] tabular-nums">
+                                      {vol > 0 ? unitCost.toFixed(3) : '—'}
+                                    </div>
+                                    <div className="col-span-1 flex justify-end">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setMachineForm((p) => ({
+                                            ...p,
+                                            inkChannels: p.inkChannels.filter((_, i) => i !== idx),
+                                          }))
+                                        }
+                                        className="p-1 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10"
+                                        aria-label={t('delete_action')}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {ch.isSpecial && (
+                                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-dashed border-[var(--border-color)] text-[11px]">
+                                      <span className="text-[var(--text-secondary)]">
+                                        {t('machine_special_ink_rate')}:
+                                      </span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={ch.defaultMlPerM2}
+                                        onChange={(e) =>
+                                          setMachineForm((p) => ({
+                                            ...p,
+                                            inkChannels: p.inkChannels.map((x, i) =>
+                                              i === idx ? { ...x, defaultMlPerM2: e.target.value } : x
+                                            ),
+                                          }))
+                                        }
+                                        placeholder="0.50"
+                                        className="w-20 h-7 px-2 text-xs rounded-md border border-amber-500/40 bg-[var(--bg-primary)] tabular-nums"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              );
                             })}
-                          </p>
+
+                            {(() => {
+                              const stdRows = machineForm.inkChannels.filter(
+                                (c) => !c.isSpecial && parseNum(c.volumeMl) > 0 && parseNum(c.price) >= 0
+                              );
+                              if (stdRows.length === 0) return null;
+                              const avg =
+                                stdRows.reduce(
+                                  (acc, c) => acc + parseNum(c.price) / parseNum(c.volumeMl),
+                                  0
+                                ) / stdRows.length;
+                              return (
+                                <p className="text-[11px] font-semibold text-[var(--accent-primary)] tabular-nums px-1">
+                                  {t('machine_ink_avg_summary', {
+                                    cost: `${curSymbol}${avg.toFixed(3)}`,
+                                    n: stdRows.length,
+                                  })}
+                                </p>
+                              );
+                            })()}
+                          </div>
                         )}
                       </div>
                     </>
@@ -1018,17 +1181,41 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
                                 <span>{inks.find((ink) => ink.id === m.defaultInkId)?.nome ?? ''}</span>
                               )}
                               {m.defaultInkMlPerM2 && <span>{m.defaultInkMlPerM2} ml/m²</span>}
-                              {m.cartridgePrice && m.cartridgeVolumeMl && (
-                                <span>
-                                  {curSymbol}
-                                  {m.cartridgePrice}/{m.cartridgeVolumeMl}ml
-                                </span>
-                              )}
-                              {m.specialInkPrice && m.specialInkVolumeMl && (
-                                <span className="text-amber-600 dark:text-amber-400">
-                                  {m.specialInkLabel || t('special_ink_default_label')}: {curSymbol}
-                                  {m.specialInkPrice}/{m.specialInkVolumeMl}ml
-                                </span>
+                              {m.inkChannels && m.inkChannels.length > 0 ? (() => {
+                                const std = m.inkChannels.filter((c) => !c.isSpecial && c.volumeMl > 0);
+                                const spc = m.inkChannels.filter((c) => c.isSpecial && c.volumeMl > 0);
+                                const avg = std.length > 0
+                                  ? std.reduce((acc, c) => acc + c.price / c.volumeMl, 0) / std.length
+                                  : 0;
+                                return (
+                                  <>
+                                    {std.length > 0 && (
+                                      <span className="text-[var(--accent-primary)] font-semibold">
+                                        {std.length} {t('machine_ink_type_standard').toLowerCase()} ({curSymbol}{avg.toFixed(3)}/ml)
+                                      </span>
+                                    )}
+                                    {spc.length > 0 && (
+                                      <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                        +{spc.length} {t('machine_ink_type_special').toLowerCase()}
+                                      </span>
+                                    )}
+                                  </>
+                                );
+                              })() : (
+                                <>
+                                  {m.cartridgePrice && m.cartridgeVolumeMl && (
+                                    <span>
+                                      {curSymbol}
+                                      {m.cartridgePrice}/{m.cartridgeVolumeMl}ml
+                                    </span>
+                                  )}
+                                  {m.specialInkPrice && m.specialInkVolumeMl && (
+                                    <span className="text-amber-600 dark:text-amber-400">
+                                      {m.specialInkLabel || t('special_ink_default_label')}: {curSymbol}
+                                      {m.specialInkPrice}/{m.specialInkVolumeMl}ml
+                                    </span>
+                                  )}
+                                </>
                               )}
                               {m.defaultRollMarginMm !== undefined && (
                                 <span>{t('machine_rollers_per_side', { mm: m.defaultRollMarginMm })}</span>

@@ -210,6 +210,16 @@ export interface MachinePrintMode {
   inkMlPerM2?: number;
 }
 
+export interface MachineInkChannel {
+  id: string;
+  name: string;
+  colorHex?: string;
+  volumeMl: number;
+  price: number;
+  isSpecial?: boolean;
+  defaultMlPerM2?: number;
+}
+
 export interface MachineProfile {
   id: string;
   nome: string;
@@ -219,6 +229,7 @@ export interface MachineProfile {
   setupMinutes: number;
   defaultInkId?: string;
   defaultInkMlPerM2?: number;
+  inkChannels?: MachineInkChannel[];
   cartridgePrice?: number;
   cartridgeVolumeMl?: number;
   specialInkLabel?: string;
@@ -348,6 +359,7 @@ export interface LineItemInput {
   inkValue: string;
   useSpecialInk?: boolean;
   specialInkMlPerM2?: string;
+  specialInkSelections?: Record<string, string>;
 
   finishings: SelectedFinishingInput[];
   extras: SelectedExtraInput[];
@@ -452,6 +464,7 @@ export interface LineItemBreakdown {
     specialInkLabel?: string;
     specialInkMl?: number;
     specialInkCost?: number;
+    channelsSummary?: string;
   } | null;
   finishings: FinishingBreakdownItem[];
   extras: ExtraBreakdownItem[];

@@ -64,7 +64,7 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
           return (
             <div
               key={item.id}
-              className={`rounded-xl border transition-all overflow-hidden ${
+              className={`rounded-xl border transition-all ${
                 isActive
                   ? 'border-[var(--accent-primary)]/50 shadow-sm bg-[var(--bg-secondary)]'
                   : 'border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 hover:border-[var(--text-muted)]'
@@ -84,8 +84,8 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
                 }}
                 className={`group flex items-center justify-between gap-2.5 px-3 py-2.5 transition-colors cursor-pointer select-none ${
                   isActive
-                    ? 'border-l-4 border-l-[var(--accent-primary)] bg-blue-500/10 text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)]'
+                    ? 'sticky top-2 z-20 rounded-t-xl border-l-4 border-l-[var(--accent-primary)] bg-blue-50/95 dark:bg-slate-800/95 backdrop-blur-md shadow-sm text-[var(--text-primary)]'
+                    : 'rounded-xl text-[var(--text-secondary)]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -155,7 +155,7 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
               </div>
 
               {isActive && renderActiveItem && (
-                <div className="border-t border-[var(--border-color)] p-3 sm:p-4 bg-[var(--bg-primary)]/40">
+                <div className="border-t border-[var(--border-color)] rounded-b-xl p-3 sm:p-4 bg-[var(--bg-primary)]/40">
                   {renderActiveItem(item, idx)}
                 </div>
               )}

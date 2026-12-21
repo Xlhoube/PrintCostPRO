@@ -1,7 +1,8 @@
 import React from 'react';
 import { AlertTriangle, RotateCw } from 'lucide-react';
-import type { NestingResult } from '@/types';
+import type { Language, NestingResult } from '@/types';
 import type { TranslatorFn } from '@/i18n';
+import { getLocaleForLang } from '@/engine/numbers';
 
 interface RollNestingPreviewProps {
   nesting: NestingResult;
@@ -11,6 +12,7 @@ interface RollNestingPreviewProps {
   quoteItems?: Array<{ id: string; label: string }>;
   activeItemId?: string;
   onSelectItem?: (id: string) => void;
+  lang?: Language;
   t: TranslatorFn;
 }
 
@@ -22,8 +24,14 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
   quoteItems,
   activeItemId,
   onSelectItem,
+  lang = 'pt',
   t,
 }) => {
+  const fmtDec = (val: number) =>
+    new Intl.NumberFormat(getLocaleForLang(lang), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(val);
   if (nesting.rollWidthM <= 0) return null;
 
   if (nesting.exceedsRollWidth) {
@@ -196,10 +204,10 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)] bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg px-3 py-1.5">
         <span>
           {t('nesting_roll_label')}{' '}
-          <strong>{nesting.rollWidthM.toFixed(2).replace('.', ',')} m</strong> →{' '}
+          <strong className="tabular-nums">{fmtDec(nesting.rollWidthM)} m</strong> →{' '}
           {t('nesting_usable_label')}{' '}
-          <strong className="text-[var(--accent-primary)]">
-            {nesting.usableWidthM.toFixed(2).replace('.', ',')} m
+          <strong className="text-[var(--accent-primary)] tabular-nums">
+            {fmtDec(nesting.usableWidthM)} m
           </strong>
         </span>
         <span className="text-[var(--text-muted)]">
@@ -386,7 +394,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
                   fontWeight="600"
                   fill="#dc2626"
                 >
-                  {t('nesting_unprinted_m', { w: unusedWidthM.toFixed(2).replace('.', ',') })}
+                  {t('nesting_unprinted_m', { w: fmtDec(unusedWidthM) })}
                 </text>
               )}
             </g>
@@ -411,7 +419,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             fontWeight="600"
             fill="#3b82f6"
           >
-            {t('nesting_roll_feed_m', { m: nesting.linearMeters.toFixed(2).replace('.', ',') })}
+            {t('nesting_roll_feed_m', { m: fmtDec(nesting.linearMeters) })}
           </text>
         </svg>
         {(nesting.sideMarginM > 0 || unusedWidthM > 0.005) && (
@@ -425,7 +433,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             {unusedWidthM > 0.005 && (
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-2.5 rounded-xs bg-red-500/15 border border-red-500/60 border-dashed inline-block" />
-                <span>{t('nesting_unprinted_legend', { w: unusedWidthM.toFixed(2).replace('.', ',') })}</span>
+                <span>{t('nesting_unprinted_legend', { w: fmtDec(unusedWidthM) })}</span>
               </span>
             )}
           </div>
@@ -440,24 +448,24 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_across')}</div>
-          <div className="font-bold text-[var(--text-primary)]">
+          <div className="font-bold text-[var(--text-primary)] tabular-nums">
             {nesting.piecesAcross} × {nesting.rows} {t('nesting_rows').toLowerCase()}
           </div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_linear_meters')}</div>
-          <div className="font-bold text-[var(--text-primary)]">{nesting.linearMeters.toFixed(2)} m</div>
+          <div className="font-bold text-[var(--text-primary)] tabular-nums">{fmtDec(nesting.linearMeters)} m</div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_efficiency')}</div>
-          <div className="font-bold text-emerald-600 dark:text-emerald-400">
+          <div className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
             {nesting.efficiencyPercent.toFixed(1)}%
           </div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_waste')}</div>
-          <div className="font-bold text-amber-600 dark:text-amber-400">
-            {nesting.wastePercent.toFixed(1)}% ({nesting.wasteAreaM2.toFixed(2)} m²)
+          <div className="font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+            {nesting.wastePercent.toFixed(1)}% ({fmtDec(nesting.wasteAreaM2)} m²)
           </div>
         </div>
       </div>

@@ -189,23 +189,23 @@ export const SheetNestingPreview: React.FC<SheetNestingPreviewProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('pieces_per_sheet')}</div>
-          <div className="font-bold text-[var(--text-primary)]">
+          <div className="font-bold text-[var(--text-primary)] tabular-nums">
             {nesting.piecesPerSheet} ({nesting.cols} × {nesting.rows})
           </div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('sheets_needed')}</div>
-          <div className="font-bold text-[var(--text-primary)]">{nesting.sheetsNeeded}</div>
+          <div className="font-bold text-[var(--text-primary)] tabular-nums">{nesting.sheetsNeeded}</div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_efficiency')}</div>
-          <div className="font-bold text-emerald-600 dark:text-emerald-400">
+          <div className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
             {nesting.efficiencyPercent.toFixed(1)}%
           </div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_waste')}</div>
-          <div className="font-bold text-amber-600 dark:text-amber-400">
+          <div className="font-bold text-amber-600 dark:text-amber-400 tabular-nums">
             {nesting.wastePercent.toFixed(1)}% ({nesting.wasteAreaM2.toFixed(2)} m²)
           </div>
         </div>

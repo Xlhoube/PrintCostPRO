@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Cloud,
@@ -81,6 +81,15 @@ export const BillingModal: React.FC<BillingModalProps> = ({
   const [licenseInput, setLicenseInput] = useState('');
   const [activatingKey, setActivatingKey] = useState(false);
   const [validatingKey, setValidatingKey] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -192,20 +201,29 @@ export const BillingModal: React.FC<BillingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="billing-modal-title"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div className="flex items-center gap-2.5">
             <CreditCard className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            <h2 id="billing-modal-title" className="text-lg font-bold text-slate-900 dark:text-white">
               {t('billing_modal_title')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('cancel_btn')}
             className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-5 h-5" />
@@ -245,7 +263,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
             <div>
               <div className="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                 <span>{t('billing_usage_quotes')}</span>
-                <span className="font-mono">
+                <span className="font-mono tabular-nums">
                   {quotesThisMonth} / {entitlements.maxQuotesPerMonth ?? t('billing_unlimited')}
                 </span>
               </div>
@@ -264,7 +282,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
             <div>
               <div className="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                 <span>{t('billing_usage_clients')}</span>
-                <span className="font-mono">
+                <span className="font-mono tabular-nums">
                   {clientsCount} / {entitlements.maxClients ?? t('billing_unlimited')}
                 </span>
               </div>
@@ -329,7 +347,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
                 </p>
 
                 <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
+                  <span className="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
                     {pricing.symbol}
                     {pricing.localOneTime}
                   </span>
@@ -515,7 +533,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
 
                 <div className="mt-4">
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                    <span className="text-3xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
                       {pricing.symbol}
                       {cloudCycle.monthlyEquivalent.toFixed(2)}
                     </span>

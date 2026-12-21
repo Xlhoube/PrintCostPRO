@@ -166,6 +166,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                 setCurrentPage(1);
               }}
               placeholder={t('search_placeholder')}
+              aria-label={t('search_placeholder')}
               className="w-full h-9 pl-9 pr-3 text-sm"
             />
           </div>

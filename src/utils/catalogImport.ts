@@ -309,7 +309,7 @@ export function buildSupplierCsvTemplate(category: MaterialType): string {
       lines = [
         'nome;modo;espacamento_cm;preco;desconto',
         'Ilhoses Aço Inox (50cm);per_spacing_perimeter;50;0.35;0',
-        'Bainha ReforçadaSoldada;per_linear_meter;;1.80;0',
+        'Bainha Reforçada / Soldada;per_linear_meter;;1.80;0',
       ];
       break;
     case 'extras':

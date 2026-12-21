@@ -58,7 +58,9 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
             item.width.trim() && item.height.trim()
               ? `${item.width.trim()}×${item.height.trim()} ${item.unit}`
               : null;
-          const pieces = item.piecesSold.trim() ? `${item.piecesSold.trim()} un.` : null;
+          const pieces = item.piecesSold.trim()
+            ? `${item.piecesSold.trim()} ${t('pieces_short')}`
+            : null;
           const metaText = [dimensions, pieces].filter(Boolean).join(' · ');
 
           return (
@@ -71,55 +73,60 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
               }`}
             >
               <div
-                role="button"
-                tabIndex={0}
-                aria-expanded={isActive}
-                aria-current={isActive ? 'true' : undefined}
-                onClick={() => onSelectItem(item.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectItem(item.id);
-                  }
-                }}
-                className={`group flex items-center justify-between gap-2.5 px-3 py-2.5 transition-colors cursor-pointer select-none ${
+                className={`group flex items-center justify-between gap-1.5 sm:gap-2 pr-2 transition-colors ${
                   isActive
                     ? 'sticky top-2 z-20 rounded-t-xl border-l-4 border-l-[var(--accent-primary)] bg-blue-50/95 dark:bg-slate-800/95 backdrop-blur-md shadow-sm text-[var(--text-primary)]'
                     : 'rounded-xl text-[var(--text-secondary)]'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span
-                    className={`inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-full border text-xs font-bold ${
-                      isActive
-                        ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
-                        : 'bg-[var(--bg-secondary)] border-[var(--border-color)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {idx + 1}
-                  </span>
+                <button
+                  type="button"
+                  aria-expanded={isActive}
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => onSelectItem(item.id)}
+                  className="flex items-center justify-between gap-2.5 pl-3 pr-1.5 py-2.5 min-w-0 flex-1 text-left rounded-l-xl"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span
+                      className={`inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-full border text-xs font-bold ${
+                        isActive
+                          ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
+                          : 'bg-[var(--bg-secondary)] border-[var(--border-color)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate">{label}</div>
-                    {metaText && (
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {metaText}
-                      </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold truncate">{label}</div>
+                      {metaText && (
+                        <div className="text-[11px] text-[var(--text-muted)] truncate">
+                          {metaText}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-sm font-bold tabular-nums text-[var(--accent-primary)]">
+                      {formatCurrency(saleTotal)}
+                    </span>
+                    {renderActiveItem && (
+                      <span className="text-[var(--text-muted)]">
+                        {isActive ? (
+                          <ChevronUp className="w-4 h-4 text-[var(--accent-primary)]" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4" />
+                        )}
+                      </span>
                     )}
                   </div>
-                </div>
+                </button>
 
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                  <span className="text-sm font-bold tabular-nums text-[var(--accent-primary)]">
-                    {formatCurrency(saleTotal)}
-                  </span>
-
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDuplicateItem(item.id);
-                    }}
+                    onClick={() => onDuplicateItem(item.id)}
                     className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-blue-500/10 transition-colors"
                     title={t('duplicate_item')}
                     aria-label={t('duplicate_item')}
@@ -130,26 +137,13 @@ export const QuoteItemsBar: React.FC<QuoteItemsBarProps> = ({
                   {items.length > 1 && (
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemoveItem(item.id);
-                      }}
+                      onClick={() => onRemoveItem(item.id)}
                       className="p-2 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
                       title={t('remove_item')}
                       aria-label={t('remove_item')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                  )}
-
-                  {renderActiveItem && (
-                    <span className="text-[var(--text-muted)] pl-0.5">
-                      {isActive ? (
-                        <ChevronUp className="w-4 h-4 text-[var(--accent-primary)]" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
-                    </span>
                   )}
                 </div>
               </div>

@@ -123,9 +123,14 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('error_boundary_title')}</h1>
           <p className="mt-2 text-sm text-[var(--text-secondary)]">{t('error_boundary_desc')}</p>
           {this.state.errorMessage && (
-            <pre className="mt-4 p-3 rounded-lg bg-[var(--bg-tertiary)] text-xs text-red-500 overflow-x-auto text-left">
-              {this.state.errorMessage}
-            </pre>
+            <details className="mt-4 text-left">
+              <summary className="text-xs font-semibold text-[var(--text-muted)] cursor-pointer hover:text-[var(--text-primary)]">
+                {t('error_boundary_tech_details')}
+              </summary>
+              <pre className="mt-2 p-3 rounded-lg bg-[var(--bg-tertiary)] text-xs text-red-500 overflow-x-auto">
+                {this.state.errorMessage}
+              </pre>
+            </details>
           )}
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <button

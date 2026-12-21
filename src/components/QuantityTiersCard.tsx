@@ -49,6 +49,7 @@ export const QuantityTiersCard: React.FC<QuantityTiersCardProps> = ({
     <div className="mt-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-tertiary)]/40 overflow-hidden">
       <button
         type="button"
+        aria-expanded={isExpanded}
         onClick={() => setIsExpanded((prev) => !prev)}
         className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]/80 transition-colors"
       >

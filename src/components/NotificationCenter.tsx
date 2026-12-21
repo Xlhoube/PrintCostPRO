@@ -152,6 +152,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     onClick={onClearAll}
                     className="text-[10px] font-semibold text-[var(--text-muted)] hover:text-rose-500 flex items-center gap-0.5"
                     title={t('notifications_clear_all')}
+                    aria-label={t('notifications_clear_all')}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -220,6 +221,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       onMarkAsRead(item.id);
                       if (item.quoteId && onSelectQuote) {

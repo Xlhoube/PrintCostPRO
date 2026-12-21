@@ -383,11 +383,11 @@ export const pt = {
   company_address_label: 'Morada Completa',
   company_iban_label: 'IBAN / Dados Bancários',
   company_terms_label: 'Condições Padrão nos Orçamentos',
-  company_logo_label: 'Logotipo da Empresa (PNG, JPG ou WebP)',
-  upload_logo_btn: 'Carregar Logotipo',
-  remove_logo_btn: 'Remover Logotipo',
+  company_logo_label: 'Logótipo da Empresa (PNG, JPG ou WebP)',
+  upload_logo_btn: 'Carregar Logótipo',
+  remove_logo_btn: 'Remover Logótipo',
   logo_invalid_format: 'Formato inválido. Utilize apenas imagens PNG, JPG ou WebP.',
-  logo_upload_success: 'Logotipo atualizado e comprimido com sucesso.',
+  logo_upload_success: 'Logótipo atualizado e comprimido com sucesso.',
   company_saved: 'Perfil da empresa guardado.',
 
   // Confirmations & Toasts
@@ -413,7 +413,7 @@ export const pt = {
   toast_backup_migrated: 'Backup anterior migrado e restaurado com sucesso!',
   toast_backup_invalid: 'Ficheiro de backup inválido ou corrompido.',
   toast_csv_empty: 'Não há orçamentos para exportar.',
-  toast_storage_quota_error: 'Armazenamento local cheio. Exporte um backup e remova dados antigos ou um logotipo grande.',
+  toast_storage_quota_error: 'Armazenamento local cheio. Exporte um backup e remova dados antigos ou um logótipo grande.',
   toast_demo_loaded: 'Catálogo de demonstração carregado.',
 
   // Error Boundary
@@ -557,7 +557,7 @@ export const pt = {
   landing_feat7_title: 'Tintas por Canal & Modos de Impressão',
   landing_feat7_desc: 'Configure cada impressora estilo LFP com tintas Eco-Solvente, UV, Latex ou especiais, preço por cartucho e consumo real em ml/m².',
   landing_feat8_title: 'Aprovação Online & Alertas em Tempo Real',
-  landing_feat8_desc: 'Botões Aprovado / Recusado directamente no PDF, Email e WhatsApp com link público de 1 clique e notificações push instantâneas.',
+  landing_feat8_desc: 'Botões Aprovado / Recusado diretamente no PDF, Email e WhatsApp com link público de 1 clique e notificações push instantâneas.',
   landing_feat9_title: 'Ponte Contabilidade & Multi-Plataforma',
   landing_feat9_desc: 'Webhook universal seguro (Make, Zapier, n8n, Moloni, InvoiceXpress, Vendus) e sincronização entre Web, Windows e Android.',
   landing_download_title: 'Use no browser, no computador ou no telemóvel',
@@ -824,8 +824,8 @@ export const pt = {
   toast_pwa_updating: 'A aplicar atualização e a recarregar...',
   share_include_approval_link: 'Incluir link de aprovação online no envio',
   share_approval_link_line: 'Aprove ou recuse o orçamento online com 1 clique: {url}',
-  share_approval_approve_link_line: 'Aprovar orçamento directamente: {url}',
-  share_approval_reject_link_line: 'Recusar orçamento directamente: {url}',
+  share_approval_approve_link_line: 'Aprovar orçamento diretamente: {url}',
+  share_approval_reject_link_line: 'Recusar orçamento diretamente: {url}',
   pdf_online_approval_title: 'Aprovação Online',
   pdf_online_approval_hint: 'Aprove ou recuse este orçamento online com 1 clique, sem precisar de responder por email:',
   toast_pdf_shared_with_link: 'PDF {filename} partilhado com link de aprovação online.',
@@ -981,6 +981,16 @@ export const pt = {
   pwa_release_v422_item_cloud: 'Logótipos compatíveis com PDF/portal público e aceitação completa de convites de equipa.',
   pwa_release_v422_item_sync: 'Sincronização React 19 determinística, paginação cloud, diff de catálogo e backups v2 sem perda de campos.',
   pwa_release_v422_item_cutter: 'Custos de Corte/CNC visíveis nos relatórios, velocidade editável, CRM multi-moeda e acabamentos duplicados exactos.',
+  loading_label: 'A carregar...',
+  analytics_period_label: 'Período',
+  auth_email_exists: 'Já existe uma conta registada com este email.',
+  auth_password_weak: 'A palavra-passe não cumpre os requisitos mínimos de segurança (mín. 8 caracteres).',
+  auth_register_failed: 'Não foi possível criar a conta. Verifique os dados e a ligação e tente novamente.',
+  error_boundary_tech_details: 'Detalhes técnicos',
+  pwa_release_v423_title: 'v4.2.3 — Acessibilidade WCAG AA, UI/UX & i18n',
+  pwa_release_v423_item_a11y: 'Contraste WCAG AA no tema escuro, anéis de foco por teclado, modais com ARIA/Escape e controlos sem aninhamento.',
+  pwa_release_v423_item_ui: 'Alinhamento tabular-nums nos preços e métricas, indicadores de carregamento acessíveis e erros de registo claros.',
+  pwa_release_v423_item_i18n: 'Remoção de strings hardcoded, formatação decimal por idioma e correcções ortográficas PT-PT.',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

@@ -675,7 +675,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
                       <div className="font-semibold text-[var(--text-primary)] truncate">{mat.nome}</div>
                       <div className="text-xs text-[var(--text-muted)] mt-0.5 flex flex-wrap items-center gap-2">
                         <span>({details})</span>
-                        <span className="font-semibold text-[var(--text-secondary)]">
+                        <span className="font-semibold text-[var(--text-secondary)] tabular-nums">
                           {curSymbol}
                           {mat.preco.toFixed(2)}
                         </span>

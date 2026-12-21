@@ -46,6 +46,7 @@ import {
   submitSupportTicket,
 } from '@/services/supportService';
 import { SUPPORT_CONFIG } from '@/services/appwrite/config';
+import { getLocaleForLang } from '@/engine/numbers';
 
 interface SupportModalProps {
   isOpen: boolean;
@@ -760,6 +761,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                     value={historyQuery}
                     onChange={(e) => setHistoryQuery(e.target.value)}
                     placeholder={t('support_search_placeholder')}
+                    aria-label={t('support_search_placeholder')}
                     className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
                   />
                 </div>
@@ -836,7 +838,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                             )}
                           </div>
                           <span className="text-[11px] text-[var(--text-muted)]">
-                            {new Date(ticket.createdAt).toLocaleDateString()}
+                            {new Date(ticket.createdAt).toLocaleDateString(getLocaleForLang(lang))}
                           </span>
                         </div>
 

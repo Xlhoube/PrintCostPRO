@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudUpload } from 'lucide-react';
+import { CloudUpload, Loader2 } from 'lucide-react';
 import type {
   AccountingBridgeConfig,
   AccountingSyncLogEntry,
@@ -1823,8 +1823,13 @@ export const App: React.FC = () => {
   );
 
   const pageFallback = (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-500">
-      PrintCost Pro...
+    <div
+      role="status"
+      aria-busy="true"
+      className="min-h-screen flex items-center justify-center gap-2 bg-slate-50 dark:bg-slate-950 text-sm text-slate-500 dark:text-slate-400"
+    >
+      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+      <span>{t('loading_label')}</span>
     </div>
   );
 

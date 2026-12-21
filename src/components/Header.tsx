@@ -245,12 +245,21 @@ export const Header: React.FC<HeaderProps> = ({
     };
 
     const current = config[syncStatus];
+    if (user) {
+      return (
+        <span
+          role="status"
+          className={`h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${current.badgeClass}`}
+        >
+          {current.icon}
+          <span className="hidden sm:inline">{current.label}</span>
+        </span>
+      );
+    }
     return (
       <button
         type="button"
-        onClick={() => {
-          if (!user) onNavigate('/login');
-        }}
+        onClick={() => onNavigate('/login')}
         className={`h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${current.badgeClass}`}
       >
         {current.icon}

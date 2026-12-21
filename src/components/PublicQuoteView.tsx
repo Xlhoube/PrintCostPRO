@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileText,
   Globe,
+  Loader2,
   Moon,
   Printer,
   Send,
@@ -177,7 +178,7 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
               <Globe className="w-3.5 h-3.5 text-slate-500" />
               <select
-                aria-label="Language"
+                aria-label={t('language_label')}
                 value={lang}
                 onChange={(e) => setLang(e.target.value as Language)}
                 className="bg-transparent text-xs font-medium focus:outline-none"
@@ -194,6 +195,7 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
               type="button"
               onClick={toggleTheme}
               title={t('toggle_theme')}
+              aria-label={t('toggle_theme')}
               className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -213,8 +215,13 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 space-y-6">
         {loading ? (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center text-sm text-slate-500">
-            ...
+          <div
+            role="status"
+            aria-busy="true"
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center text-sm text-slate-500 flex items-center justify-center gap-2"
+          >
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            <span>{t('loading_label')}</span>
           </div>
         ) : !record ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-4">
@@ -285,7 +292,11 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     {record.company.name || 'PrintCost Pro'}
                   </h1>
                   <div className="text-xs text-slate-500 dark:text-slate-400 space-y-0.5">
-                    {record.company.taxId && <div>NIF: {record.company.taxId}</div>}
+                    {record.company.taxId && (
+                      <div>
+                        {t('client_tax_id')}: {record.company.taxId}
+                      </div>
+                    )}
                     {record.company.address && <div>{record.company.address}</div>}
                     {(record.company.email || record.company.phone) && (
                       <div>
@@ -323,7 +334,9 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     {record.clientName}
                   </div>
                   {record.clientTaxId && (
-                    <div className="text-xs text-slate-500">NIF: {record.clientTaxId}</div>
+                    <div className="text-xs text-slate-500">
+                      {t('client_tax_id')}: {record.clientTaxId}
+                    </div>
                   )}
                 </div>
               )}
@@ -362,9 +375,9 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                         <td className="py-3.5 pr-4 font-mono text-xs text-slate-600 dark:text-slate-300">
                           {item.dimensionsLabel}
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-mono">{item.piecesSold}</td>
-                        <td className="py-3.5 pr-4 text-right font-mono">{fmt(item.unitSalePrice)}</td>
-                        <td className="py-3.5 text-right font-mono font-bold">
+                        <td className="py-3.5 pr-4 text-right font-mono tabular-nums">{item.piecesSold}</td>
+                        <td className="py-3.5 pr-4 text-right font-mono tabular-nums">{fmt(item.unitSalePrice)}</td>
+                        <td className="py-3.5 text-right font-mono tabular-nums font-bold">
                           {fmt(item.totalSalePrice)}
                         </td>
                       </tr>
@@ -380,29 +393,29 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     <>
                       <div className="flex justify-between text-slate-500">
                         <span>{t('gross_subtotal')}</span>
-                        <span className="font-mono">{fmt(record.grossSalePrice)}</span>
+                        <span className="font-mono tabular-nums">{fmt(record.grossSalePrice)}</span>
                       </div>
                       <div className="flex justify-between text-amber-600">
                         <span>
                           {t('client_discount_applied')} ({record.clientDiscountPct}%)
                         </span>
-                        <span className="font-mono">-{fmt(record.clientDiscountAmount)}</span>
+                        <span className="font-mono tabular-nums">-{fmt(record.clientDiscountAmount)}</span>
                       </div>
                     </>
                   )}
                   <div className="flex justify-between">
                     <span className="text-slate-600 dark:text-slate-300">{t('subtotal_ex_tax')}</span>
-                    <span className="font-mono font-semibold">{fmt(record.subtotalExTax)}</span>
+                    <span className="font-mono tabular-nums font-semibold">{fmt(record.subtotalExTax)}</span>
                   </div>
                   <div className="flex justify-between text-slate-500">
                     <span>
                       {t('tax_amount')} ({record.taxRate.toFixed(1)}%)
                     </span>
-                    <span className="font-mono">{fmt(record.taxAmount)}</span>
+                    <span className="font-mono tabular-nums">{fmt(record.taxAmount)}</span>
                   </div>
                   <div className="flex justify-between text-lg font-extrabold text-emerald-600 dark:text-emerald-400 border-t border-slate-200 dark:border-slate-700 pt-2">
                     <span>{t('final_price_inc_tax')}</span>
-                    <span className="font-mono">{fmt(record.totalPriceWithTax)}</span>
+                    <span className="font-mono tabular-nums">{fmt(record.totalPriceWithTax)}</span>
                   </div>
                 </div>
               </div>
@@ -465,10 +478,14 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                    <label
+                      htmlFor="public_approver_name"
+                      className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5"
+                    >
                       {t('public_portal_approver_name')}
                     </label>
                     <input
+                      id="public_approver_name"
                       type="text"
                       value={approverName}
                       onChange={(e) => setApproverName(e.target.value)}
@@ -482,6 +499,7 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                       value={clientComment}
                       onChange={(e) => setClientComment(e.target.value)}
                       placeholder={t('public_portal_comment_placeholder')}
+                      aria-label={t('public_portal_comment_placeholder')}
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     />
                   </div>

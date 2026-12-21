@@ -1,10 +1,10 @@
 import type { TranslationKey } from '@/i18n';
 
 export const APP_VERSION =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '4.2.2';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '4.2.3';
 
 export const APP_BUILD_ID =
-  typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '4.2.2-dev';
+  typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '4.2.3-dev';
 
 export const SEEN_VERSION_STORAGE_KEY = 'pcp_v4_seen_version';
 
@@ -16,6 +16,16 @@ export interface ReleaseEntry {
 }
 
 export const RELEASE_NOTES: readonly ReleaseEntry[] = [
+  {
+    version: '4.2.3',
+    date: '2026-12-21',
+    titleKey: 'pwa_release_v423_title',
+    highlightKeys: [
+      'pwa_release_v423_item_a11y',
+      'pwa_release_v423_item_ui',
+      'pwa_release_v423_item_i18n',
+    ],
+  },
   {
     version: '4.2.2',
     date: '2026-12-21',

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Send, Users, X } from 'lucide-react';
+import { Loader2, Lock, Send, Users, X } from 'lucide-react';
 import type { TranslatorFn } from '../i18n';
 import type { ToastType } from '../hooks/useToast';
 import { inviteTeamMember, listTeamMembers } from '../services/appwrite/workspaceService';
@@ -61,6 +61,15 @@ export const TeamModal: React.FC<TeamModalProps> = ({
     };
   }, [isOpen, isLocalDemo, canManageTeam, workspace.teamId]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -87,19 +96,28 @@ export const TeamModal: React.FC<TeamModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="team-modal-title"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden"
+      >
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            <h2 id="team-modal-title" className="text-lg font-bold text-slate-900 dark:text-white">
               {t('team_modal_title')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('cancel_btn')}
             className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-5 h-5" />
@@ -141,7 +159,14 @@ export const TeamModal: React.FC<TeamModalProps> = ({
 
               <div className="space-y-2 max-h-56 overflow-y-auto">
                 {loading ? (
-                  <div className="text-sm text-slate-400 py-4 text-center">...</div>
+                  <div
+                    role="status"
+                    aria-busy="true"
+                    className="text-sm text-slate-400 py-4 flex items-center justify-center gap-2"
+                  >
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>{t('loading_label')}</span>
+                  </div>
                 ) : (
                   members.map((m) => (
                     <div

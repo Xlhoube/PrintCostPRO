@@ -136,8 +136,23 @@ export const AuthView: React.FC<AuthViewProps> = ({
         'success'
       );
       navigate('/app');
-    } catch {
-      setErrorMsg(t('auth_invalid_credentials'));
+    } catch (err) {
+      if (mode === 'register') {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? Number((err as { code?: unknown }).code)
+            : 0;
+        const msg = err instanceof Error ? err.message : '';
+        if (code === 409 || /already exists|duplicate/i.test(msg)) {
+          setErrorMsg(t('auth_email_exists'));
+        } else if (/password/i.test(msg)) {
+          setErrorMsg(t('auth_password_weak'));
+        } else {
+          setErrorMsg(t('auth_register_failed'));
+        }
+      } else {
+        setErrorMsg(t('auth_invalid_credentials'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -186,7 +201,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
               <Globe className="w-3.5 h-3.5 text-slate-500" />
               <select
-                aria-label="Language"
+                aria-label={t('language_label')}
                 value={lang}
                 onChange={(e) => setLang(e.target.value as Language)}
                 className="bg-transparent text-xs font-medium focus:outline-none"
@@ -202,6 +217,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               type="button"
               onClick={toggleTheme}
               title={t('toggle_theme')}
+              aria-label={t('toggle_theme')}
               className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -270,12 +286,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
             !isResetMissingParams && (
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  <label htmlFor="auth_new_password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                     {t('auth_new_password')}
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      id="auth_new_password"
                       type="password"
                       required
                       minLength={8}
@@ -288,12 +305,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  <label htmlFor="auth_confirm_password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                     {t('auth_confirm_password')}
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      id="auth_confirm_password"
                       type="password"
                       required
                       minLength={8}
@@ -318,12 +336,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  <label htmlFor="auth_name" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                     {t('auth_name')}
                   </label>
                   <div className="relative">
                     <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      id="auth_name"
                       type="text"
                       required
                       value={name}
@@ -336,12 +355,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                <label htmlFor="auth_email" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                   {t('auth_email')}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
+                    id="auth_email"
                     type="email"
                     required
                     value={email}
@@ -354,7 +374,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <label htmlFor="auth_password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {t('auth_password')}
                   </label>
                   {mode === 'login' && (
@@ -370,6 +390,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
+                    id="auth_password"
                     type="password"
                     required
                     minLength={8}

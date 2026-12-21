@@ -2,7 +2,7 @@
 
 ## Current Context
 - **Project:** PrintCost Pro
-- **Version:** `v4.2.2`
+- **Version:** `v4.2.3`
 - **Last Updated:** 2026-12-21
 - **Stack:** React 19, TypeScript (`strict: true`), Vite, Tailwind CSS v4, Appwrite (Auth / Databases / Teams / Storage / Functions), Lemon Squeezy, Vercel (web hosting), Tauri v2 (Windows desktop), Capacitor (Android).
 - **Local Verification Note:** This workspace sits inside Google Drive (`G:\`), where `npm ci` fails with `TAR_ENTRY_ERROR UNKNOWN: unknown error, write`. Automated verification (`npm ci`, `npm run typecheck`, `npm test`, `npm run build`, and Rule 17 post-build secret scan) was executed against an isolated NTFS scratch copy with all `.env*` files excluded.
@@ -32,14 +32,19 @@
   | **Technical Debt:** Large components (`App.tsx`, `LineItemEditor.tsx`, `MachinesSettingsModal.tsx`), duplicate standalone `functions/session-watchdog/`, `vitest` major upgrade for devDependencies advisories, and explicit `vite` devDependency remain backlog items.
   | **Learning:** Reusing the isolated NTFS scratch copy keeps `npm ci`, Vitest, and Vite builds fast and reliable while the repository remains on Google Drive.
 
-## Open Issues (From Audit — Pending User Decision)
-- **Ponto 3 (UI/UX, Accessibility & Browser Verification):**
-  - Re-run live Chrome audit (Desktop `1440x900` & Mobile `390x844`) once remote debugging is enabled.
-  - Missing `tabular-nums` in `PublicQuoteView`, `BillingModal`, `LandingPage`, `MaterialsModal`, `ShippingModal`, and nesting previews.
-  - Dark-mode `--text-muted` contrast below WCAG AA; missing button `:focus-visible`; missing modal ARIA/Escape in `BillingModal` & `TeamModal`; nested interactive controls in `QuoteItemsBar`.
-  - Loading/error state polish in `PublicQuoteView`, `TeamModal`, `AuthView`, `ErrorBoundary`, and `LineItemEditor`.
-  - Hardcoded i18n strings (`NIF:`, `un.`, `ch.`, ink channel names, English `aria-label`s) and minor PT-PT spelling fixes.
-- **Backlog (Optional Structural Debt):**
+- `2026-12-21` | **Ponto 3 UI/UX, WCAG AA A11y & i18n (`v4.2.3`) + Deploy** | Completed accessibility, contrast, typography, state polish, and i18n cleanup, then pushed `v4.2.1`–`v4.2.3` to `origin/main` (triggering Vercel deploy):
+  1. Dark-mode WCAG AA contrast & keyboard focus: lifted dark `--text-secondary` to `#cbd5e1` and `--text-muted` to `#94a3b8` in `src/index.css`; added global `:focus-visible` outlines for `button`, `a`, and `[role="button"]`.
+  2. Consistent `tabular-nums`: applied across `PublicQuoteView`, `BillingModal`, `LandingPage`, `MaterialsModal`, `ShippingModal`, `RollNestingPreview`, and `SheetNestingPreview`.
+  3. Modal & control semantics: added `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, backdrop close, and `Escape` key handler to `BillingModal` and `TeamModal`; un-nested interactive controls in `QuoteItemsBar` (sibling Duplicate/Remove buttons next to native `<button>` header); converted authenticated sync pill in `Header` to `<span role="status">`; added `aria-expanded` on accordions (`QuantityTiersCard`, `LandingPage`); added `role="menuitem"` on `NotificationCenter` items; added `htmlFor`/`id` and translated `aria-label`s across `AuthView`, `PublicQuoteView`, `HistoryTable`, `ClientsView`, `AnalyticsDashboard`, `SupportModal`, `LegalPages`, and `LandingPage`.
+  4. Loading & error states: replaced bare `"..."` states in `PublicQuoteView`, `TeamModal`, and `App.tsx` (`pageFallback`) with accessible `role="status" aria-busy="true"` spinners; differentiated signup errors (`auth_email_exists`, `auth_password_weak`, `auth_register_failed`) in `AuthView`; collapsed raw error text under `<details>` in `ErrorBoundary`.
+  5. i18n & PT-PT polish: replaced hardcoded `NIF:` (`PublicQuoteView`), `un.` (`QuoteItemsBar`), forced comma decimal formatting (`RollNestingPreview` now locale-aware via `lang`), locale-aware dates (`SupportModal`), fixed `'Bainha Reforçada / Soldada'` typo (`catalogImport.ts`), fixed PT-PT `'Logótipo'` / `'diretamente'` spellings (`pt.ts`), added 10 new keys identically across all 4 locales, and bumped version to `v4.2.3`.
+  | **Technical Debt:** Manual Appwrite Cloud setup (`workspace_billing` collection + redeploy of 3 hardened functions + `ALLOWED_ORIGINS` & `WATCHDOG_SECRET`) still required in the Appwrite console. Live Chrome audit can be re-run after enabling `chrome://inspect/#remote-debugging`.
+  | **Learning:** Always check multi-replace matches (`Made 2 replacements`) immediately on similar sibling JSX blocks like `RollNestingPreview` vs `SheetNestingPreview`.
+
+## Open Issues (Backlog — Optional Future Work)
+- **Manual Cloud Actions (Appwrite Console):** Create `workspace_billing` (`permissions: []`), redeploy `accounting-bridge`, `billing-webhook`, and `public-quote-approval` (with `web-push`), and verify `ALLOWED_ORIGINS` + `WATCHDOG_SECRET`.
+- **Live Browser Audit:** Run Phase 2 Chrome DevTools audit (Desktop `1440x900` & Mobile `390x844`) once remote debugging is enabled.
+- **Structural Backlog:**
   - Split oversized components (`App.tsx`, `LineItemEditor.tsx`, `MachinesSettingsModal.tsx`).
   - Remove/consolidate duplicate standalone `functions/session-watchdog/` once plan tier allows.
   - Upgrade `vitest` to address 3 devDependency advisories (`tinypool`, `@vitest/mocker`) and declare `vite` explicitly.

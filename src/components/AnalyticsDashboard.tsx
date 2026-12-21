@@ -61,7 +61,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
             value={period}
             onChange={(e) => setPeriod(e.target.value as AnalyticsPeriod)}
             className="h-9 px-3 text-xs font-semibold"
-            aria-label="Period"
+            aria-label={t('analytics_period_label')}
           >
             {PERIOD_OPTIONS.map((p) => (
               <option key={p} value={p}>
@@ -74,7 +74,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
             value={currencyFilter}
             onChange={(e) => setCurrencyFilter(e.target.value as CurrencyCode | 'all')}
             className="h-9 px-3 text-xs font-semibold"
-            aria-label="Currency Filter"
+            aria-label={t('currency_label')}
           >
             <option value="all">{t('all_currencies')}</option>
             <option value="EUR">{t('currency_eur')}</option>

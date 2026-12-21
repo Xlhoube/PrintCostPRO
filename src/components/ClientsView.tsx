@@ -389,12 +389,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('search_placeholder')}
+              aria-label={t('search_placeholder')}
               className="w-full h-9 pl-9 pr-3 text-sm"
             />
           </div>
           <select
             value={tierFilter}
             onChange={(e) => setTierFilter(e.target.value as ClientTier | 'all')}
+            aria-label={t('filter_all_statuses')}
             className="h-9 px-3 text-xs font-semibold min-w-[160px]"
           >
             <option value="all">{t('filter_all_statuses')}</option>

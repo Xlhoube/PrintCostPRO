@@ -54,7 +54,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
               <Globe className="w-3.5 h-3.5 text-slate-500" />
               <select
-                aria-label="Language"
+                aria-label={t('language_label')}
                 value={lang}
                 onChange={(e) => setLang(e.target.value as Language)}
                 className="bg-transparent text-xs font-medium focus:outline-none"
@@ -70,6 +70,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               type="button"
               onClick={toggleTheme}
               title={t('toggle_theme')}
+              aria-label={t('toggle_theme')}
               className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}

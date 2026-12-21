@@ -836,6 +836,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               quoteItems={quoteItems}
               activeItemId={item.id}
               onSelectItem={onSelectItem}
+              lang={lang}
               t={t}
             />
           )}

@@ -276,8 +276,7 @@ export const Summary: React.FC<SummaryProps> = ({
           'info'
         );
       }
-    } catch (error) {
-      console.error('Failed to generate or share quote PDF:', error);
+    } catch {
       showToast(t('toast_pdf_error'), 'error');
     } finally {
       setSharingChannel(null);
@@ -358,12 +357,20 @@ export const Summary: React.FC<SummaryProps> = ({
         total: ex.totalCost,
       });
     });
-    if (b.machine && item.costs.machine > 0) {
+    if (b.machine && b.machine.totalCost > 0) {
       rows.push({
         itemLabel: itemTag,
         description: `${t('machine_cost_label')}: ${b.machine.name}`,
         consumption: `${Math.round(b.machine.totalHours * 60)} min`,
-        total: item.costs.machine,
+        total: b.machine.totalCost,
+      });
+    }
+    if (b.cutter && b.cutter.totalCost > 0) {
+      rows.push({
+        itemLabel: itemTag,
+        description: `${t('cutter_select_label')}: ${b.cutter.name}`,
+        consumption: `${Math.round(b.cutter.totalHours * 60)} min`,
+        total: b.cutter.totalCost,
       });
     }
     if (b.labor && item.costs.labor > 0) {

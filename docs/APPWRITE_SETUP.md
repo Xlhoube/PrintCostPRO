@@ -1,6 +1,6 @@
 # Guia de Configuração Cloud (Appwrite + Lemon Squeezy)
 
-O **PrintCost Pro v3.0** funciona em **Modo Demo Local** imediatamente (sem configuração) e ativa **Autenticação Cloud, Sincronização Multi-Dispositivo, Equipas (Teams) e Faturação SaaS** assim que configurares o Appwrite.
+O **PrintCost Pro v4.2** funciona em **Modo Demo Local** imediatamente (sem configuração) e ativa **Autenticação Cloud, Sincronização Multi-Dispositivo, Equipas (Teams) e Faturação SaaS** assim que configurares o Appwrite.
 
 ---
 

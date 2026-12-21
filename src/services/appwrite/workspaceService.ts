@@ -106,13 +106,43 @@ interface WorkspaceBillingDoc extends Models.Document {
 }
 
 const catalogDocIds = new Map<string, string>(); // key: `${workspaceId}:${category}:${itemId}`
+const catalogPayloadHashes = new Map<string, string>(); // key -> last synced JSON payload
+const catalogSyncChains = new Map<string, Promise<void>>(); // workspaceId -> serialized sync chain
 const clientDocIds = new Map<string, string>(); // key: `${workspaceId}:${clientId}`
 const quoteDocIds = new Map<string, string>(); // key: `${workspaceId}:${quoteId}`
 
 export function clearWorkspaceCloudCaches(): void {
   catalogDocIds.clear();
+  catalogPayloadHashes.clear();
+  catalogSyncChains.clear();
   clientDocIds.clear();
   quoteDocIds.clear();
+}
+
+async function listAllDocuments<T extends Models.Document>(
+  databases: NonNullable<ReturnType<typeof getAppwriteServices>>['databases'],
+  databaseId: string,
+  collectionId: string,
+  baseQueries: string[],
+  maxPages = 20
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    const queries = [...baseQueries, Query.limit(100)];
+    if (cursor) {
+      queries.push(Query.cursorAfter(cursor));
+    }
+    const res = await databases.listDocuments<T>({
+      databaseId,
+      collectionId,
+      queries,
+    });
+    all.push(...res.documents);
+    if (res.documents.length < 100) break;
+    cursor = res.documents[res.documents.length - 1].$id;
+  }
+  return all;
 }
 
 function workspacePermissions(teamId: string, ownerId: string): string[] {
@@ -272,27 +302,30 @@ export async function loadWorkspaceSnapshot(workspaceId: string): Promise<CloudW
   const { databases } = services;
   const dbId = APPWRITE_CONFIG.databaseId;
 
-  const [wsDoc, catalogRes, clientsRes, quotesRes] = await Promise.all([
+  const [wsDoc, catalogDocs, clientDocs, quoteDocs] = await Promise.all([
     databases.getDocument<WorkspaceDoc>({
       databaseId: dbId,
       collectionId: APPWRITE_CONFIG.collections.workspaces,
       documentId: workspaceId,
     }),
-    databases.listDocuments<CatalogDoc>({
-      databaseId: dbId,
-      collectionId: APPWRITE_CONFIG.collections.catalogItems,
-      queries: [Query.equal('workspaceId', workspaceId), Query.limit(500)],
-    }),
-    databases.listDocuments<ClientDoc>({
-      databaseId: dbId,
-      collectionId: APPWRITE_CONFIG.collections.clients,
-      queries: [Query.equal('workspaceId', workspaceId), Query.limit(500)],
-    }),
-    databases.listDocuments<QuoteDoc>({
-      databaseId: dbId,
-      collectionId: APPWRITE_CONFIG.collections.quotes,
-      queries: [Query.equal('workspaceId', workspaceId), Query.orderDesc('updatedAt'), Query.limit(500)],
-    }),
+    listAllDocuments<CatalogDoc>(
+      databases,
+      dbId,
+      APPWRITE_CONFIG.collections.catalogItems,
+      [Query.equal('workspaceId', workspaceId)]
+    ),
+    listAllDocuments<ClientDoc>(
+      databases,
+      dbId,
+      APPWRITE_CONFIG.collections.clients,
+      [Query.equal('workspaceId', workspaceId)]
+    ),
+    listAllDocuments<QuoteDoc>(
+      databases,
+      dbId,
+      APPWRITE_CONFIG.collections.quotes,
+      [Query.equal('workspaceId', workspaceId), Query.orderDesc('updatedAt')]
+    ),
   ]);
 
   const billingDoc = await fetchAuthoritativeBilling(workspaceId);
@@ -321,8 +354,10 @@ export async function loadWorkspaceSnapshot(workspaceId: string): Promise<CloudW
   };
   const machines: MachineProfile[] = [];
 
-  for (const doc of catalogRes.documents) {
-    catalogDocIds.set(`${workspaceId}:${doc.category}:${doc.itemId}`, doc.$id);
+  for (const doc of catalogDocs) {
+    const key = `${workspaceId}:${doc.category}:${doc.itemId}`;
+    catalogDocIds.set(key, doc.$id);
+    catalogPayloadHashes.set(key, doc.payloadJson);
     const parsed = safeJsonParse<Record<string, unknown> | null>(doc.payloadJson, null);
     if (!parsed) continue;
     switch (doc.category as CatalogCategory) {
@@ -356,7 +391,7 @@ export async function loadWorkspaceSnapshot(workspaceId: string): Promise<CloudW
     }
   }
 
-  const hasCatalogDocs = catalogRes.documents.length > 0;
+  const hasCatalogDocs = catalogDocs.length > 0;
   if (!hasCatalogDocs) {
     const defMat = createDefaultMaterials();
     const defLog = createDefaultLogistics();
@@ -367,14 +402,14 @@ export async function loadWorkspaceSnapshot(workspaceId: string): Promise<CloudW
   }
 
   const clients: ClientRecord[] = [];
-  for (const doc of clientsRes.documents) {
+  for (const doc of clientDocs) {
     clientDocIds.set(`${workspaceId}:${doc.clientId}`, doc.$id);
     const parsed = safeJsonParse<ClientRecord | null>(doc.payloadJson, null);
     if (parsed) clients.push(parsed);
   }
 
   const quotes: SavedQuote[] = [];
-  for (const doc of quotesRes.documents) {
+  for (const doc of quoteDocs) {
     quoteDocIds.set(`${workspaceId}:${doc.quoteId}`, doc.$id);
     const parsed = safeJsonParse<SavedQuote | null>(doc.payloadJson, null);
     if (parsed) {
@@ -433,7 +468,7 @@ export async function saveWorkspaceProfileAndSettings(
   });
 }
 
-export async function syncCatalogToCloud(
+async function runSerializedCatalogSync(
   workspaceId: string,
   teamId: string,
   materials: MaterialsCatalog,
@@ -471,6 +506,7 @@ export async function syncCatalogToCloud(
         // ignore missing doc
       }
       catalogDocIds.delete(key);
+      catalogPayloadHashes.delete(key);
     }
   }
 
@@ -479,6 +515,11 @@ export async function syncCatalogToCloud(
     const existingDocId = catalogDocIds.get(key);
     const payloadJson = JSON.stringify(item.payload);
 
+    // Skip unchanged documents to eliminate redundant N+1 HTTP updates
+    if (existingDocId && catalogPayloadHashes.get(key) === payloadJson) {
+      continue;
+    }
+
     if (existingDocId) {
       await databases.updateDocument({
         databaseId: dbId,
@@ -486,6 +527,7 @@ export async function syncCatalogToCloud(
         documentId: existingDocId,
         data: { payloadJson },
       });
+      catalogPayloadHashes.set(key, payloadJson);
     } else {
       const created = await databases.createDocument<CatalogDoc>({
         databaseId: dbId,
@@ -500,8 +542,24 @@ export async function syncCatalogToCloud(
         permissions: perms,
       });
       catalogDocIds.set(key, created.$id);
+      catalogPayloadHashes.set(key, payloadJson);
     }
   }
+}
+
+export function syncCatalogToCloud(
+  workspaceId: string,
+  teamId: string,
+  materials: MaterialsCatalog,
+  logistics: LogisticsCatalog,
+  machines: MachineProfile[]
+): Promise<void> {
+  const prev = catalogSyncChains.get(workspaceId) ?? Promise.resolve();
+  const next = prev
+    .catch(() => undefined)
+    .then(() => runSerializedCatalogSync(workspaceId, teamId, materials, logistics, machines));
+  catalogSyncChains.set(workspaceId, next);
+  return next;
 }
 
 export async function upsertClientInCloud(
@@ -544,7 +602,19 @@ export async function deleteClientInCloud(workspaceId: string, clientId: string)
   const services = getAppwriteServices();
   if (!services) return;
   const key = `${workspaceId}:${clientId}`;
-  const docId = clientDocIds.get(key);
+  let docId = clientDocIds.get(key);
+  if (!docId) {
+    const found = await services.databases.listDocuments<ClientDoc>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      collectionId: APPWRITE_CONFIG.collections.clients,
+      queries: [
+        Query.equal('workspaceId', workspaceId),
+        Query.equal('clientId', clientId),
+        Query.limit(1),
+      ],
+    });
+    docId = found.documents[0]?.$id;
+  }
   if (!docId) return;
   try {
     await services.databases.deleteDocument({
@@ -598,7 +668,19 @@ export async function deleteQuoteInCloud(workspaceId: string, quoteId: string): 
   const services = getAppwriteServices();
   if (!services) return;
   const key = `${workspaceId}:${quoteId}`;
-  const docId = quoteDocIds.get(key);
+  let docId = quoteDocIds.get(key);
+  if (!docId) {
+    const found = await services.databases.listDocuments<QuoteDoc>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      collectionId: APPWRITE_CONFIG.collections.quotes,
+      queries: [
+        Query.equal('workspaceId', workspaceId),
+        Query.equal('quoteId', quoteId),
+        Query.limit(1),
+      ],
+    });
+    docId = found.documents[0]?.$id;
+  }
   if (!docId) return;
   try {
     await services.databases.deleteDocument({
@@ -630,7 +712,13 @@ export async function uploadLogoToAppwriteStorage(
       bucketId: APPWRITE_CONFIG.buckets.companyLogos,
       fileId: ID.unique(),
       file,
-      permissions: teamPermissions(teamId),
+      permissions: [
+        Permission.read(Role.any()),
+        Permission.update(Role.team(teamId, 'owner')),
+        Permission.update(Role.team(teamId, 'admin')),
+        Permission.delete(Role.team(teamId, 'owner')),
+        Permission.delete(Role.team(teamId, 'admin')),
+      ],
     });
     const viewUrl = services.storage.getFileView({
       bucketId: APPWRITE_CONFIG.buckets.companyLogos,
@@ -671,6 +759,24 @@ export async function inviteTeamMember(
     roles: [role],
     email: email.trim(),
     url: redirectUrl,
+  });
+}
+
+export async function acceptTeamInvitation(
+  teamId: string,
+  membershipId: string,
+  userId: string,
+  secret: string
+): Promise<void> {
+  const services = getAppwriteServices();
+  if (!services) {
+    throw new Error('Appwrite is not configured.');
+  }
+  await services.teams.updateMembershipStatus({
+    teamId: teamId.trim(),
+    membershipId: membershipId.trim(),
+    userId: userId.trim(),
+    secret: secret.trim(),
   });
 }
 

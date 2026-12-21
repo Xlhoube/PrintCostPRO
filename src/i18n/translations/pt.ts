@@ -974,6 +974,13 @@ export const pt = {
   pwa_release_v421_item_ssrf: 'Protecção SSRF reforçada (IPv6, DNS, redirects e autenticação obrigatória) na Ponte de Contabilidade.',
   pwa_release_v421_item_billing: 'Isolamento de facturação no servidor (workspace_billing), protecção cross-tenant e fim do simulador de planos em produção.',
   pwa_release_v421_item_isolation: 'Limpeza completa de dados e segredos no logout, backup de emergência sem segredos, CSP e Web Push operacional.',
+  team_invite_accept_banner: 'Convite de equipa detectado — a confirmar adesão...',
+  team_invite_accepted_toast: 'Convite de equipa aceite com sucesso! Inicie sessão para aceder ao workspace.',
+  team_invite_accept_failed: 'Não foi possível confirmar o convite de equipa. Verifique se o link não expirou.',
+  pwa_release_v422_title: 'v4.2.2 — Fiabilidade Cloud, Equipas & Relatórios',
+  pwa_release_v422_item_cloud: 'Logótipos compatíveis com PDF/portal público e aceitação completa de convites de equipa.',
+  pwa_release_v422_item_sync: 'Sincronização React 19 determinística, paginação cloud, diff de catálogo e backups v2 sem perda de campos.',
+  pwa_release_v422_item_cutter: 'Custos de Corte/CNC visíveis nos relatórios, velocidade editável, CRM multi-moeda e acabamentos duplicados exactos.',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

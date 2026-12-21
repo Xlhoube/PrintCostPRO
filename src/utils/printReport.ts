@@ -8,6 +8,7 @@ import type {
 import type { TranslatorFn } from '@/i18n';
 import { UNITS } from '@/i18n/constants';
 import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
+import { APP_VERSION } from '@/data/changelog';
 import { buildApprovalActionUrl } from './share';
 
 export type ReportType = 'client' | 'internal' | 'production';
@@ -47,7 +48,16 @@ export function escapeHtml(value: string | number | null | undefined): string {
 
 export function getSafeRasterLogoUrl(rawUrl: string | undefined): string {
   const trimmed = (rawUrl ?? '').trim();
-  return RASTER_DATA_URL_RE.test(trimmed) ? trimmed : '';
+  if (RASTER_DATA_URL_RE.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' && !/\.svg($|\?)/i.test(parsed.pathname)) {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
 }
 
 export function buildReportHtml({
@@ -175,6 +185,10 @@ export function buildReportHtml({
             const totalMin = Math.round(b.machine.totalHours * 60);
             specs.push(`<li><strong>${escapeHtml(t('machine_select'))}:</strong> ${escapeHtml(b.machine.name)} (~${escapeHtml(totalMin)} min)</li>`);
           }
+          if (b.cutter) {
+            const cutMin = Math.round(b.cutter.totalHours * 60);
+            specs.push(`<li><strong>${escapeHtml(t('cutter_select_label'))}:</strong> ${escapeHtml(b.cutter.name)} (~${escapeHtml(cutMin)} min)</li>`);
+          }
           if (b.ink) {
             specs.push(`<li><strong>${escapeHtml(t('ink'))}:</strong> ${escapeHtml(b.ink.name)} (~${escapeHtml(b.ink.totalMl.toFixed(1))} ml)</li>`);
           }
@@ -296,12 +310,21 @@ export function buildReportHtml({
             </tr>`);
           }
 
-          if (b.machine && item.costs.machine > 0) {
+          if (b.machine && b.machine.totalCost > 0) {
             rows.push(`<tr>
               <td>${escapeHtml(t('machine_cost_label'))}: ${escapeHtml(b.machine.name)}</td>
               <td class="text-right">${escapeHtml((b.machine.totalHours * 60).toFixed(0))} min</td>
               <td class="text-right num">${fmt(b.machine.hourlyCost)}/h</td>
-              <td class="text-right num strong">${fmt(item.costs.machine)}</td>
+              <td class="text-right num strong">${fmt(b.machine.totalCost)}</td>
+            </tr>`);
+          }
+
+          if (b.cutter && b.cutter.totalCost > 0) {
+            rows.push(`<tr>
+              <td>${escapeHtml(t('cutter_select_label'))}: ${escapeHtml(b.cutter.name)}</td>
+              <td class="text-right">${escapeHtml((b.cutter.totalHours * 60).toFixed(0))} min</td>
+              <td class="text-right num">${fmt(b.cutter.hourlyCost)}/h</td>
+              <td class="text-right num strong">${fmt(b.cutter.totalCost)}</td>
             </tr>`);
           }
 
@@ -746,7 +769,7 @@ export function buildReportHtml({
           ? escapeHtml(t('pdf_free_watermark'))
           : safeLogo && companyProfile.name.trim()
           ? escapeHtml(companyProfile.name.trim())
-          : `${escapeHtml(t('pdf_generated_by'))} v3.0.0`
+          : `${escapeHtml(t('pdf_generated_by'))} v${escapeHtml(APP_VERSION)}`
       }
     </footer>
   </div>

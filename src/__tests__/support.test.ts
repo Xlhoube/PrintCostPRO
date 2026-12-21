@@ -10,6 +10,7 @@ import {
   loadLocalSupportTickets,
   submitSupportTicket,
 } from '@/services/supportService';
+import { APP_VERSION } from '@/data/changelog';
 
 const storageBacking = new Map<string, string>();
 const mockLocalStorage = {
@@ -48,7 +49,7 @@ describe('supportService', () => {
     });
 
     expect(diag).toEqual({
-      appVersion: 'v4.0.0',
+      appVersion: `v${APP_VERSION}`,
       plan: 'cloud',
       syncStatus: 'synced',
       lang: 'pt',
@@ -197,7 +198,7 @@ describe('supportService', () => {
     });
     expect(text).toContain(t1.reference);
     expect(text).toContain('Urgência: Urgente');
-    expect(text).toContain('Diagnóstico: v4.0.0');
+    expect(text).toContain(`Diagnóstico: v${APP_VERSION}`);
 
     const mailUrl = buildSupportMailtoUrl(t1, 'suporte@printcostpro.com', text);
     expect(mailUrl.startsWith('mailto:suporte@printcostpro.com?subject=')).toBe(true);

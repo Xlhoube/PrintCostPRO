@@ -6,6 +6,7 @@ import type {
   SavedQuote,
 } from '@/types';
 import { UNITS } from '@/i18n/constants';
+import { roundMoney } from '@/engine/numbers';
 
 export const ACCOUNTING_BRIDGE_STORAGE_KEY = 'printcost_accounting_bridge_v1';
 export const ACCOUNTING_LOGS_STORAGE_KEY = 'printcost_accounting_logs_v1';
@@ -167,10 +168,6 @@ export function generateSigningSecret(): string {
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
-}
-
-function roundMoney(value: number): number {
-  return Number((Number.isFinite(value) ? value : 0).toFixed(2));
 }
 
 export interface AccountingWebhookLineItem {

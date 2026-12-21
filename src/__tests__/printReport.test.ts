@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildReportHtml } from '@/utils/printReport';
+import { APP_VERSION } from '@/data/changelog';
 import { createTranslator } from '@/i18n';
 import { calculateQuote, createDefaultLineItem, createEmptyQuoteDraft } from '@/engine/calculator';
 import {
@@ -151,5 +152,57 @@ describe('buildReportHtml', () => {
       t,
     });
     expect(paidHtml).not.toContain(t('pdf_free_watermark'));
+    expect(paidHtml).toContain(`v${APP_VERSION}`);
+    expect(paidHtml).not.toContain('v3.0.0');
+  });
+
+  it('includes cutter/CNC machine specs in both production and internal HTML reports', () => {
+    const t = createTranslator('pt');
+    const materials = createDefaultMaterials();
+    const logistics = createDefaultLogistics();
+    const machines = [
+      ...createDefaultMachines(),
+      {
+        id: 'cut_demo',
+        nome: 'Zünd G3 Plotter',
+        category: 'cut' as const,
+        hourlyCost: 40,
+        speedM2PerHour: 10,
+        setupMinutes: 15,
+      },
+    ];
+    const company = createDefaultCompanyProfile();
+    const draft = createEmptyQuoteDraft('ORC-2026-0404', 'metric');
+    const item = createDefaultLineItem('metric', 'Chapa Cortada');
+    item.width = '2';
+    item.height = '1';
+    item.piecesSold = '1';
+    item.cutterMachineId = 'cut_demo';
+    draft.items = [item];
+
+    const result = calculateQuote(draft, materials, logistics, machines);
+
+    const internalHtml = buildReportHtml({
+      reportType: 'internal',
+      draft,
+      result,
+      companyProfile: company,
+      lang: 'pt',
+      currency: 'EUR',
+      t,
+    });
+    expect(internalHtml).toContain('Zünd G3 Plotter');
+
+    const prodHtml = buildReportHtml({
+      reportType: 'production',
+      draft,
+      result,
+      companyProfile: company,
+      lang: 'pt',
+      currency: 'EUR',
+      t,
+    });
+    expect(prodHtml).toContain('Zünd G3 Plotter');
+    expect(prodHtml).not.toContain('€');
   });
 });

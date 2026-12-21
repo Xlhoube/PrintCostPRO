@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CheckCircle2, Clock, Coins, Percent, TrendingUp } from 'lucide-react';
 import type { CurrencyCode, Language, QuoteStatus, SavedQuote } from '@/types';
 import type { TranslatorFn } from '@/i18n';
@@ -24,6 +24,10 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
 }) => {
   const [period, setPeriod] = useState<AnalyticsPeriod>('90d');
   const [currencyFilter, setCurrencyFilter] = useState<CurrencyCode | 'all'>(currency);
+
+  useEffect(() => {
+    setCurrencyFilter((prev) => (prev === 'all' ? 'all' : currency));
+  }, [currency]);
 
   const report = useMemo(
     () =>

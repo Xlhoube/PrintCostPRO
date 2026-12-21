@@ -948,4 +948,11 @@ export const es: Record<TranslationKey, string> = {
   pwa_release_v421_item_ssrf: 'Protección SSRF reforzada (IPv6, DNS, redirecciones y autenticación obligatoria) en el puente de contabilidad.',
   pwa_release_v421_item_billing: 'Aislamiento de facturación en servidor (workspace_billing), protección entre cuentas y retirada del simulador en producción.',
   pwa_release_v421_item_isolation: 'Limpieza completa al cerrar sesión, copia de emergencia sin secretos, cabeceras CSP y dependencia Web Push incluida.',
+  team_invite_accept_banner: 'Invitación de equipo detectada — confirmando acceso...',
+  team_invite_accepted_toast: '¡Invitación de equipo aceptada! Inicie sesión para acceder al espacio.',
+  team_invite_accept_failed: 'No se pudo confirmar la invitación de equipo. Compruebe si el enlace ha caducado.',
+  pwa_release_v422_title: 'v4.2.2 — Fiabilidad Cloud, Equipos & Informes',
+  pwa_release_v422_item_cloud: 'Logotipos compatibles con PDF/portal público y flujo completo de aceptación de invitaciones de equipo.',
+  pwa_release_v422_item_sync: 'Sincronización React 19 determinista, paginación cloud, diff de catálogo y copias v2 sin pérdida de datos.',
+  pwa_release_v422_item_cutter: 'Costes de corte/CNC visibles en informes, velocidad editable, CRM multidivisa y acabados duplicados exactos.',
 };

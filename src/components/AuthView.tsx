@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Globe,
   KeyRound,
   Lock,
@@ -20,6 +21,7 @@ import {
   registerWithEmail,
   requestPasswordRecovery,
 } from '../services/appwrite/authService';
+import { acceptTeamInvitation } from '../services/appwrite/workspaceService';
 import type { AppRoute, AuthUser, Language, ThemeMode } from '../types';
 
 const LANGUAGE_CODES: readonly Language[] = ['pt', 'en', 'fr', 'es'];
@@ -55,12 +57,40 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [inviteAccepted, setInviteAccepted] = useState(false);
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const didAcceptInviteRef = useRef(false);
   const appwriteReady = isAppwriteConfigured();
 
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const resetUserId = searchParams?.get('userId')?.trim() || '';
   const resetSecret = searchParams?.get('secret')?.trim() || '';
+  const inviteTeamId = searchParams?.get('teamId')?.trim() || '';
+  const inviteMembershipId = searchParams?.get('membershipId')?.trim() || '';
+  const hasTeamInvite = Boolean(
+    mode !== 'reset' && inviteTeamId && inviteMembershipId && resetUserId && resetSecret
+  );
+
+  useEffect(() => {
+    if (!hasTeamInvite || !appwriteReady || didAcceptInviteRef.current) return;
+    didAcceptInviteRef.current = true;
+    setAcceptingInvite(true);
+    acceptTeamInvitation(inviteTeamId, inviteMembershipId, resetUserId, resetSecret)
+      .then(() => {
+        setInviteAccepted(true);
+        showToast(t('team_invite_accepted_toast'), 'success');
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+      })
+      .catch(() => {
+        setErrorMsg(t('team_invite_accept_failed'));
+      })
+      .finally(() => {
+        setAcceptingInvite(false);
+      });
+  }, [appwriteReady, hasTeamInvite, inviteMembershipId, inviteTeamId, resetSecret, resetUserId, showToast, t]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,6 +250,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
           {errorMsg && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
               {errorMsg}
+            </div>
+          )}
+
+          {(hasTeamInvite || inviteAccepted) && (
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                {inviteAccepted
+                  ? t('team_invite_accepted_toast')
+                  : acceptingInvite
+                  ? '...'
+                  : t('team_invite_accept_banner')}
+              </span>
             </div>
           )}
 

@@ -421,6 +421,7 @@ export interface ExtraBreakdownItem {
 
 export interface FinishingBreakdownItem {
   finishingId: string;
+  inputIndex?: number;
   name: string;
   mode: FinishingCalcMode;
   spacingCm?: number;

@@ -1127,6 +1127,10 @@ export const App: React.FC = () => {
         publicToken: existing?.publicToken ?? null,
         approvedAt: existing?.approvedAt ?? null,
         approvedByName: existing?.approvedByName ?? null,
+        clientComment: existing?.clientComment ?? null,
+        accountingSyncedAt: existing?.accountingSyncedAt ?? null,
+        accountingSyncStatus: existing?.accountingSyncStatus ?? null,
+        accountingLastError: existing?.accountingLastError ?? null,
       };
 
       if (isUpdatingExisting) {
@@ -1230,6 +1234,7 @@ export const App: React.FC = () => {
           : 'pending',
       existingDecidedAt: targetQuote.approvedAt ?? null,
       existingApprovedByName: targetQuote.approvedByName ?? null,
+      existingClientComment: targetQuote.clientComment ?? null,
     });
 
     try {
@@ -1331,43 +1336,37 @@ export const App: React.FC = () => {
   const handlePublicQuoteDecisionSync = (updated: PublicQuoteRecord) => {
     const nextStatus: QuoteStatus =
       updated.decision === 'approved' ? 'approved' : updated.decision === 'rejected' ? 'rejected' : 'sent';
-    let syncedQuote: SavedQuote | null = null;
-
-    setQuotes((prev) =>
-      prev.map((q) => {
-        if (q.id === updated.quoteId || q.publicToken === updated.token) {
-          syncedQuote = {
-            ...q,
-            status: nextStatus,
-            updatedAt: updated.decidedAt ?? new Date().toISOString(),
-            publicToken: updated.token,
-            approvedAt: updated.decidedAt,
-            approvedByName: updated.approvedByName,
-            clientComment: updated.clientComment ?? null,
-            draft: { ...q.draft, status: nextStatus },
-          };
-          return syncedQuote;
-        }
-        return q;
-      })
+    const existing = quotesRef.current.find(
+      (q) => q.id === updated.quoteId || q.publicToken === updated.token
     );
 
-    if (draft.id === updated.quoteId) {
-      setDraft((prev) => ({ ...prev, status: nextStatus }));
-    }
+    if (existing) {
+      const syncedQuote: SavedQuote = {
+        ...existing,
+        status: nextStatus,
+        updatedAt: updated.decidedAt ?? new Date().toISOString(),
+        publicToken: updated.token,
+        approvedAt: updated.decidedAt,
+        approvedByName: updated.approvedByName,
+        clientComment: updated.clientComment ?? null,
+        draft: { ...existing.draft, status: nextStatus },
+      };
 
-    if (updated.decision === 'approved' || updated.decision === 'rejected') {
-      const existing = quotesRef.current.find(
-        (q) => q.id === updated.quoteId || q.publicToken === updated.token
-      );
-      if (existing) {
+      setQuotes((prev) => prev.map((q) => (q.id === existing.id ? syncedQuote : q)));
+
+      if (draft.id === updated.quoteId) {
+        setDraft((prev) => ({ ...prev, status: nextStatus }));
+      }
+
+      if (updated.decision === 'approved' || updated.decision === 'rejected') {
         notifyQuoteDecision(existing, updated.decision, updated.approvedByName, updated.clientComment);
       }
-    }
 
-    if (isCloudSyncEnabled && cloudWorkspace && syncedQuote) {
-      const target = syncedQuote;
-      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+      if (isCloudSyncEnabled && cloudWorkspace) {
+        void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, syncedQuote));
+      }
+    } else if (draft.id === updated.quoteId) {
+      setDraft((prev) => ({ ...prev, status: nextStatus }));
     }
   };
 
@@ -1600,24 +1599,18 @@ export const App: React.FC = () => {
         });
 
         const nowIso = new Date().toISOString();
-        let updatedTarget: SavedQuote | null = null;
-        setQuotes((prev) =>
-          prev.map((q) => {
-            if (q.id !== quote.id) return q;
-            updatedTarget = {
-              ...q,
-              accountingSyncedAt: res.ok ? nowIso : q.accountingSyncedAt ?? null,
-              accountingSyncStatus: res.ok ? 'synced' : 'error',
-              accountingLastError: res.ok ? null : res.message,
-              updatedAt: nowIso,
-            };
-            return updatedTarget;
-          })
-        );
+        const baseQuote = quotesRef.current.find((q) => q.id === quote.id) ?? quote;
+        const updatedTarget: SavedQuote = {
+          ...baseQuote,
+          accountingSyncedAt: res.ok ? nowIso : baseQuote.accountingSyncedAt ?? null,
+          accountingSyncStatus: res.ok ? 'synced' : 'error',
+          accountingLastError: res.ok ? null : res.message,
+          updatedAt: nowIso,
+        };
+        setQuotes((prev) => prev.map((q) => (q.id === quote.id ? updatedTarget : q)));
 
-        if (isCloudSyncEnabled && cloudWorkspace && updatedTarget) {
-          const target = updatedTarget;
-          void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+        if (isCloudSyncEnabled && cloudWorkspace) {
+          void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, updatedTarget));
         }
 
         appendAccountingLog({
@@ -1658,26 +1651,23 @@ export const App: React.FC = () => {
   );
 
   const handleQuoteStatusChange = (id: string, status: QuoteStatus) => {
-    let updatedQuote: SavedQuote | null = null;
-    setQuotes((prev) =>
-      prev.map((q) => {
-        if (q.id === id) {
-          updatedQuote = { ...q, status, updatedAt: new Date().toISOString(), draft: { ...q.draft, status } };
-          return updatedQuote;
-        }
-        return q;
-      })
-    );
+    const existing = quotesRef.current.find((q) => q.id === id);
+    if (!existing) return;
+    const updatedQuote: SavedQuote = {
+      ...existing,
+      status,
+      updatedAt: new Date().toISOString(),
+      draft: { ...existing.draft, status },
+    };
+    setQuotes((prev) => prev.map((q) => (q.id === id ? updatedQuote : q)));
     if (draft.id === id) {
       setDraft((prev) => ({ ...prev, status }));
     }
-    if (isCloudSyncEnabled && cloudWorkspace && updatedQuote) {
-      const target = updatedQuote;
-      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, target));
+    if (isCloudSyncEnabled && cloudWorkspace) {
+      void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, updatedQuote));
     }
     if (
       status === 'approved' &&
-      updatedQuote &&
       accountingBridgeConfig.enabled &&
       accountingBridgeConfig.autoSyncOnApproved &&
       accountingBridgeConfig.webhookUrl.trim()
@@ -1774,7 +1764,7 @@ export const App: React.FC = () => {
         }
         const fresh = createEmptyQuoteDraft(
           getNextQuoteNumber(payload.quotes),
-          unit,
+          migratedFromLegacy ? unit : payload.preferences.unit,
           String(payload.businessSettings.defaultTaxRate)
         );
         setDraft(fresh);
@@ -2150,6 +2140,7 @@ export const App: React.FC = () => {
                         formatCurrency={formatCurrency}
                         t={t}
                         lang={lang}
+                        onShowToast={showToast}
                       />
                     )}
                   />

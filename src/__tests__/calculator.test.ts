@@ -427,4 +427,38 @@ describe('calculateLineItem & calculateQuote v2', () => {
     const resZero = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, TEST_MACHINES, settings);
     expect(resZero.costs.labor).toBeCloseTo(0, 5);
   });
+
+  it('computes cutter/CNC machine cost accurately and assigns distinct inputIndex to duplicate finishings', () => {
+    const machines = [
+      ...TEST_MACHINES,
+      {
+        id: 'cutter_1',
+        nome: 'Zünd G3',
+        category: 'cut' as const,
+        hourlyCost: 40,
+        speedM2PerHour: 10,
+        setupMinutes: 15, // 0.25h
+        printModes: [{ id: 'cut_fast', name: 'Fast Cut', speedM2PerHour: 20 }],
+      },
+    ];
+    const item = createDefaultLineItem('metric', 'Placa Cortada');
+    item.width = '5';
+    item.height = '2'; // 10 m2
+    item.piecesSold = '1';
+    item.cutterMachineId = 'cutter_1';
+    item.cutterModeId = 'cut_fast'; // 10 / 20 = 0.5h + 0.25h setup = 0.75h * €40 = €30
+    item.finishings = [
+      { finishingId: 'f_un', qty: '1' },
+      { finishingId: 'f_un', qty: '3' },
+    ];
+
+    const res = calculateLineItem(item, TEST_MATERIALS, TEST_LOGISTICS, machines);
+    expect(res.costs.breakdown.machine).toBeNull();
+    expect(res.costs.breakdown.cutter?.totalCost).toBeCloseTo(30, 5);
+    expect(res.costs.machine).toBeCloseTo(30, 5);
+
+    expect(res.costs.breakdown.finishings).toHaveLength(2);
+    expect(res.costs.breakdown.finishings[0]).toMatchObject({ inputIndex: 0, computedUnits: 1, totalCost: 3 });
+    expect(res.costs.breakdown.finishings[1]).toMatchObject({ inputIndex: 1, computedUnits: 3, totalCost: 9 });
+  });
 });

@@ -7,9 +7,12 @@ export function useLocalStorage<T>(
 ): [T, React.Dispatch<React.SetStateAction<T>>] {
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const initialValueRef = useRef(initialValue);
+  initialValueRef.current = initialValue;
 
   const readValue = (storageKey: string): T => {
-    const fallback = typeof initialValue === 'function' ? (initialValue as () => T)() : initialValue;
+    const init = initialValueRef.current;
+    const fallback = typeof init === 'function' ? (init as () => T)() : init;
     if (typeof window === 'undefined') return fallback;
     try {
       const raw = window.localStorage.getItem(storageKey);
@@ -42,7 +45,8 @@ export function useLocalStorage<T>(
     const handleStorageChange = (event: StorageEvent) => {
       if (event.key !== key) return;
       if (event.newValue === null) {
-        const fallback = typeof initialValue === 'function' ? (initialValue as () => T)() : initialValue;
+        const init = initialValueRef.current;
+        const fallback = typeof init === 'function' ? (init as () => T)() : init;
         setStoredValue(fallback);
         return;
       }
@@ -54,7 +58,7 @@ export function useLocalStorage<T>(
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [key, initialValue]);
+  }, [key]);
 
   return [storedValue, setStoredValue];
 }

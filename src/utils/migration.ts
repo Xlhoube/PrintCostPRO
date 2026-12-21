@@ -7,10 +7,14 @@ import type {
   CurrencyCode,
   FinishingCalcMode,
   FinishingOption,
+  InkTechnology,
   Language,
   LineItemInput,
   LiquidMaterial,
   LogisticsCatalog,
+  MachineCategory,
+  MachineInkChannel,
+  MachinePrintMode,
   MachineProfile,
   MaterialsCatalog,
   PackagingOption,
@@ -234,21 +238,94 @@ function normalizePackagingList(arr: unknown): PackagingOption[] {
   return normalizeUnitList(arr);
 }
 
+const VALID_INK_TECHNOLOGIES = new Set<InkTechnology>([
+  'eco_solvent',
+  'latex',
+  'uv',
+  'sublimation',
+  'aqueous',
+  'dtf',
+  'other',
+]);
+
+function normalizeOptionalNonNegative(val: unknown): number | undefined {
+  return typeof val === 'number' && Number.isFinite(val) ? Math.max(0, val) : undefined;
+}
+
+function normalizeInkChannels(arr: unknown): MachineInkChannel[] | undefined {
+  if (!Array.isArray(arr)) return undefined;
+  const out: MachineInkChannel[] = [];
+  for (const ch of arr) {
+    if (!isRecord(ch) || typeof ch.name !== 'string') continue;
+    out.push({
+      id: typeof ch.id === 'string' && ch.id ? ch.id : createId('ch'),
+      name: ch.name,
+      colorHex: typeof ch.colorHex === 'string' ? ch.colorHex : undefined,
+      volumeMl: parseNonNegative(ch.volumeMl as number),
+      price: parseNonNegative(ch.price as number),
+      isSpecial: Boolean(ch.isSpecial),
+      defaultMlPerM2: normalizeOptionalNonNegative(ch.defaultMlPerM2),
+    });
+  }
+  return out;
+}
+
+function normalizePrintModes(arr: unknown): MachinePrintMode[] | undefined {
+  if (!Array.isArray(arr)) return undefined;
+  const out: MachinePrintMode[] = [];
+  for (const pm of arr) {
+    if (!isRecord(pm) || typeof pm.name !== 'string') continue;
+    out.push({
+      id: typeof pm.id === 'string' && pm.id ? pm.id : createId('pm'),
+      name: pm.name,
+      speedM2PerHour: parseNonNegative(pm.speedM2PerHour as number),
+      inkMlPerM2: normalizeOptionalNonNegative(pm.inkMlPerM2),
+    });
+  }
+  return out;
+}
+
 function normalizeMachineList(arr: unknown): MachineProfile[] {
   if (!Array.isArray(arr)) return [];
   return arr
     .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.nome === 'string')
-    .map((item) => ({
-      id: typeof item.id === 'string' && item.id ? item.id : createId('mch'),
-      nome: item.nome as string,
-      hourlyCost: parseNonNegative(item.hourlyCost as number),
-      speedM2PerHour: parseNonNegative(item.speedM2PerHour as number) || 10,
-      setupMinutes: parseNonNegative(item.setupMinutes as number),
-      defaultInkMlPerM2:
-        typeof item.defaultInkMlPerM2 === 'number' && Number.isFinite(item.defaultInkMlPerM2)
-          ? Math.max(0, item.defaultInkMlPerM2)
-          : undefined,
-    }));
+    .map((item) => {
+      const category: MachineCategory | undefined =
+        item.category === 'cut' ? 'cut' : item.category === 'print' ? 'print' : undefined;
+      const inkTechnology: InkTechnology | undefined =
+        typeof item.inkTechnology === 'string' && VALID_INK_TECHNOLOGIES.has(item.inkTechnology as InkTechnology)
+          ? (item.inkTechnology as InkTechnology)
+          : undefined;
+      return {
+        id: typeof item.id === 'string' && item.id ? item.id : createId('mch'),
+        nome: item.nome as string,
+        category,
+        inkTechnology,
+        hourlyCost: parseNonNegative(item.hourlyCost as number),
+        speedM2PerHour:
+          category === 'cut'
+            ? parseNonNegative(item.speedM2PerHour as number)
+            : parseNonNegative(item.speedM2PerHour as number) || 10,
+        setupMinutes: parseNonNegative(item.setupMinutes as number),
+        defaultInkId:
+          typeof item.defaultInkId === 'string' && item.defaultInkId.trim()
+            ? item.defaultInkId.trim()
+            : undefined,
+        defaultInkMlPerM2: normalizeOptionalNonNegative(item.defaultInkMlPerM2),
+        inkChannels: normalizeInkChannels(item.inkChannels),
+        cartridgePrice: normalizeOptionalNonNegative(item.cartridgePrice),
+        cartridgeVolumeMl: normalizeOptionalNonNegative(item.cartridgeVolumeMl),
+        specialInkLabel:
+          typeof item.specialInkLabel === 'string' && item.specialInkLabel.trim()
+            ? item.specialInkLabel.trim()
+            : undefined,
+        specialInkPrice: normalizeOptionalNonNegative(item.specialInkPrice),
+        specialInkVolumeMl: normalizeOptionalNonNegative(item.specialInkVolumeMl),
+        specialInkMlPerM2: normalizeOptionalNonNegative(item.specialInkMlPerM2),
+        defaultRollMarginMm: normalizeOptionalNonNegative(item.defaultRollMarginMm),
+        printModes: normalizePrintModes(item.printModes),
+      };
+    });
 }
 
 function normalizeBusinessSettings(raw: unknown): BusinessSettings {
@@ -540,6 +617,16 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
         currency: isValidCurrency(q.currency) ? q.currency : preferences.currency,
         draft,
         snapshot,
+        publicToken: typeof q.publicToken === 'string' ? q.publicToken : null,
+        approvedAt: typeof q.approvedAt === 'string' ? q.approvedAt : null,
+        approvedByName: typeof q.approvedByName === 'string' ? q.approvedByName : null,
+        clientComment: typeof q.clientComment === 'string' ? q.clientComment : null,
+        accountingSyncedAt: typeof q.accountingSyncedAt === 'string' ? q.accountingSyncedAt : null,
+        accountingSyncStatus:
+          q.accountingSyncStatus === 'synced' || q.accountingSyncStatus === 'error'
+            ? q.accountingSyncStatus
+            : null,
+        accountingLastError: typeof q.accountingLastError === 'string' ? q.accountingLastError : null,
       });
     }
 

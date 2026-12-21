@@ -56,13 +56,7 @@ export async function compressLogoFile(file: File): Promise<LogoUploadResult> {
 
           let out = canvas.toDataURL('image/png');
           if (out.length > MAX_DATA_URL_LENGTH) {
-            const webp = canvas.toDataURL('image/webp', 0.85);
-            if (webp.startsWith('data:image/webp') && webp.length < out.length) {
-              out = webp;
-            }
-          }
-          if (out.length > MAX_DATA_URL_LENGTH) {
-            // Paint white background for JPEG fallback
+            // Paint white background for JPEG fallback (guarantees full jsPDF + print compatibility)
             ctx.globalCompositeOperation = 'destination-over';
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, width, height);

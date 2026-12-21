@@ -114,4 +114,87 @@ describe('parseAndMigrateBackup', () => {
     expect(res.payload.businessSettings.overheadPercent).toBe(12);
     expect(res.payload.clients[0].defaultDiscountPct).toBe(15);
   });
+
+  it('preserves advanced machine fields and saved quote metadata on v2 backup restore', () => {
+    const v2 = JSON.stringify({
+      schemaVersion: 2,
+      exportedAt: '2026-12-21T12:00:00.000Z',
+      preferences: { lang: 'en', unit: 'cm', currency: 'EUR', theme: 'light' },
+      companyProfile: { name: 'Studio', taxId: '', address: '', email: '', phone: '', iban: '', defaultTerms: '', logoDataUrl: '' },
+      materials: { vinil: [], chapas: [], laminacao: [], tinta: [], acabamentos: [], extras: [] },
+      logistics: { shipping: [], packaging: [] },
+      machines: [
+        {
+          id: 'cut_1',
+          nome: 'Summa S3',
+          category: 'cut',
+          hourlyCost: 22,
+          speedM2PerHour: 0,
+          setupMinutes: 5,
+          printModes: [{ id: 'pm_cut', name: 'Kiss-Cut', speedM2PerHour: 18 }],
+        },
+        {
+          id: 'prt_1',
+          nome: 'Epson S80600',
+          category: 'print',
+          inkTechnology: 'eco_solvent',
+          hourlyCost: 28,
+          speedM2PerHour: 16,
+          setupMinutes: 8,
+          defaultRollMarginMm: 15,
+          inkChannels: [{ id: 'ch_w', name: 'White', colorHex: '#ffffff', volumeMl: 700, price: 95, isSpecial: true, defaultMlPerM2: 4 }],
+          printModes: [{ id: 'pm_8', name: '8 Pass', speedM2PerHour: 12, inkMlPerM2: 11 }],
+        },
+      ],
+      businessSettings: { overheadPercent: 10, minimumOrderPrice: 0, defaultLaborRate: 25, defaultTaxRate: 23 },
+      clients: [],
+      quotes: [
+        {
+          id: 'q_meta',
+          quoteNumber: 'ORC-2026-0500',
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-02T10:00:00.000Z',
+          validUntil: '2027-01-01',
+          status: 'approved',
+          currency: 'EUR',
+          publicToken: 'q_keep123456',
+          approvedAt: '2026-12-02T09:00:00.000Z',
+          approvedByName: 'Maria',
+          clientComment: 'Pode avançar!',
+          accountingSyncedAt: '2026-12-02T09:05:00.000Z',
+          accountingSyncStatus: 'synced',
+          accountingLastError: null,
+          draft: {
+            id: 'q_meta',
+            quoteNumber: 'ORC-2026-0500',
+            clientName: 'Cliente Meta',
+            items: [{ id: 'it1', name: 'Banner', width: '100', height: '100', piecesSold: '1', unit: 'cm' }],
+          },
+        },
+      ],
+    });
+
+    const res = parseAndMigrateBackup(v2);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    const [cut, prt] = res.payload.machines;
+    expect(cut.category).toBe('cut');
+    expect(cut.speedM2PerHour).toBe(0);
+    expect(cut.printModes?.[0]).toMatchObject({ id: 'pm_cut', name: 'Kiss-Cut', speedM2PerHour: 18 });
+
+    expect(prt.category).toBe('print');
+    expect(prt.inkTechnology).toBe('eco_solvent');
+    expect(prt.defaultRollMarginMm).toBe(15);
+    expect(prt.inkChannels?.[0]).toMatchObject({ id: 'ch_w', isSpecial: true, defaultMlPerM2: 4 });
+    expect(prt.printModes?.[0]).toMatchObject({ id: 'pm_8', inkMlPerM2: 11 });
+
+    const q = res.payload.quotes[0];
+    expect(q.publicToken).toBe('q_keep123456');
+    expect(q.approvedAt).toBe('2026-12-02T09:00:00.000Z');
+    expect(q.approvedByName).toBe('Maria');
+    expect(q.clientComment).toBe('Pode avançar!');
+    expect(q.accountingSyncedAt).toBe('2026-12-02T09:05:00.000Z');
+    expect(q.accountingSyncStatus).toBe('synced');
+  });
 });

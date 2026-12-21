@@ -71,6 +71,7 @@ interface LineItemEditorProps {
   formatCurrency: (val: number) => string;
   t: TranslatorFn;
   lang: Language;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   quoteItems?: Array<{ id: string; label: string }>;
   onSelectItem?: (id: string) => void;
 }
@@ -168,6 +169,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   formatCurrency,
   t,
   lang,
+  onShowToast,
   quoteItems,
   onSelectItem,
 }) => {
@@ -186,6 +188,8 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         artworkDataUrl: res.dataUrl,
         artworkFileName: file.name,
       }));
+    } else {
+      onShowToast?.(t('logo_invalid_format'), 'error');
     }
   };
 
@@ -1122,7 +1126,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           {(item.finishings ?? []).length > 0 && (
             <div className="space-y-2.5">
               {(item.finishings ?? []).map((fin, idx) => {
-                const finCalc = calc.costs.breakdown.finishings.find((b) => b.finishingId === fin.finishingId);
+                const finCalc =
+                  calc.costs.breakdown.finishings.find((b) => b.inputIndex === idx) ??
+                  calc.costs.breakdown.finishings.find((b) => b.finishingId === fin.finishingId);
                 return (
                   <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2.5 items-center">
                     <div className="flex-1 min-w-[180px]">

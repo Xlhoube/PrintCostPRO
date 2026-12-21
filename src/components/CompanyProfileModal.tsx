@@ -60,15 +60,13 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
       return;
     }
 
-    let finalLogoUrl = result.dataUrl;
+    // Keep the compressed PNG/JPEG dataUrl as the primary logo so jsPDF, print reports,
+    // and public /q/:token pages render reliably without 401/403 or CORS failures.
     if (onUploadLogoFile) {
-      const cloudUrl = await onUploadLogoFile(file).catch(() => null);
-      if (cloudUrl) {
-        finalLogoUrl = cloudUrl;
-      }
+      void onUploadLogoFile(file).catch(() => null);
     }
 
-    setForm((prev) => ({ ...prev, logoDataUrl: finalLogoUrl }));
+    setForm((prev) => ({ ...prev, logoDataUrl: result.dataUrl }));
     showToast(t('logo_upload_success'), 'success');
   };
 

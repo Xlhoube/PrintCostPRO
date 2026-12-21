@@ -12,6 +12,7 @@ import type {
   UnitKey,
 } from '@/types';
 import { createId } from '@/engine/numbers';
+import { APP_VERSION } from '@/data/changelog';
 import { buildMailtoUrl, buildWhatsAppUrl } from '@/utils/share';
 import { APPWRITE_CONFIG, SUPPORT_CONFIG } from './appwrite/config';
 import { getAppwriteServices } from './appwrite/client';
@@ -56,7 +57,7 @@ export function collectSafeDiagnostics(ctx: {
       : 'web';
 
   return {
-    appVersion: 'v4.0.0',
+    appVersion: `v${APP_VERSION}`,
     plan: ctx.plan,
     syncStatus: ctx.syncStatus,
     lang: ctx.lang,

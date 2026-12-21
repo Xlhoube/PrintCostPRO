@@ -948,4 +948,11 @@ export const en: Record<TranslationKey, string> = {
   pwa_release_v421_item_ssrf: 'Hardened SSRF protection (IPv6, DNS, redirects, and required authentication) in Accounting Bridge.',
   pwa_release_v421_item_billing: 'Server-only billing isolation (workspace_billing), cross-tenant guards, and production demo paywall enforcement.',
   pwa_release_v421_item_isolation: 'Full logout data/secret clearing, secret-free emergency backup, CSP headers, and bundled Web Push dependency.',
+  team_invite_accept_banner: 'Team invitation detected — confirming membership...',
+  team_invite_accepted_toast: 'Team invitation accepted! Sign in to access the workspace.',
+  team_invite_accept_failed: 'Could not confirm the team invitation. Check whether the link has expired.',
+  pwa_release_v422_title: 'v4.2.2 — Cloud Reliability, Teams & Reports',
+  pwa_release_v422_item_cloud: 'Company logos compatible with PDF/public portal and complete team invitation acceptance flow.',
+  pwa_release_v422_item_sync: 'Deterministic React 19 state sync, cloud pagination, catalog diffing, and lossless v2 backups.',
+  pwa_release_v422_item_cutter: 'Cutter/CNC costs visible in reports, editable cutting speed, multi-currency CRM, and exact duplicate finishings.',
 };

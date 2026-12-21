@@ -410,13 +410,16 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredClients.map((client) => {
               const clientQuotes = clientQuotesMap.get(client.id) ?? [];
-              const wonRevenue = clientQuotes.reduce(
-                (sum, q) =>
-                  q.status === 'approved' || q.status === 'production' || q.status === 'completed'
-                    ? sum + q.snapshot.totalSalePrice
-                    : sum,
-                0
-              );
+              const wonRevenueByCurrency = new Map<CurrencyCode, number>();
+              for (const q of clientQuotes) {
+                if (q.status === 'approved' || q.status === 'production' || q.status === 'completed') {
+                  wonRevenueByCurrency.set(
+                    q.currency,
+                    (wonRevenueByCurrency.get(q.currency) ?? 0) + q.snapshot.totalSalePrice
+                  );
+                }
+              }
+              const wonRevenueEntries = Array.from(wonRevenueByCurrency.entries());
               const approvedCount = clientQuotes.filter(
                 (q) => q.status === 'approved' || q.status === 'production' || q.status === 'completed'
               ).length;
@@ -498,8 +501,12 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           <strong>{clientQuotes.length}</strong> {t('client_quotes_count').toLowerCase()}
                         </span>
                         {' • '}
-                        <strong className="text-[var(--text-primary)]">
-                          {formatCurrency(wonRevenue, currency, lang)}
+                        <strong className="text-[var(--text-primary)] tabular-nums">
+                          {wonRevenueEntries.length > 0
+                            ? wonRevenueEntries
+                                .map(([cur, total]) => formatCurrency(total, cur, lang))
+                                .join(' + ')
+                            : formatCurrency(0, currency, lang)}
                         </strong>
                       </div>
 

@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app
 Disallow: /q/
 
-Sitemap: /sitemap.xml
+Sitemap: https://printcostpro-psi.vercel.app/sitemap.xml

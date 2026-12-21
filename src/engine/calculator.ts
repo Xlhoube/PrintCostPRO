@@ -346,7 +346,9 @@ export function calculateLineItem(
   const finishingsCatalog = materials.acabamentos ?? [];
   const finishingsBreakdown: FinishingBreakdownItem[] = [];
   const perimeterM = 2 * (widthM + heightM);
-  for (const selectedFin of item.finishings ?? []) {
+  const finishingsList = item.finishings ?? [];
+  for (let finIdx = 0; finIdx < finishingsList.length; finIdx += 1) {
+    const selectedFin = finishingsList[finIdx];
     const finOpt = finishingsCatalog.find((f) => f.id === selectedFin.finishingId);
     if (!finOpt) continue;
     const qtyFactor = selectedFin.qty.trim() === '' ? 1 : parseNonNegative(selectedFin.qty);
@@ -382,6 +384,7 @@ export function calculateLineItem(
     const totalCost = computedUnits * unitPrice;
     finishingsBreakdown.push({
       finishingId: finOpt.id,
+      inputIndex: finIdx,
       name: finOpt.nome,
       mode: finOpt.mode,
       spacingCm: finOpt.spacingCm,

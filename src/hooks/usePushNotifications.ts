@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppNotification, NotificationPermissionState } from '@/types';
 import { createId } from '@/engine/numbers';
 import {
@@ -68,16 +68,17 @@ export function usePushNotifications(): UsePushNotificationsResult {
   const [notifications, setNotifications] = useState<AppNotification[]>(() =>
     loadStoredNotifications()
   );
+  const notificationsRef = useRef(notifications);
+  notificationsRef.current = notifications;
+
+  useEffect(() => {
+    saveStoredNotifications(notifications);
+  }, [notifications]);
 
   const unreadCount = useMemo(
     () => notifications.reduce((acc, item) => acc + (item.read ? 0 : 1), 0),
     [notifications]
   );
-
-  const persistNotifications = useCallback((next: AppNotification[]) => {
-    saveStoredNotifications(next);
-    return next;
-  }, []);
 
   const enablePush = useCallback(
     async (cloudCtx?: PushCloudContext): Promise<NotificationPermissionState> => {
@@ -118,39 +119,38 @@ export function usePushNotifications(): UsePushNotificationsResult {
     (input: NotifyInput) => {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      let inserted = false;
+      const current = notificationsRef.current;
 
-      setNotifications((prev) => {
-        if (input.quoteId) {
-          const isDuplicate = prev.some((existing) => {
-            if (existing.quoteId !== input.quoteId || existing.type !== input.type) {
-              return false;
-            }
-            const existingMs = new Date(existing.createdAt).getTime() || 0;
-            return nowMs - existingMs < DEDUPE_WINDOW_MS;
-          });
-          if (isDuplicate) {
-            return prev;
+      if (input.quoteId) {
+        const isDuplicate = current.some((existing) => {
+          if (existing.quoteId !== input.quoteId || existing.type !== input.type) {
+            return false;
           }
+          const existingMs = new Date(existing.createdAt).getTime() || 0;
+          return nowMs - existingMs < DEDUPE_WINDOW_MS;
+        });
+        if (isDuplicate) {
+          return;
         }
+      }
 
-        inserted = true;
-        const entry: AppNotification = {
-          id: createId('notif'),
-          type: input.type,
-          title: input.title,
-          body: input.body,
-          quoteId: input.quoteId ?? null,
-          quoteNumber: input.quoteNumber ?? null,
-          clientName: input.clientName ?? null,
-          clientComment: input.clientComment ?? null,
-          createdAt: nowIso,
-          read: false,
-        };
-        return persistNotifications([entry, ...prev].slice(0, 50));
-      });
+      const entry: AppNotification = {
+        id: createId('notif'),
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        quoteId: input.quoteId ?? null,
+        quoteNumber: input.quoteNumber ?? null,
+        clientName: input.clientName ?? null,
+        clientComment: input.clientComment ?? null,
+        createdAt: nowIso,
+        read: false,
+      };
+      const next = [entry, ...current].slice(0, 50);
+      notificationsRef.current = next;
+      setNotifications(next);
 
-      if (inserted && enabled && getNotificationPermission() === 'granted') {
+      if (enabled && getNotificationPermission() === 'granted') {
         void showLocalPushNotification({
           title: input.title,
           body: input.body,
@@ -159,50 +159,46 @@ export function usePushNotifications(): UsePushNotificationsResult {
         });
       }
     },
-    [enabled, persistNotifications]
+    [enabled]
   );
 
-  const sendTestNotification = useCallback(
-    async (title: string, body: string) => {
-      const entry: AppNotification = {
-        id: createId('notif'),
-        type: 'system',
+  const sendTestNotification = useCallback(async (title: string, body: string) => {
+    const entry: AppNotification = {
+      id: createId('notif'),
+      type: 'system',
+      title,
+      body,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+    const next = [entry, ...notificationsRef.current].slice(0, 50);
+    notificationsRef.current = next;
+    setNotifications(next);
+    if (getNotificationPermission() === 'granted') {
+      await showLocalPushNotification({
         title,
         body,
-        createdAt: new Date().toISOString(),
-        read: false,
-      };
-      setNotifications((prev) => persistNotifications([entry, ...prev].slice(0, 50)));
-      if (getNotificationPermission() === 'granted') {
-        await showLocalPushNotification({
-          title,
-          body,
-          tag: 'printcost-pro-test',
-          url: '/app',
-        });
-      }
-    },
-    [persistNotifications]
-  );
+        tag: 'printcost-pro-test',
+        url: '/app',
+      });
+    }
+  }, []);
 
-  const markAsRead = useCallback(
-    (id: string) => {
-      setNotifications((prev) =>
-        persistNotifications(prev.map((item) => (item.id === id ? { ...item, read: true } : item)))
-      );
-    },
-    [persistNotifications]
-  );
+  const markAsRead = useCallback((id: string) => {
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, read: true } : item))
+    );
+  }, []);
 
   const markAllAsRead = useCallback(() => {
     setNotifications((prev) =>
-      persistNotifications(prev.map((item) => (item.read ? item : { ...item, read: true })))
+      prev.map((item) => (item.read ? item : { ...item, read: true }))
     );
-  }, [persistNotifications]);
+  }, []);
 
   const clearNotifications = useCallback(() => {
+    notificationsRef.current = [];
     setNotifications([]);
-    saveStoredNotifications([]);
   }, []);
 
   return {

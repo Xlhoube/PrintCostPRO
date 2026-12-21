@@ -43,6 +43,23 @@ async function api(method, route, body) {
   return { conflict: false, data: json };
 }
 
+async function waitForAttributesAvailable(dbId, colId, expectedKeys) {
+  if (!expectedKeys.length) return;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const res = await api('GET', `/databases/${dbId}/collections/${colId}/attributes`);
+    const attrs = Array.isArray(res.data?.attributes) ? res.data.attributes : [];
+    const byKey = new Map(attrs.map((a) => [a.key, a.status]));
+    const failed = expectedKeys.filter((k) => byKey.get(k) === 'failed');
+    if (failed.length > 0) {
+      throw new Error(`Attributes failed for ${colId}: ${failed.join(', ')}`);
+    }
+    const allAvailable = expectedKeys.every((k) => byKey.get(k) === 'available');
+    if (allAvailable) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Timed out waiting for attributes on ${colId} to become available.`);
+}
+
 async function run() {
   console.log(`Provisioning Appwrite project ${projectId} at ${endpoint}...`);
 
@@ -81,8 +98,12 @@ async function run() {
       }
     }
 
-    // Brief pause so Appwrite finishes registering attributes before creating indexes
-    await new Promise((r) => setTimeout(r, 1500));
+    // Poll until all attributes reach "available" before creating indexes (no blind sleep)
+    await waitForAttributesAvailable(
+      dbId,
+      col.$id,
+      (col.attributes || []).map((a) => a.key)
+    );
 
     for (const idx of col.indexes || []) {
       const idxRes = await api('POST', `/databases/${dbId}/collections/${col.$id}/indexes`, {

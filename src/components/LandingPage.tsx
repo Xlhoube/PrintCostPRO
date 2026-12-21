@@ -15,6 +15,7 @@ import {
   HardDrive,
   Layers,
   Link2,
+  Minus,
   Monitor,
   Moon,
   Settings2,
@@ -24,7 +25,11 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import type { TranslatorFn } from '../i18n';
-import { getCloudCyclePrice, getLocalizedPricing } from '../engine/plans';
+import {
+  getCloudCyclePrice,
+  getCloudPerUserMonthly,
+  getLocalizedPricing,
+} from '../engine/plans';
 import { formatCurrency, formatPriceCompact, getLocaleForLang } from '../engine/numbers';
 import { convertMoneyAmount } from '../utils/localeDetect';
 import type { ToastType } from '../hooks/useToast';
@@ -204,6 +209,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     { q: t('landing_faq3_q'), a: t('landing_faq3_a') },
     { q: t('landing_faq4_q'), a: t('landing_faq4_a') },
     { q: t('landing_faq5_q'), a: t('landing_faq5_a') },
+    { q: t('landing_faq6_q'), a: t('landing_faq6_a') },
   ];
 
   return (
@@ -634,6 +640,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           {(() => {
             const cloudCycle = getCloudCyclePrice(pricing, billingCycle);
+            const annualCloudCycle = getCloudCyclePrice(pricing, 'annual');
+            const cloudPerUser = getCloudPerUserMonthly(cloudCycle.monthlyEquivalent, 5);
+            const annualPerUser = getCloudPerUserMonthly(annualCloudCycle.monthlyEquivalent, 5);
             const semiannualSavings = getCloudCyclePrice(pricing, 'semiannual').savingsPct;
             const annualSavings = getCloudCyclePrice(pricing, 'annual').savingsPct;
             const cloudPeriodLabel =
@@ -643,7 +652,73 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 ? t('billing_per_semester')
                 : t('billing_per_year');
 
+            const comparisonRows = [
+              {
+                feature: t('pricing_cmp_cost'),
+                localText: t('pricing_cmp_cost_local', {
+                  amount: formatPriceCompact(pricing.localOneTime, currency, lang),
+                }),
+                localIncluded: true,
+                cloudText: t('pricing_cmp_cost_cloud', {
+                  amount: formatCurrency(annualCloudCycle.monthlyEquivalent, currency, lang),
+                }),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_core'),
+                localText: t('pricing_cmp_included'),
+                localIncluded: true,
+                cloudText: t('pricing_cmp_included'),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_storage'),
+                localText: t('pricing_cmp_storage_local'),
+                localIncluded: true,
+                cloudText: t('pricing_cmp_storage_cloud'),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_sync'),
+                localText: t('pricing_cmp_not_included'),
+                localIncluded: false,
+                cloudText: t('pricing_cmp_sync_cloud'),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_team'),
+                localText: t('pricing_cmp_team_local'),
+                localIncluded: true,
+                cloudText: t('pricing_cmp_team_cloud', {
+                  amount: formatCurrency(annualPerUser, currency, lang),
+                }),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_portal'),
+                localText: t('pricing_cmp_not_included'),
+                localIncluded: false,
+                cloudText: t('pricing_cmp_included'),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_accounting'),
+                localText: t('pricing_cmp_accounting_local'),
+                localIncluded: true,
+                cloudText: t('pricing_cmp_accounting_cloud'),
+                cloudIncluded: true,
+              },
+              {
+                feature: t('pricing_cmp_updates'),
+                localText: t('pricing_cmp_updates_local'),
+                localIncluded: true,
+                cloudText: t('pricing_cmp_updates_cloud'),
+                cloudIncluded: true,
+              },
+            ];
+
             return (
+              <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-5xl mx-auto items-stretch">
                 {/* Plan 1: Local Lifetime (One-Time, No Appwrite Cloud) */}
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 flex flex-col justify-between shadow-sm">
@@ -794,6 +869,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           period: cloudPeriodLabel,
                         })}
                       </div>
+                      <div className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold tabular-nums">
+                        {t('pricing_cloud_per_user_badge', {
+                          amount: formatCurrency(cloudPerUser, currency, lang),
+                        })}
+                      </div>
                     </div>
 
                     <ul className="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
@@ -829,6 +909,135 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Local vs. Cloud Pro Comparison */}
+              <div className="max-w-5xl mx-auto mt-10 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm">
+                <div className="max-w-3xl space-y-2 mb-6">
+                  <h3 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+                    {t('pricing_why_cloud_title')}
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {t('pricing_why_cloud_subtitle')}
+                  </p>
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-left">
+                        <th className="py-3 pr-4 font-semibold text-slate-700 dark:text-slate-200">
+                          {t('pricing_cmp_feature_col')}
+                        </th>
+                        <th className="py-3 px-4 font-semibold text-slate-700 dark:text-slate-200 w-[30%]">
+                          {t('plan_lifetime')}
+                        </th>
+                        <th className="py-3 pl-4 font-semibold text-emerald-700 dark:text-emerald-300 w-[32%]">
+                          {t('plan_cloud')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                      {comparisonRows.map((row) => (
+                        <tr key={row.feature} className="align-top">
+                          <td className="py-3.5 pr-4 font-medium text-slate-800 dark:text-slate-100">
+                            {row.feature}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 tabular-nums">
+                            <span className="inline-flex items-start gap-2">
+                              {row.localIncluded ? (
+                                <Check
+                                  aria-hidden="true"
+                                  className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5"
+                                />
+                              ) : (
+                                <Minus
+                                  aria-hidden="true"
+                                  className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5"
+                                />
+                              )}
+                              <span
+                                className={
+                                  row.localIncluded
+                                    ? 'text-slate-600 dark:text-slate-300'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }
+                              >
+                                {row.localText}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="py-3.5 pl-4 text-emerald-700 dark:text-emerald-300 font-medium tabular-nums">
+                            <span className="inline-flex items-start gap-2">
+                              <Check
+                                aria-hidden="true"
+                                className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                              />
+                              <span>{row.cloudText}</span>
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden space-y-3">
+                  {comparisonRows.map((row) => (
+                    <div
+                      key={row.feature}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5"
+                    >
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {row.feature}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
+                        <div className="space-y-1">
+                          <div className="font-semibold text-slate-500 dark:text-slate-400">
+                            {t('plan_lifetime')}
+                          </div>
+                          <div className="flex items-start gap-1.5">
+                            {row.localIncluded ? (
+                              <Check
+                                aria-hidden="true"
+                                className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5"
+                              />
+                            ) : (
+                              <Minus
+                                aria-hidden="true"
+                                className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5"
+                              />
+                            )}
+                            <span
+                              className={
+                                row.localIncluded
+                                  ? 'text-slate-600 dark:text-slate-300'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              }
+                            >
+                              {row.localText}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="font-semibold text-emerald-700 dark:text-emerald-300">
+                            {t('plan_cloud')}
+                          </div>
+                          <div className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-300 font-medium">
+                            <Check
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                            />
+                            <span>{row.cloudText}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              </>
             );
           })()}
 

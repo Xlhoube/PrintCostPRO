@@ -4,6 +4,7 @@ import {
   canCreateQuote,
   countQuotesInCurrentMonth,
   getCloudCyclePrice,
+  getCloudPerUserMonthly,
   getEntitlementsForTier,
   getLocalizedPricing,
   normalizePlanTier,
@@ -227,6 +228,17 @@ describe('2-Plan Monetization, Entitlements & PPP Pricing', () => {
     expect(getLocalizedPricing('USD')).toMatchObject({ symbol: '$', localOneTime: 10, cloudQuarterly: 117, cloudAnnual: 360 });
     expect(getLocalizedPricing('BRL')).toMatchObject({ symbol: 'R$', localOneTime: 55, cloudQuarterly: 645, cloudAnnual: 1980 });
     expect(getLocalizedPricing('GBP')).toMatchObject({ symbol: '£', localOneTime: 9, cloudQuarterly: 99, cloudAnnual: 306 });
+  });
+
+  it('calculates per-user monthly Cloud Pro cost safely across billing cycles', () => {
+    expect(getCloudPerUserMonthly(30)).toBe(6);
+    expect(getCloudPerUserMonthly(34)).toBe(6.8);
+    expect(getCloudPerUserMonthly(39)).toBe(7.8);
+    expect(getCloudPerUserMonthly(165)).toBe(33);
+    expect(getCloudPerUserMonthly(0)).toBe(0);
+    expect(getCloudPerUserMonthly(-10)).toBe(0);
+    expect(getCloudPerUserMonthly(Number.NaN)).toBe(0);
+    expect(getCloudPerUserMonthly(30, 0)).toBe(0);
   });
 
   it('builds Lemon Squeezy checkout URLs with or without workspace custom data', () => {

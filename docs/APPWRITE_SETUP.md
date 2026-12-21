@@ -1,6 +1,6 @@
 # Guia de Configuração Cloud (Appwrite + Lemon Squeezy)
 
-O **PrintCost Pro v4.2** funciona em **Modo Demo Local** imediatamente (sem configuração) e ativa **Autenticação Cloud, Sincronização Multi-Dispositivo, Equipas (Teams) e Faturação SaaS** assim que configurares o Appwrite.
+O **PrintCost Pro v4.3.1** funciona em **Modo Demo Local** imediatamente (sem configuração) e ativa **Autenticação Cloud, Sincronização Multi-Dispositivo, Equipas (Teams) e Faturação SaaS** assim que configurares o Appwrite.
 
 ---
 
@@ -40,12 +40,18 @@ O script `scripts/setup-appwrite.mjs` cria automaticamente de forma idempotente:
 ## 3. Configurar Pagamentos (Lemon Squeezy) & Webhook no Appwrite
 
 1. Cria os 2 produtos na Lemon Squeezy:
-   - **Licença Local (Pagamento Único — `€99`)**: produto "Single payment" com **License Keys ativadas** (sem depender de conta Appwrite; recomenda-se limite de 5+ ativações por chave para troca de computador/browser).
+   - **Licença Local (Pagamento Único — `10 €`)**: produto "Single payment" com **License Keys ativadas** (sem depender de conta Appwrite; recomenda-se limite de 5+ ativações por chave para troca de computador/browser).
    - **Cloud Pro (Subscrição com Appwrite Cloud)**: produto recorrente com 3 variantes:
-     - **Trimestral** (`€59/trimestre`)
-     - **Semestral** (`€105/semestre`)
-     - **Anual** (`€179/ano`)
-2. Copia os links de checkout para as variáveis públicas `VITE_LEMONSQUEEZY_*` no teu `.env.local` e no painel da Vercel/Cloudflare (e opcionalmente `VITE_LEMONSQUEEZY_LOCAL_STORE_ID` / `PRODUCT_ID` / `VARIANT_ID` para validar estritamente a chave de licença).
+     - **Trimestral** (`117 €/trimestre` — equivalente a `39 €/mês`)
+     - **Semestral** (`204 €/semestre` — equivalente a `34 €/mês`, `-13%`)
+     - **Anual** (`360 €/ano` — equivalente a `30 €/mês`, `-23%`)
+2. Copia os links de checkout e portal de cliente para as variáveis públicas no `.env.local` e no painel da Vercel/Cloudflare Pages:
+   - `VITE_LEMONSQUEEZY_LOCAL_LIFETIME_URL`
+   - `VITE_LEMONSQUEEZY_CLOUD_QUARTERLY_URL`
+   - `VITE_LEMONSQUEEZY_CLOUD_SEMIANNUAL_URL`
+   - `VITE_LEMONSQUEEZY_CLOUD_ANNUAL_URL`
+   - `VITE_BILLING_PORTAL_URL`
+   - Opcionais para validação estrita da chave local: `VITE_LEMONSQUEEZY_LOCAL_STORE_ID`, `VITE_LEMONSQUEEZY_LOCAL_PRODUCT_ID`, `VITE_LEMONSQUEEZY_LOCAL_VARIANT_ID`
 3. Faz deploy da função em `functions/billing-webhook/` no Appwrite (**Runtime: Node.js 22**, **Execute: `any`**) e define as variáveis de ambiente da Function:
    - `APPWRITE_ENDPOINT`
    - `APPWRITE_PROJECT_ID`
@@ -59,6 +65,12 @@ O script `scripts/setup-appwrite.mjs` cria automaticamente de forma idempotente:
    - `subscription_cancelled`
    - `subscription_expired`
    - `subscription_payment_failed`
+
+### Arranque a 0 €/mês (antes dos primeiros clientes pagantes)
+
+- **Licença Local (0 € de servidor):** a validação da chave comunica diretamente com a API da Lemon Squeezy, sem depender de Appwrite ou custos fixos por utilizador.
+- **Appwrite Cloud Free (2 Functions gratuitas):** publica primeiro apenas **`billing-webhook`** e **`public-quote-approval`**. Deixa o proxy servidor **`accounting-bridge`** para quando 2 ou mais subscritores Cloud Pro (`≥ 60 €/mês`) já cobrirem os custos fixos de **Appwrite Pro (~25 USD/mês)** + alojamento comercial (**~20 USD/mês**).
+- **Alojamento Web:** se pretenderes manter `0 €/mês` para uso comercial antes da receita, o frontend SPA pode ser alojado gratuitamente em Cloudflare Pages; quando tiveres subscritores Cloud Pro, o plano Vercel Pro fica coberto pelos próprios clientes.
 
 ---
 

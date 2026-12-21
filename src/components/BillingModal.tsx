@@ -18,6 +18,7 @@ import type { ToastType } from '../hooks/useToast';
 import {
   buildCheckoutUrl,
   getCloudCyclePrice,
+  getCloudPerUserMonthly,
   getLocalizedPricing,
 } from '../engine/plans';
 import { formatCurrency, formatPriceCompact } from '../engine/numbers';
@@ -92,6 +93,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
 
   const pricing = getLocalizedPricing(currency);
   const cloudCycle = getCloudCyclePrice(pricing, cycle);
+  const cloudPerUser = getCloudPerUserMonthly(cloudCycle.monthlyEquivalent, 5);
   const semiannualSavings = getCloudCyclePrice(pricing, 'semiannual').savingsPct;
   const annualSavings = getCloudCyclePrice(pricing, 'annual').savingsPct;
   const rawPortalUrl = workspace.customerPortalUrl || BILLING_CONFIG.customerPortalUrl;
@@ -543,6 +545,11 @@ export const BillingModal: React.FC<BillingModalProps> = ({
                       period: cloudPeriodLabel,
                     })}
                   </div>
+                  <div className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold tabular-nums">
+                    {t('pricing_cloud_per_user_badge', {
+                      amount: formatCurrency(cloudPerUser, currency, lang),
+                    })}
+                  </div>
                 </div>
 
                 <ul className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-300">
@@ -577,6 +584,15 @@ export const BillingModal: React.FC<BillingModalProps> = ({
                 {t('billing_subscribe_cloud_btn')}
               </button>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 space-y-1">
+            <h3 className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+              {t('pricing_why_cloud_title')}
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t('pricing_why_cloud_subtitle')}
+            </p>
           </div>
 
           <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">

@@ -99,6 +99,16 @@ export function getCloudCyclePrice(
   }
 }
 
+export function getCloudPerUserMonthly(
+  monthlyEquivalent: number,
+  maxSeats = 5
+): number {
+  if (!Number.isFinite(monthlyEquivalent) || monthlyEquivalent <= 0 || maxSeats <= 0) {
+    return 0;
+  }
+  return Number((monthlyEquivalent / maxSeats).toFixed(2));
+}
+
 export function normalizePlanTier(raw: string | undefined | null): PlanTier {
   if (raw === 'lifetime') return 'lifetime';
   if (raw === 'cloud' || raw === 'pro' || raw === 'founding' || raw === 'solo') return 'cloud';

@@ -2,7 +2,7 @@
 
 ## Current Context
 - **Project:** PrintCost Pro
-- **Version:** `v4.3.0`
+- **Version:** `v4.3.1`
 - **Last Updated:** 2026-12-21
 - **Stack:** React 19, TypeScript (`strict: true`), Vite, Tailwind CSS v4, Appwrite (Auth / Databases / Teams / Storage / Functions), Lemon Squeezy, Vercel (web hosting), Tauri v2 (Windows desktop), Capacitor (Android).
 - **Local Verification Note:** This workspace sits inside Google Drive (`G:\`), where `npm ci` fails with `TAR_ENTRY_ERROR UNKNOWN: unknown error, write`. Automated verification (`npm ci`, `npm run typecheck`, `npm test`, `npm run build`, and Rule 17 post-build secret scan) was executed against an isolated NTFS scratch copy with all `.env*` files excluded.
@@ -63,6 +63,13 @@
   6. Mobile UX, formatting & polish: non-wrapping mobile landing header (`LandingPage.tsx`), coherent per-unit demo card (`unit_cost` + `pdf_unit_price_col` with FX conversion), responsive mobile card lists for `HistoryTable` & `PublicQuoteView`, CRM-specific search placeholder & tier filter (`ClientsView.tsx`), singular/plural fixes (`1 artigo`, `+1 peça`), PT-PT `14,92 €` and `dd/mm/aaaa` formatting (`numbers.ts`, `QuoteDetailView.tsx`), hidden unsupported push banner (`NotificationCenter.tsx`), collapsed advanced diagnostics `<details>` (`SupportModal.tsx`), and demo catalog warning banners (`MaterialsModal`, `MachinesSettingsModal`, `ShippingModal`).
   7. Verification: `typecheck` exit 0, `vitest run` **`25/25` files, `107/107` tests passed** (incl. new `localeDetect.test.ts` + Cartaz/Lona reference tests in `calculator.test.ts`), `vite build` exit 0, strict Rule 17 scan **`0 matches`**.
   | **Manual Actions Pending:** Configure `VITE_LEMONSQUEEZY_*` checkout URLs in Vercel; run GitHub Actions `Build Native Apps` to publish `v4.3.0` `.exe`/`.msi`/`.apk` release; fill `[PREENCHER]` fields in legal texts; finish Appwrite Cloud provisioning (`workspace_billing` + 3 functions redeploy).
+
+- `2026-12-21` | **Pricing Strategy Clarity & Local vs. Cloud Pro Comparison (`v4.3.1`, local commit — awaiting explicit deploy order)** | Executed the recommended strategy from `estrategia-precos-21dez.md` while keeping approved prices (`10 €` Local one-time; Cloud Pro `117 € / 204 € / 360 €` = from `30,00 €/mês`) and leaving `src/engine/calculator.ts` untouched:
+  1. Per-seat helper (`src/engine/plans.ts`, `src/__tests__/plans.test.ts`): added `getCloudPerUserMonthly(monthlyEquivalent, maxSeats = 5)` with unit tests covering `30 -> 6`, `34 -> 6.8`, `39 -> 7.8`, `165 -> 33`, and `<= 0` / `NaN` guards.
+  2. Transparent Cloud value UI (`LandingPage.tsx`, `BillingModal.tsx`): added per-user badge (`pricing_cloud_per_user_badge`, `tabular-nums`), responsive 8-row **Local vs. Cloud Pro** comparison (desktop `<table>` + mobile stacked cards) on `LandingPage.tsx`, summary explanation card in `BillingModal.tsx`, and FAQ #6 (`landing_faq6_q`/`a`).
+  3. i18n parity & docs (`pt/en/es/fr.ts`, `docs/APPWRITE_SETUP.md`): added 30 matching keys across all 4 locales (zero internal jargon); updated `APPWRITE_SETUP.md` to `v4.3.1` pricing, full `VITE_LEMONSQUEEZY_*` + `VITE_BILLING_PORTAL_URL` list, and `0 €/mês` launch path (Local direct license validation + Appwrite Free 2-function plan).
+  4. Version bump & verification: aligned `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src/data/changelog.ts`, and `src/__tests__/pwa.test.ts` to `4.3.1`. Verified on NTFS scratch mirror: `typecheck` exit `0`, `vitest run` **`25/25` files, `108/108` tests passed**, `vite build` exit `0`, strict Rule 17 scan **`0 matches`**.
+  | **Technical Debt:** Lemon Squeezy checkout URLs (`VITE_LEMONSQUEEZY_*`) remain unconfigured in hosting; `git push` awaits explicit user confirmation.
 
 ## Open Issues (Backlog — Optional Future Work)
 - **Manual Cloud Actions (Appwrite Console):** Create `workspace_billing` (`permissions: []`), redeploy `accounting-bridge`, `billing-webhook`, and `public-quote-approval` (with `web-push`), and verify `ALLOWED_ORIGINS` + `WATCHDOG_SECRET`.

@@ -150,6 +150,28 @@ describe('2-Plan Monetization, Entitlements & PPP Pricing', () => {
       now
     );
     expect(expiredStatus.effectivePlan).toBe('free');
+
+    const activePastValidUntil = resolveEntitlements(
+      {
+        plan: 'cloud',
+        planStatus: 'active',
+        trialEndsAt: null,
+        validUntil: '2026-06-01T00:00:00.000Z',
+      },
+      now
+    );
+    expect(activePastValidUntil.effectivePlan).toBe('free');
+
+    const pastDueNoGrace = resolveEntitlements(
+      {
+        plan: 'cloud',
+        planStatus: 'past_due',
+        trialEndsAt: null,
+        validUntil: null,
+      },
+      now
+    );
+    expect(pastDueNoGrace.effectivePlan).toBe('free');
   });
 
   it('counts current month quotes and enforces monthly quote limit on free tier', () => {

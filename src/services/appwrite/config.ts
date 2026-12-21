@@ -4,6 +4,7 @@ export const APPWRITE_CONFIG = {
   databaseId: (import.meta.env.VITE_APPWRITE_DATABASE_ID ?? 'printcost_pro').trim(),
   collections: {
     workspaces: (import.meta.env.VITE_APPWRITE_COLLECTION_WORKSPACES ?? 'workspaces').trim(),
+    workspaceBilling: (import.meta.env.VITE_APPWRITE_COLLECTION_WORKSPACE_BILLING ?? 'workspace_billing').trim(),
     catalogItems: (import.meta.env.VITE_APPWRITE_COLLECTION_CATALOG ?? 'catalog_items').trim(),
     clients: (import.meta.env.VITE_APPWRITE_COLLECTION_CLIENTS ?? 'clients').trim(),
     quotes: (import.meta.env.VITE_APPWRITE_COLLECTION_QUOTES ?? 'quotes').trim(),
@@ -25,7 +26,8 @@ export const PUSH_CONFIG = {
 export const SUPPORT_CONFIG = {
   email: (import.meta.env.VITE_SUPPORT_EMAIL ?? 'suporte@printcostpro.com').trim(),
   whatsapp: (import.meta.env.VITE_SUPPORT_WHATSAPP ?? '').trim(),
-  webhookUrl: (import.meta.env.VITE_SUPPORT_WEBHOOK_URL ?? '').trim(),
+  // Rule 16: never expose private webhook URLs via VITE_* client environment variables.
+  webhookUrl: '',
 };
 
 export const BILLING_CONFIG = {

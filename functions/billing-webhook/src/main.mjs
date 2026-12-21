@@ -1,4 +1,33 @@
-import { parseBillingWebhookEvent, verifyLemonSqueezySignature } from './handler.mjs';
+import {
+  canApplyBillingUpdate,
+  parseBillingWebhookEvent,
+  verifyLemonSqueezySignature,
+} from './handler.mjs';
+
+function queryParamEqual(attribute, value) {
+  return JSON.stringify({ method: 'equal', attribute, values: [value] });
+}
+
+async function appwriteRequest(url, { projectId, apiKey, method = 'GET', body }) {
+  const res = await fetch(url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Appwrite-Project': projectId,
+      'X-Appwrite-Key': apiKey,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10000),
+  });
+  const text = await res.text().catch(() => '');
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { message: text };
+  }
+  return { ok: res.ok, status: res.status, data, text };
+}
 
 export default async ({ req, res, log, error }) => {
   const endpoint = (process.env.APPWRITE_ENDPOINT || '').replace(/\/+$/, '');
@@ -6,6 +35,7 @@ export default async ({ req, res, log, error }) => {
   const apiKey = process.env.APPWRITE_API_KEY || '';
   const databaseId = process.env.APPWRITE_DATABASE_ID || 'printcost_pro';
   const workspacesCol = process.env.APPWRITE_COLLECTION_WORKSPACES || 'workspaces';
+  const billingCol = process.env.APPWRITE_COLLECTION_WORKSPACE_BILLING || 'workspace_billing';
   const webhookSecret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET || '';
 
   if (!endpoint || !projectId || !apiKey || !webhookSecret) {
@@ -13,11 +43,20 @@ export default async ({ req, res, log, error }) => {
     return res.json({ ok: false, error: 'misconfigured' }, 500);
   }
 
-  const rawBody = typeof req.bodyText === 'string'
-    ? req.bodyText
-    : typeof req.body === 'string'
-    ? req.body
-    : JSON.stringify(req.body || {});
+  // Strictly verify HMAC against the exact raw request bytes — never re-serialized JSON.
+  const rawBody =
+    typeof req.bodyRaw === 'string'
+      ? req.bodyRaw
+      : typeof req.bodyText === 'string'
+      ? req.bodyText
+      : typeof req.body === 'string'
+      ? req.body
+      : '';
+
+  if (!rawBody) {
+    error('Missing raw request body for webhook signature verification.');
+    return res.json({ ok: false, error: 'raw_body_required' }, 400);
+  }
 
   const signature = req.headers?.['x-signature'] || req.headers?.['X-Signature'] || '';
   if (!verifyLemonSqueezySignature(rawBody, signature, webhookSecret)) {
@@ -27,47 +66,128 @@ export default async ({ req, res, log, error }) => {
 
   let payload;
   try {
-    payload = typeof req.body === 'object' && req.body !== null ? req.body : JSON.parse(rawBody);
+    payload = JSON.parse(rawBody);
   } catch {
     return res.json({ ok: false, error: 'invalid_json' }, 400);
   }
 
   const variantMap = {};
+  const variantDurations = {};
   if (process.env.LEMONSQUEEZY_VARIANT_CLOUD_QUARTERLY) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_CLOUD_QUARTERLY] = 'cloud';
+    const id = process.env.LEMONSQUEEZY_VARIANT_CLOUD_QUARTERLY;
+    variantMap[id] = 'cloud';
+    variantDurations[id] = 90;
   }
   if (process.env.LEMONSQUEEZY_VARIANT_CLOUD_SEMIANNUAL) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_CLOUD_SEMIANNUAL] = 'cloud';
+    const id = process.env.LEMONSQUEEZY_VARIANT_CLOUD_SEMIANNUAL;
+    variantMap[id] = 'cloud';
+    variantDurations[id] = 180;
   }
   if (process.env.LEMONSQUEEZY_VARIANT_CLOUD_ANNUAL) {
-    variantMap[process.env.LEMONSQUEEZY_VARIANT_CLOUD_ANNUAL] = 'cloud';
+    const id = process.env.LEMONSQUEEZY_VARIANT_CLOUD_ANNUAL;
+    variantMap[id] = 'cloud';
+    variantDurations[id] = 365;
   }
   if (process.env.LEMONSQUEEZY_VARIANT_LOCAL_LIFETIME) {
     variantMap[process.env.LEMONSQUEEZY_VARIANT_LOCAL_LIFETIME] = 'lifetime';
   }
 
-  const parsed = parseBillingWebhookEvent(payload, variantMap);
+  const parsed = parseBillingWebhookEvent(payload, variantMap, variantDurations);
   if (!parsed) {
-    log('Ignored webhook event without actionable workspace_id.');
+    log('Ignored webhook event without actionable valid workspace_id.');
     return res.json({ ok: true, ignored: true }, 200);
   }
 
-  const updateRes = await fetch(
-    `${endpoint}/databases/${databaseId}/collections/${workspacesCol}/documents/${parsed.workspaceId}`,
-    {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Appwrite-Project': projectId,
-        'X-Appwrite-Key': apiKey,
-      },
-      body: JSON.stringify({ data: parsed.update }),
+  const safeWorkspaceId = encodeURIComponent(parsed.workspaceId);
+  const wsUrl = `${endpoint}/databases/${databaseId}/collections/${workspacesCol}/documents/${safeWorkspaceId}`;
+  const authCtx = { projectId, apiKey };
+
+  // Fetch existing workspace first to enforce cross-tenant subscription binding
+  const existingRes = await appwriteRequest(wsUrl, authCtx);
+  if (!existingRes.ok || !existingRes.data) {
+    error(`Workspace ${parsed.workspaceId} not found (${existingRes.status}).`);
+    return res.json({ ok: false, error: 'workspace_not_found' }, 404);
+  }
+
+  const existingWs = existingRes.data;
+  const bindingCheck = canApplyBillingUpdate(existingWs, parsed);
+  if (!bindingCheck.ok) {
+    error(`Rejected billing update for ${parsed.workspaceId}: ${bindingCheck.error}`);
+    return res.json({ ok: false, error: bindingCheck.error }, 409);
+  }
+
+  // Dual-write authoritative server-only workspace_billing record (non-fatal if collection not provisioned yet)
+  const billingData = {
+    workspaceId: parsed.workspaceId,
+    ownerId: String(existingWs.ownerId || ''),
+    teamId: String(existingWs.teamId || ''),
+    plan: parsed.update.plan ?? String(existingWs.plan || 'free'),
+    planStatus: parsed.update.planStatus,
+    trialEndsAt:
+      parsed.update.trialEndsAt !== undefined
+        ? parsed.update.trialEndsAt
+        : existingWs.trialEndsAt ?? null,
+    validUntil:
+      parsed.update.validUntil !== undefined
+        ? parsed.update.validUntil
+        : existingWs.validUntil ?? null,
+    subscriptionId:
+      parsed.update.subscriptionId !== undefined
+        ? parsed.update.subscriptionId
+        : existingWs.subscriptionId ?? null,
+    customerPortalUrl:
+      parsed.update.customerPortalUrl !== undefined
+        ? parsed.update.customerPortalUrl
+        : existingWs.customerPortalUrl ?? null,
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    const qWs = encodeURIComponent(queryParamEqual('workspaceId', parsed.workspaceId));
+    const listBilling = await appwriteRequest(
+      `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents?queries[]=${qWs}`,
+      authCtx
+    );
+    if (listBilling.ok) {
+      const existingBillingDoc = listBilling.data?.documents?.[0];
+      if (existingBillingDoc?.$id) {
+        await appwriteRequest(
+          `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents/${encodeURIComponent(existingBillingDoc.$id)}`,
+          { ...authCtx, method: 'PATCH', body: { data: billingData } }
+        );
+      } else {
+        const readPerms = [];
+        if (billingData.teamId) readPerms.push(`read("team:${billingData.teamId}")`);
+        if (billingData.ownerId) readPerms.push(`read("user:${billingData.ownerId}")`);
+        await appwriteRequest(
+          `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents`,
+          {
+            ...authCtx,
+            method: 'POST',
+            body: {
+              documentId: 'unique()',
+              data: billingData,
+              permissions: readPerms,
+            },
+          }
+        );
+      }
+    } else {
+      log(`workspace_billing dual-write skipped (${listBilling.status}).`);
     }
-  );
+  } catch (err) {
+    log(`workspace_billing dual-write warning: ${err instanceof Error ? err.message : err}`);
+  }
+
+  // Legacy mirror PATCH on workspaces for backward compatibility
+  const updateRes = await appwriteRequest(wsUrl, {
+    ...authCtx,
+    method: 'PATCH',
+    body: { data: parsed.update },
+  });
 
   if (!updateRes.ok) {
-    const errText = await updateRes.text();
-    error(`Failed updating workspace ${parsed.workspaceId}: ${errText}`);
+    error(`Failed updating workspace ${parsed.workspaceId}: ${updateRes.text}`);
     return res.json({ ok: false, error: 'workspace_update_failed' }, 500);
   }
 

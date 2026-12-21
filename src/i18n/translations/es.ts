@@ -940,4 +940,12 @@ export const es: Record<TranslationKey, string> = {
   demo_scenario_sheets_label: '2 planchas',
   toast_storage_quota: 'Límite de almacenamiento local alcanzado. Exporte una copia de seguridad y borre registros antiguos.',
   default_client_label: 'Cliente',
+  public_portal_submit_error: 'No se pudo registrar su decisión en el servidor. Compruebe la conexión e inténtelo de nuevo.',
+  public_portal_already_decided: 'Este presupuesto ya tiene una decisión registrada.',
+  error_boundary_reset_confirm: '¿Seguro que desea borrar todos los datos locales? Exporte primero una copia de emergencia.',
+  accounting_proxy_auth_required: 'Inicie sesión en su cuenta Cloud para utilizar el proxy seguro de contabilidad.',
+  pwa_release_v421_title: 'v4.2.1 — Refuerzo Crítico de Seguridad',
+  pwa_release_v421_item_ssrf: 'Protección SSRF reforzada (IPv6, DNS, redirecciones y autenticación obligatoria) en el puente de contabilidad.',
+  pwa_release_v421_item_billing: 'Aislamiento de facturación en servidor (workspace_billing), protección entre cuentas y retirada del simulador en producción.',
+  pwa_release_v421_item_isolation: 'Limpieza completa al cerrar sesión, copia de emergencia sin secretos, cabeceras CSP y dependencia Web Push incluida.',
 };

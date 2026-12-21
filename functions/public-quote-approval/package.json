@@ -3,5 +3,8 @@
   "version": "1.0.0",
   "description": "Appwrite Cloud Function serving public quotes and recording client approvals",
   "type": "module",
-  "main": "src/main.mjs"
+  "main": "src/main.mjs",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
 }

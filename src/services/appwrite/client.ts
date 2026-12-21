@@ -29,3 +29,14 @@ export function getAppwriteServices(): AppwriteServices | null {
 
   return cachedServices;
 }
+
+export async function createAppwriteJwt(): Promise<string | null> {
+  const services = getAppwriteServices();
+  if (!services) return null;
+  try {
+    const res = await services.account.createJWT();
+    return res?.jwt || null;
+  } catch {
+    return null;
+  }
+}

@@ -17,6 +17,39 @@ interface ErrorBoundaryState {
   errorMessage: string;
 }
 
+export const SAFE_EMERGENCY_BACKUP_KEYS: readonly string[] = [
+  'pcp_v1_materials',
+  'pcp_v1_logistics',
+  'pcp_v1_company',
+  'pcp_v1_quotes',
+  'pcp_v2_machines',
+  'pcp_v2_settings',
+  'pcp_v2_clients',
+  'pcp_v1_lang',
+  'pcp_v1_unit',
+  'pcp_v1_currency',
+  'pcp_v1_theme',
+];
+
+const SAFE_EMERGENCY_BACKUP_KEY_SET = new Set(SAFE_EMERGENCY_BACKUP_KEYS);
+
+export function buildSafeEmergencySnapshot(
+  storage: Pick<Storage, 'length' | 'key' | 'getItem'>
+): Record<string, unknown> {
+  const snapshot: Record<string, unknown> = {};
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (!key || !SAFE_EMERGENCY_BACKUP_KEY_SET.has(key)) continue;
+    const val = storage.getItem(key);
+    try {
+      snapshot[key] = val ? JSON.parse(val) : val;
+    } catch {
+      snapshot[key] = val;
+    }
+  }
+  return snapshot;
+}
+
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
@@ -44,17 +77,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   handleExportEmergencyBackup = () => {
     try {
-      const snapshot: Record<string, unknown> = {};
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        if (!key) continue;
-        const val = window.localStorage.getItem(key);
-        try {
-          snapshot[key] = val ? JSON.parse(val) : val;
-        } catch {
-          snapshot[key] = val;
-        }
-      }
+      const snapshot = buildSafeEmergencySnapshot(window.localStorage);
       const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -70,6 +93,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   };
 
   handleResetData = () => {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.confirm === 'function' &&
+      !window.confirm(this.props.t('error_boundary_reset_confirm'))
+    ) {
+      return;
+    }
     try {
       window.localStorage.clear();
     } catch {

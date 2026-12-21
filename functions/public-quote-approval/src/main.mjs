@@ -1,5 +1,72 @@
-import { applyDecisionToPublicQuote, validateDecisionPayload } from './handler.mjs';
+import {
+  applyDecisionToPublicQuote,
+  isSafePushEndpoint,
+  isValidPublicToken,
+  validateDecisionPayload,
+} from './handler.mjs';
 import { runSessionWatchdog } from './watchdog.mjs';
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://printcostpro-psi.vercel.app',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'tauri://localhost',
+  'https://localhost',
+];
+
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 30;
+const rateBuckets = new Map();
+
+function getHeader(req, name) {
+  const headers = req?.headers || {};
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) {
+      return Array.isArray(value) ? String(value[0] || '') : String(value || '');
+    }
+  }
+  return '';
+}
+
+function buildCorsHeaders(req) {
+  const raw = (process.env.ALLOWED_ORIGINS || '').trim();
+  const allowed = raw
+    ? raw.split(',').map((o) => o.trim()).filter(Boolean)
+    : DEFAULT_ALLOWED_ORIGINS;
+  const origin = getHeader(req, 'origin').trim();
+  const headers = {
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    Vary: 'Origin',
+  };
+  if (origin && allowed.includes(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+function checkRateLimit(req, method) {
+  const now = Date.now();
+  const forwarded = getHeader(req, 'x-forwarded-for').split(',')[0].trim();
+  const ip = forwarded || getHeader(req, 'x-real-ip').trim() || 'unknown';
+  const key = `${ip}:${method}`;
+  const bucket = rateBuckets.get(key);
+  if (!bucket || now - bucket.start > RATE_WINDOW_MS) {
+    if (rateBuckets.size > 5000) {
+      for (const [k, v] of rateBuckets.entries()) {
+        if (now - v.start > RATE_WINDOW_MS) rateBuckets.delete(k);
+      }
+    }
+    rateBuckets.set(key, { start: now, count: 1 });
+    return true;
+  }
+  if (bucket.count >= RATE_MAX_REQUESTS) {
+    return false;
+  }
+  bucket.count += 1;
+  return true;
+}
 
 async function appwriteFetch({ endpoint, projectId, apiKey }, path, method = 'GET', body) {
   const res = await fetch(`${endpoint}${path}`, {
@@ -80,6 +147,10 @@ async function sendWorkspaceWebPush({
     await Promise.all(
       subs.map(async (subDoc) => {
         if (!subDoc.endpoint || !subDoc.p256dh || !subDoc.auth) return;
+        if (!isSafePushEndpoint(subDoc.endpoint)) {
+          error?.(`Skipping unsafe Web Push endpoint for subscription ${subDoc.$id}`);
+          return;
+        }
         try {
           await webpush.sendNotification(
             {
@@ -125,12 +196,24 @@ export default async ({ req, res, log, error }) => {
     return runSessionWatchdog({ req, res, ctx, log, error });
   }
 
+  const corsHeaders = buildCorsHeaders(req);
   const method = String(req.method || 'GET').toUpperCase();
+
+  if (method === 'OPTIONS') {
+    return res.text('', 204, corsHeaders);
+  }
+
+  if (!checkRateLimit(req, method)) {
+    return res.json({ ok: false, error: 'rate_limited' }, 429, corsHeaders);
+  }
 
   if (method === 'GET') {
     const token = String(req.query?.token || '').trim();
     if (!token) {
-      return res.json({ ok: false, error: 'missing_token' }, 400);
+      return res.json({ ok: false, error: 'missing_token' }, 400, corsHeaders);
+    }
+    if (!isValidPublicToken(token)) {
+      return res.json({ ok: false, error: 'invalid_token' }, 400, corsHeaders);
     }
 
     const q = encodeURIComponent(queryParamEqual('token', token));
@@ -141,14 +224,14 @@ export default async ({ req, res, log, error }) => {
 
     const doc = listRes.data?.documents?.[0];
     if (!listRes.ok || !doc) {
-      return res.json({ ok: false, error: 'not_found' }, 404);
+      return res.json({ ok: false, error: 'not_found' }, 404, corsHeaders);
     }
 
     try {
       const quote = JSON.parse(doc.payloadJson);
-      return res.json({ ok: true, quote }, 200);
+      return res.json({ ok: true, quote }, 200, corsHeaders);
     } catch {
-      return res.json({ ok: false, error: 'corrupt_record' }, 500);
+      return res.json({ ok: false, error: 'corrupt_record' }, 500, corsHeaders);
     }
   }
 
@@ -158,13 +241,13 @@ export default async ({ req, res, log, error }) => {
       try {
         body = JSON.parse(req.body);
       } catch {
-        return res.json({ ok: false, error: 'invalid_json' }, 400);
+        return res.json({ ok: false, error: 'invalid_json' }, 400, corsHeaders);
       }
     }
 
     const validation = validateDecisionPayload(body);
     if (!validation.ok) {
-      return res.json({ ok: false, error: validation.error }, 400);
+      return res.json({ ok: false, error: validation.error }, 400, corsHeaders);
     }
 
     const { token, decision, approvedByName, clientComment } = validation.value;
@@ -176,14 +259,23 @@ export default async ({ req, res, log, error }) => {
 
     const doc = listRes.data?.documents?.[0];
     if (!listRes.ok || !doc) {
-      return res.json({ ok: false, error: 'not_found' }, 404);
+      return res.json({ ok: false, error: 'not_found' }, 404, corsHeaders);
+    }
+
+    // Fast indexed-field check to narrow concurrent decision TOCTOU window
+    if (doc.decision === 'approved' || doc.decision === 'rejected') {
+      return res.json(
+        { ok: false, error: 'already_decided', existingDecision: doc.decision },
+        409,
+        corsHeaders
+      );
     }
 
     let currentRecord;
     try {
       currentRecord = JSON.parse(doc.payloadJson);
     } catch {
-      return res.json({ ok: false, error: 'corrupt_record' }, 500);
+      return res.json({ ok: false, error: 'corrupt_record' }, 500, corsHeaders);
     }
 
     const applied = applyDecisionToPublicQuote(
@@ -192,7 +284,7 @@ export default async ({ req, res, log, error }) => {
       new Date().toISOString()
     );
     if (!applied.ok) {
-      return res.json(applied, 409);
+      return res.json(applied, 409, corsHeaders);
     }
 
     const { updatedPublicRecord, quoteStatus } = applied;
@@ -213,7 +305,7 @@ export default async ({ req, res, log, error }) => {
     );
 
     if (!patchPublic.ok) {
-      return res.json({ ok: false, error: 'update_failed' }, 500);
+      return res.json({ ok: false, error: 'update_failed' }, 500, corsHeaders);
     }
 
     // Also sync decision status back to the workspace quote document
@@ -271,8 +363,8 @@ export default async ({ req, res, log, error }) => {
       error,
     });
 
-    return res.json({ ok: true, quote: updatedPublicRecord }, 200);
+    return res.json({ ok: true, quote: updatedPublicRecord }, 200, corsHeaders);
   }
 
-  return res.json({ ok: false, error: 'method_not_allowed' }, 405);
+  return res.json({ ok: false, error: 'method_not_allowed' }, 405, corsHeaders);
 };

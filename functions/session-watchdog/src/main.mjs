@@ -31,17 +31,24 @@ async function sendAppsScriptAlert({ webhookUrl, secret, email }) {
   const res = await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    redirect: 'follow',
     body: JSON.stringify({
       secret: secret || '',
       to: email.to,
       subject: email.subject,
       body: email.body,
     }),
+    signal: AbortSignal.timeout(10000),
   });
   return { sent: res.ok, status: res.status };
 }
 
 export default async ({ req, res, log, error }) => {
+  const trigger = String(req?.headers?.['x-appwrite-trigger'] || '').toLowerCase();
+  if (trigger !== 'event' && trigger !== 'schedule') {
+    return res.json({ ok: false, error: 'forbidden_trigger' }, 403);
+  }
+
   const endpoint = (process.env.APPWRITE_ENDPOINT || '').replace(/\/+$/, '');
   const projectId = process.env.APPWRITE_PROJECT_ID || process.env.APPWRITE_FUNCTION_PROJECT_ID || '';
   const apiKey = process.env.APPWRITE_API_KEY || '';
@@ -71,15 +78,27 @@ export default async ({ req, res, log, error }) => {
     }
     users = [userRes.data];
   } else {
-    const listRes = await appwriteFetch(ctx, '/users?queries[]=' + encodeURIComponent(JSON.stringify({ method: 'limit', values: [100] })));
-    if (!listRes.ok) {
-      error(`Failed to list users: ${listRes.status}`);
-      return res.json({ ok: false, error: 'users_list_failed' }, 502);
+    let cursor = null;
+    for (let page = 0; page < 50; page += 1) {
+      const queries = [encodeURIComponent(JSON.stringify({ method: 'limit', values: [100] }))];
+      if (cursor) {
+        queries.push(encodeURIComponent(JSON.stringify({ method: 'cursorAfter', values: [cursor] })));
+      }
+      const listRes = await appwriteFetch(ctx, `/users?queries[]=${queries.join('&queries[]=')}`);
+      if (!listRes.ok) {
+        error(`Failed to list users: ${listRes.status}`);
+        return res.json({ ok: false, error: 'users_list_failed' }, 502);
+      }
+      const batch = Array.isArray(listRes.data?.users) ? listRes.data.users : [];
+      if (batch.length === 0) break;
+      users.push(...batch);
+      if (batch.length < 100) break;
+      cursor = batch[batch.length - 1]?.$id || null;
+      if (!cursor) break;
     }
-    users = Array.isArray(listRes.data?.users) ? listRes.data.users : [];
   }
 
-  const alerts = [];
+  let alertsTriggered = 0;
   for (const user of users) {
     if (!user?.$id) continue;
     const sessRes = await appwriteFetch(ctx, `/users/${encodeURIComponent(user.$id)}/sessions`);
@@ -93,20 +112,15 @@ export default async ({ req, res, log, error }) => {
 
     const email = formatAlertEmail({ user, analysis, maxSessions, alertTo });
     const delivery = await sendAppsScriptAlert({ webhookUrl, secret, email });
-    log(`Alert triggered for ${analysis.email} (${analysis.activeCount} sessions), sent=${delivery.sent}`);
-    alerts.push({
-      userId: analysis.userId,
-      email: analysis.email,
-      activeCount: analysis.activeCount,
-      distinctCountries: analysis.distinctCountries,
-      delivery,
-    });
+    log(`Alert triggered (${analysis.activeCount} active sessions), sent=${delivery.sent}`);
+    alertsTriggered += 1;
   }
 
+  // Never include PII (emails, userIds, IPs) in HTTP responses
   return res.json({
     ok: true,
+    mode: 'session-watchdog',
     checkedUsers: users.length,
-    alertsTriggered: alerts.length,
-    alerts,
+    alertsTriggered,
   });
 };

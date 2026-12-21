@@ -940,4 +940,12 @@ export const en: Record<TranslationKey, string> = {
   demo_scenario_sheets_label: '2 sheets',
   toast_storage_quota: 'Local storage limit reached. Export a backup and clear old records.',
   default_client_label: 'Client',
+  public_portal_submit_error: 'Could not save your decision on the server. Check your connection and try again.',
+  public_portal_already_decided: 'This quote already has a recorded decision.',
+  error_boundary_reset_confirm: 'Are you sure you want to wipe all local data? Export an emergency backup first.',
+  accounting_proxy_auth_required: 'Sign in to your Cloud account to use the secure accounting proxy.',
+  pwa_release_v421_title: 'v4.2.1 — Critical Security Hardening',
+  pwa_release_v421_item_ssrf: 'Hardened SSRF protection (IPv6, DNS, redirects, and required authentication) in Accounting Bridge.',
+  pwa_release_v421_item_billing: 'Server-only billing isolation (workspace_billing), cross-tenant guards, and production demo paywall enforcement.',
+  pwa_release_v421_item_isolation: 'Full logout data/secret clearing, secret-free emergency backup, CSP headers, and bundled Web Push dependency.',
 };

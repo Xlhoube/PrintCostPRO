@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildAccountingWebhookPayload,
   computeHmacSha256Hex,
   validateWebhookUrl,
 } from '@/services/accountingBridgeService';
 import {
+  assertAllowedTargetUrl,
   isAllowedTargetUrl,
+  MAX_PAYLOAD_BYTES,
   sanitizeCustomHeader,
   signPayloadHmacSha256,
   validateBridgeRequest,
@@ -130,7 +132,7 @@ describe('accountingBridgeService', () => {
 });
 
 describe('accounting-bridge Appwrite Function handler security', () => {
-  it('blocks SSRF targets and non-HTTPS URLs', () => {
+  it('blocks SSRF targets, IPv6-mapped IPv4 bypasses, DNS rebinding, and non-HTTPS URLs', async () => {
     expect(isAllowedTargetUrl('https://hook.eu2.make.com/xyz')).toBe(true);
     expect(isAllowedTargetUrl('https://n8n.example.com/webhook/abc')).toBe(true);
 
@@ -142,7 +144,29 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     expect(isAllowedTargetUrl('https://169.254.169.254/latest/meta-data')).toBe(false);
     expect(isAllowedTargetUrl('https://172.16.0.1/hook')).toBe(false);
     expect(isAllowedTargetUrl('https://[::1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[::ffff:127.0.0.1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[::ffff:169.254.169.254]/latest/meta-data')).toBe(false);
+    expect(isAllowedTargetUrl('https://[::ffff:10.0.0.1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[0:0:0:0:0:ffff:127.0.0.1]/hook')).toBe(false);
     expect(isAllowedTargetUrl('https://user:pass@example.com/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://example.com:22/hook')).toBe(false);
+
+    const lookupPrivate = vi.fn().mockResolvedValue([{ address: '169.254.169.254' }]);
+    expect(await assertAllowedTargetUrl('https://169.254.169.254.nip.io/hook', lookupPrivate)).toEqual({
+      ok: false,
+      error: 'disallowed_target_ip',
+    });
+
+    const lookupMapped = vi.fn().mockResolvedValue([{ address: '::ffff:10.0.0.5' }]);
+    expect(await assertAllowedTargetUrl('https://evil.example/hook', lookupMapped)).toEqual({
+      ok: false,
+      error: 'disallowed_target_ip',
+    });
+
+    const lookupPublic = vi.fn().mockResolvedValue([{ address: '93.184.216.34' }]);
+    expect(await assertAllowedTargetUrl('https://example.com/hook', lookupPublic)).toEqual({
+      ok: true,
+    });
   });
 
   it('sanitizes custom headers and rejects forbidden headers', () => {
@@ -152,11 +176,12 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     });
     expect(sanitizeCustomHeader('Host', 'evil.com')).toBeNull();
     expect(sanitizeCustomHeader('Content-Length', '10')).toBeNull();
+    expect(sanitizeCustomHeader('X-Appwrite-JWT', 'secret')).toBeNull();
     expect(sanitizeCustomHeader('X-Bad\r\nHeader', 'val')).toBeNull();
     expect(sanitizeCustomHeader('X-Test', 'val\nInject')).toBeNull();
   });
 
-  it('validates bridge request payloads', () => {
+  it('validates bridge request payloads including event name and payload size limit', () => {
     expect(validateBridgeRequest(null)).toEqual({ ok: false, error: 'invalid_body' });
     expect(
       validateBridgeRequest({ webhookUrl: 'https://127.0.0.1/x', payload: {} })
@@ -164,6 +189,19 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     expect(
       validateBridgeRequest({ webhookUrl: 'https://hook.eu2.make.com/x', payload: 'bad' })
     ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      validateBridgeRequest({
+        webhookUrl: 'https://hook.eu2.make.com/x',
+        payload: { ok: true },
+        event: 'bad\r\nheader',
+      })
+    ).toEqual({ ok: false, error: 'invalid_event' });
+    expect(
+      validateBridgeRequest({
+        webhookUrl: 'https://hook.eu2.make.com/x',
+        payload: { big: 'x'.repeat(MAX_PAYLOAD_BYTES + 10) },
+      })
+    ).toEqual({ ok: false, error: 'payload_too_large' });
 
     const okRes = validateBridgeRequest({
       webhookUrl: 'https://hook.eu2.make.com/x',
@@ -176,6 +214,78 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     if (okRes.ok) {
       expect(okRes.customHeader).toEqual({ name: 'X-API-Key', value: 'secret-token' });
       expect(okRes.signingSecret).toBe('mysecret');
+    }
+  });
+
+  it('enforces auth, blocks redirects, and omits responsePreview in main.mjs', async () => {
+    const modUrl = new URL('../../functions/accounting-bridge/src/main.mjs', import.meta.url).href;
+    const mod = (await import(/* @vite-ignore */ modUrl)) as {
+      default: (ctx: {
+        req: Record<string, unknown>;
+        res: {
+          json: (body: unknown, status?: number, headers?: Record<string, string>) => unknown;
+          text: (body: string, status?: number, headers?: Record<string, string>) => unknown;
+        };
+        log: (msg: string) => void;
+        error: (msg: string) => void;
+      }) => Promise<{ status: number; body: Record<string, unknown> }>;
+    };
+
+    const makeRes = () => ({
+      json: (body: unknown, status = 200) => ({ status, body }),
+      text: (body: string, status = 200) => ({ status, body }),
+    });
+
+    const unauth = await mod.default({
+      req: { method: 'POST', headers: {}, body: { webhookUrl: 'https://93.184.216.34/hook', payload: { a: 1 } } },
+      res: makeRes(),
+      log: () => {},
+      error: () => {},
+    });
+    expect(unauth.status).toBe(401);
+    expect(unauth.body.error).toBe('unauthorized');
+
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response('secret internal body', {
+          status: 302,
+          headers: { Location: 'http://169.254.169.254/latest/meta-data' },
+        })
+      ) as unknown as typeof fetch;
+
+      const redir = await mod.default({
+        req: {
+          method: 'POST',
+          headers: { 'x-appwrite-user-id': 'usr_ok' },
+          body: { webhookUrl: 'https://93.184.216.34/hook', payload: { a: 1 } },
+        },
+        res: makeRes(),
+        log: () => {},
+        error: () => {},
+      });
+      expect(redir.status).toBe(400);
+      expect(redir.body.error).toBe('redirects_not_allowed');
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response('SENSITIVE_UPSTREAM_BODY', { status: 200 })
+      ) as unknown as typeof fetch;
+
+      const ok = await mod.default({
+        req: {
+          method: 'POST',
+          headers: { 'x-appwrite-user-id': 'usr_ok' },
+          body: { webhookUrl: 'https://93.184.216.34/hook', payload: { a: 1 } },
+        },
+        res: makeRes(),
+        log: () => {},
+        error: () => {},
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toEqual({ ok: true, httpStatus: 200 });
+      expect('responsePreview' in ok.body).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
     }
   });
 });

@@ -11,6 +11,17 @@ export interface ParsedBillingWebhookResult {
   };
 }
 
+export type BillingUpdateCheckResult =
+  | { ok: true }
+  | { ok: false; error: 'workspace_not_found' | 'subscription_mismatch' | 'active_subscription_conflict' };
+
+export function isValidWorkspaceId(id: unknown): boolean;
+export function sanitizeHttpsUrl(rawUrl: unknown): string | null;
+export function canApplyBillingUpdate(
+  existingWorkspace: Record<string, unknown> | null | undefined,
+  parsed: ParsedBillingWebhookResult
+): BillingUpdateCheckResult;
+
 export function verifyLemonSqueezySignature(
   rawBody: string,
   signatureHeader: string,
@@ -19,5 +30,6 @@ export function verifyLemonSqueezySignature(
 
 export function parseBillingWebhookEvent(
   payload: unknown,
-  variantMap?: Record<string, 'lifetime' | 'cloud'>
+  variantMap?: Record<string, 'lifetime' | 'cloud'>,
+  variantDurations?: Record<string, number>
 ): ParsedBillingWebhookResult | null;

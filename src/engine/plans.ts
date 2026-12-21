@@ -188,6 +188,13 @@ export function resolveEntitlements(
     return getEntitlementsForTier('free', false, 0);
   }
 
+  if (workspace.planStatus === 'past_due') {
+    const validEndMs = workspace.validUntil ? Date.parse(workspace.validUntil) : NaN;
+    if (!Number.isFinite(validEndMs) || validEndMs <= nowMs) {
+      return getEntitlementsForTier('free', false, 0);
+    }
+  }
+
   if (workspace.planStatus === 'canceled') {
     const validEndMs = workspace.validUntil ? Date.parse(workspace.validUntil) : NaN;
     if (!Number.isFinite(validEndMs) || validEndMs <= nowMs) {
@@ -195,7 +202,15 @@ export function resolveEntitlements(
     }
   }
 
-  return getEntitlementsForTier(normalizePlanTier(workspace.plan), false, 0);
+  const normalizedPlan = normalizePlanTier(workspace.plan);
+  if (workspace.planStatus === 'active' && normalizedPlan === 'cloud' && workspace.validUntil) {
+    const validEndMs = Date.parse(workspace.validUntil);
+    if (Number.isFinite(validEndMs) && validEndMs <= nowMs) {
+      return getEntitlementsForTier('free', false, 0);
+    }
+  }
+
+  return getEntitlementsForTier(normalizedPlan, false, 0);
 }
 
 export function countQuotesInCurrentMonth(quotes: SavedQuote[], now: Date = new Date()): number {

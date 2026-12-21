@@ -1,3 +1,66 @@
+import net from 'node:net';
+
+const PUBLIC_TOKEN_RE = /^[a-zA-Z0-9_-]{6,64}$/;
+
+/**
+ * Validate public quote share token format.
+ * @param {unknown} token
+ * @returns {boolean}
+ */
+export function isValidPublicToken(token) {
+  return typeof token === 'string' && PUBLIC_TOKEN_RE.test(token.trim());
+}
+
+/**
+ * Validate Web Push subscription endpoint to prevent SSRF via stored endpoints.
+ * @param {unknown} rawUrl
+ * @returns {boolean}
+ */
+export function isSafePushEndpoint(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  if (parsed.username || parsed.password) return false;
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+  if (!host) return false;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.arpa')
+  ) {
+    return false;
+  }
+  const ipVer = net.isIP(host);
+  if (ipVer === 4) {
+    const [a, b] = host.split('.').map((n) => Number.parseInt(n, 10));
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+  } else if (ipVer === 6) {
+    if (
+      host === '::' ||
+      host === '::1' ||
+      /^fe[89ab]/.test(host) ||
+      /^f[cd]/.test(host) ||
+      host.includes('ffff:')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Validate incoming public quote approval/rejection payload.
  * @param {unknown} body
@@ -14,7 +77,7 @@ export function validateDecisionPayload(body) {
   const clientComment =
     typeof obj.clientComment === 'string' ? obj.clientComment.trim().slice(0, 500) : '';
 
-  if (!token || !/^[a-zA-Z0-9_-]{6,64}$/.test(token)) {
+  if (!isValidPublicToken(token)) {
     return { ok: false, error: 'invalid_token' };
   }
 

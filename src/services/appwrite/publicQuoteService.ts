@@ -105,14 +105,22 @@ export async function fetchPublicQuote(token: string): Promise<PublicQuoteRecord
   return loadLocalPublicQuote(cleanToken);
 }
 
+export type PublicQuoteDecisionResponse =
+  | { ok: true; quote: PublicQuoteRecord }
+  | {
+      ok: false;
+      error: 'already_decided' | 'not_found' | 'server_error' | 'network_error';
+      quote?: PublicQuoteRecord;
+    };
+
 export async function submitPublicQuoteDecision(
   token: string,
   decision: 'approved' | 'rejected',
   approvedByName: string,
   clientComment: string
-): Promise<PublicQuoteRecord | null> {
+): Promise<PublicQuoteDecisionResponse> {
   const cleanToken = token.trim();
-  if (!cleanToken) return null;
+  if (!cleanToken) return { ok: false, error: 'not_found' };
 
   if (APPWRITE_CONFIG.publicQuoteFunctionUrl) {
     try {
@@ -127,16 +135,37 @@ export async function submitPublicQuoteDecision(
         }),
       });
       if (res.ok) {
-        const json = (await res.json()) as { ok?: boolean; quote?: PublicQuoteRecord };
-        if (json.ok && json.quote) {
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          quote?: PublicQuoteRecord;
+        } | null;
+        if (json?.ok && json.quote) {
           saveLocalPublicQuote(json.quote);
-          return json.quote;
+          return { ok: true, quote: json.quote };
         }
+        return { ok: false, error: 'server_error' };
       }
+      if (res.status === 409) {
+        const latest = await fetchPublicQuote(cleanToken);
+        return {
+          ok: false,
+          error: 'already_decided',
+          quote: latest ?? undefined,
+        };
+      }
+      if (res.status === 404) {
+        return { ok: false, error: 'not_found' };
+      }
+      // Never fake a local approval when the authoritative server endpoint rejects or fails
+      return { ok: false, error: 'server_error' };
     } catch {
-      // Fall through to local update only if local demo quote exists
+      return { ok: false, error: 'network_error' };
     }
   }
 
-  return decideLocalPublicQuote(cleanToken, decision, approvedByName, clientComment);
+  // Strictly local demo mode (no remote function URL configured)
+  const localUpdated = decideLocalPublicQuote(cleanToken, decision, approvedByName, clientComment);
+  return localUpdated
+    ? { ok: true, quote: localUpdated }
+    : { ok: false, error: 'not_found' };
 }

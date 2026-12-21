@@ -1,5 +1,33 @@
 import crypto from 'node:crypto';
 
+const WORKSPACE_ID_RE = /^[a-zA-Z0-9_-]{1,36}$/;
+
+/**
+ * Verify a Lemon Squeezy custom_data.workspace_id before interpolating into Appwrite API URLs.
+ * @param {unknown} id
+ * @returns {boolean}
+ */
+export function isValidWorkspaceId(id) {
+  return typeof id === 'string' && WORKSPACE_ID_RE.test(id.trim());
+}
+
+/**
+ * Accept only valid HTTPS URLs for customer portal / receipt links.
+ * @param {unknown} rawUrl
+ * @returns {string | null}
+ */
+export function sanitizeHttpsUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Verify Lemon Squeezy X-Signature HMAC-SHA256 header using constant-time comparison.
  * @param {string} rawBody
@@ -39,7 +67,36 @@ function resolvePlanFromVariant(variantId, variantName, productName, variantMap)
   ) {
     return 'lifetime';
   }
-  return 'cloud';
+  if (
+    combined.includes('cloud') ||
+    combined.includes('pro') ||
+    combined.includes('quarterly') ||
+    combined.includes('trimestr') ||
+    combined.includes('semiannual') ||
+    combined.includes('semestr') ||
+    combined.includes('annual') ||
+    combined.includes('anual')
+  ) {
+    return 'cloud';
+  }
+  return 'unknown';
+}
+
+function resolveOrderDurationDays(variantId, variantName, productName, variantDurations) {
+  if (variantId && variantDurations && Number.isFinite(Number(variantDurations[variantId]))) {
+    return Math.max(1, Math.floor(Number(variantDurations[variantId])));
+  }
+  const combined = `${variantName || ''} ${productName || ''}`.toLowerCase();
+  if (combined.includes('quarterly') || combined.includes('trimestr')) {
+    return 90;
+  }
+  if (combined.includes('semiannual') || combined.includes('semestr')) {
+    return 180;
+  }
+  if (combined.includes('annual') || combined.includes('anual') || combined.includes('year')) {
+    return 365;
+  }
+  return 30;
 }
 
 function mapLemonSqueezyStatus(lsStatus) {
@@ -58,52 +115,101 @@ function mapLemonSqueezyStatus(lsStatus) {
     case 'expired':
       return 'expired';
     default:
-      return 'active';
+      return null;
   }
 }
 
 /**
+ * Guard against cross-tenant subscription hijacking / downgrade DoS.
+ * @param {any} existingWorkspace
+ * @param {any} parsed
+ */
+export function canApplyBillingUpdate(existingWorkspace, parsed) {
+  if (!existingWorkspace || typeof existingWorkspace !== 'object') {
+    return { ok: false, error: 'workspace_not_found' };
+  }
+
+  const existingSubId = existingWorkspace.subscriptionId
+    ? String(existingWorkspace.subscriptionId).trim()
+    : '';
+  const incomingSubId = parsed?.update?.subscriptionId
+    ? String(parsed.update.subscriptionId).trim()
+    : '';
+  const eventName = String(parsed?.eventName || '');
+
+  const lifecycleEvents = new Set([
+    'subscription_cancelled',
+    'subscription_expired',
+    'subscription_payment_failed',
+    'subscription_updated',
+    'subscription_resumed',
+    'subscription_unpaused',
+  ]);
+
+  if (lifecycleEvents.has(eventName)) {
+    if (existingSubId && incomingSubId && existingSubId !== incomingSubId) {
+      return { ok: false, error: 'subscription_mismatch' };
+    }
+  }
+
+  if (eventName === 'subscription_created' || eventName === 'order_created') {
+    const isCurrentlyActiveCloud =
+      existingWorkspace.plan === 'cloud' && existingWorkspace.planStatus === 'active';
+    if (isCurrentlyActiveCloud && existingSubId && incomingSubId && existingSubId !== incomingSubId) {
+      return { ok: false, error: 'active_subscription_conflict' };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
  * Parse a Lemon Squeezy webhook payload into a workspace update payload.
+ * Fails closed on invalid workspaceId, unknown variant, or unknown status.
  * @param {any} payload
  * @param {Record<string, 'lifetime' | 'cloud'>} variantMap
+ * @param {Record<string, number>} variantDurations
  */
-export function parseBillingWebhookEvent(payload, variantMap = {}) {
+export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurations = {}) {
   const eventName = payload?.meta?.event_name;
-  const workspaceId = payload?.meta?.custom_data?.workspace_id;
+  const rawWorkspaceId = payload?.meta?.custom_data?.workspace_id;
 
-  if (!eventName || !workspaceId) {
+  if (!eventName || typeof rawWorkspaceId !== 'string') {
+    return null;
+  }
+
+  const workspaceId = rawWorkspaceId.trim();
+  if (!isValidWorkspaceId(workspaceId)) {
     return null;
   }
 
   const attrs = payload?.data?.attributes || {};
   const variantId = String(attrs?.variant_id ?? attrs?.first_order_item?.variant_id ?? '');
-  const resolvedPlan = resolvePlanFromVariant(
-    variantId,
-    attrs?.variant_name,
-    attrs?.product_name || attrs?.first_order_item?.product_name,
-    variantMap
-  );
+  const variantName = attrs?.variant_name;
+  const productName = attrs?.product_name || attrs?.first_order_item?.product_name;
+  const resolvedPlan = resolvePlanFromVariant(variantId, variantName, productName, variantMap);
 
   if (eventName === 'order_created') {
     if (String(attrs?.status || '').toLowerCase() !== 'paid') {
       return null;
     }
     // Local Lifetime licenses run without Appwrite Cloud and are activated via License Keys
-    if (resolvedPlan === 'lifetime') {
+    if (resolvedPlan !== 'cloud') {
       return null;
     }
+    const durationDays = resolveOrderDurationDays(variantId, variantName, productName, variantDurations);
     const validUntil = new Date();
-    validUntil.setDate(validUntil.getDate() + 365);
+    validUntil.setDate(validUntil.getDate() + durationDays);
     return {
       eventName,
-      workspaceId: String(workspaceId),
+      workspaceId,
       update: {
         plan: 'cloud',
         planStatus: 'active',
         subscriptionId: String(payload?.data?.id ?? ''),
         validUntil: validUntil.toISOString(),
         trialEndsAt: null,
-        customerPortalUrl: attrs?.urls?.receipt ?? null,
+        customerPortalUrl: sanitizeHttpsUrl(attrs?.urls?.receipt),
       },
     };
   }
@@ -114,16 +220,23 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
     eventName === 'subscription_resumed' ||
     eventName === 'subscription_unpaused'
   ) {
+    if (resolvedPlan !== 'cloud') {
+      return null;
+    }
+    const mappedStatus = mapLemonSqueezyStatus(attrs?.status);
+    if (!mappedStatus) {
+      return null;
+    }
     return {
       eventName,
-      workspaceId: String(workspaceId),
+      workspaceId,
       update: {
         plan: 'cloud',
-        planStatus: mapLemonSqueezyStatus(attrs?.status),
+        planStatus: mappedStatus,
         subscriptionId: String(payload?.data?.id ?? ''),
         trialEndsAt: attrs?.trial_ends_at ?? null,
         validUntil: attrs?.ends_at ?? attrs?.renews_at ?? null,
-        customerPortalUrl: attrs?.urls?.customer_portal ?? null,
+        customerPortalUrl: sanitizeHttpsUrl(attrs?.urls?.customer_portal),
       },
     };
   }
@@ -131,13 +244,13 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
   if (eventName === 'subscription_cancelled') {
     return {
       eventName,
-      workspaceId: String(workspaceId),
+      workspaceId,
       update: {
         plan: 'cloud',
         planStatus: 'canceled',
         subscriptionId: String(payload?.data?.id ?? ''),
         validUntil: attrs?.ends_at ?? null,
-        customerPortalUrl: attrs?.urls?.customer_portal ?? null,
+        customerPortalUrl: sanitizeHttpsUrl(attrs?.urls?.customer_portal),
       },
     };
   }
@@ -145,7 +258,7 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
   if (eventName === 'subscription_expired') {
     return {
       eventName,
-      workspaceId: String(workspaceId),
+      workspaceId,
       update: {
         plan: 'free',
         planStatus: 'expired',
@@ -158,7 +271,7 @@ export function parseBillingWebhookEvent(payload, variantMap = {}) {
   if (eventName === 'subscription_payment_failed') {
     return {
       eventName,
-      workspaceId: String(workspaceId),
+      workspaceId,
       update: {
         planStatus: 'past_due',
         subscriptionId: String(payload?.data?.id ?? ''),

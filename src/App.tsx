@@ -76,6 +76,7 @@ import {
 } from '@/services/accountingBridgeService';
 import {
   clearAllQuotesInCloud,
+  clearWorkspaceCloudCaches,
   deleteClientInCloud,
   deleteQuoteInCloud,
   getOrCreateWorkspace,
@@ -171,7 +172,23 @@ const STORAGE_KEYS = {
   accountingLogs: ACCOUNTING_LOGS_STORAGE_KEY,
 };
 
+const ALLOW_DEMO_PLAN_SIMULATOR = Boolean(import.meta.env.DEV);
+
 function createLocalDemoWorkspace(plan: PlanTier): WorkspaceMeta {
+  if (!ALLOW_DEMO_PLAN_SIMULATOR) {
+    return {
+      id: 'local-demo-workspace',
+      name: 'Demo Local',
+      ownerId: 'local-user',
+      teamId: 'local-team',
+      plan: 'free',
+      planStatus: 'active',
+      trialEndsAt: null,
+      validUntil: null,
+      subscriptionId: null,
+      customerPortalUrl: null,
+    };
+  }
   const normalized = normalizePlanTier(plan);
   const trialEnd = new Date();
   trialEnd.setDate(trialEnd.getDate() + 14);
@@ -525,7 +542,7 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [demoSimulatedPlan, setDemoSimulatedPlan] = useLocalStorage<PlanTier>(
     STORAGE_KEYS.demoPlan,
-    'cloud',
+    'free',
     handleStorageError
   );
   const [localLicense, setLocalLicense] = useLocalStorage<LocalLicenseState | null>(
@@ -785,10 +802,49 @@ export const App: React.FC = () => {
 
   const handleLogout = async () => {
     await logout();
+    clearWorkspaceCloudCaches();
     setUser(null);
     setCloudWorkspace(null);
     setShowMigrateBanner(false);
     setSyncStatus('local');
+
+    // Clear workspace-scoped data and ERP secrets to prevent cross-account leakage on shared devices
+    const defaultSettings = createDefaultBusinessSettings();
+    setMaterials(createDefaultMaterials());
+    setLogistics(createDefaultLogistics());
+    setMachines(createDefaultMachines());
+    setBusinessSettings(defaultSettings);
+    setCompanyProfile(createDefaultCompanyProfile());
+    setClients(createDefaultClients());
+    setQuotes([]);
+    setAccountingBridgeConfig(DEFAULT_ACCOUNTING_BRIDGE_CONFIG);
+    setAccountingSyncLogs([]);
+    setDraft(createEmptyQuoteDraft(getNextQuoteNumber([]), unit, String(defaultSettings.defaultTaxRate)));
+
+    if (typeof window !== 'undefined') {
+      const sensitiveKeys = [
+        STORAGE_KEYS.quotes,
+        STORAGE_KEYS.clients,
+        STORAGE_KEYS.company,
+        STORAGE_KEYS.materials,
+        STORAGE_KEYS.logistics,
+        STORAGE_KEYS.machines,
+        STORAGE_KEYS.businessSettings,
+        STORAGE_KEYS.accountingBridge,
+        STORAGE_KEYS.accountingLogs,
+        'pcp_v4_notifications',
+        'pcp_v4_public_quotes',
+        'pcp_v4_support_tickets',
+      ];
+      for (const key of sensitiveKeys) {
+        try {
+          window.localStorage.removeItem(key);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     navigate('/');
   };
 
@@ -1579,7 +1635,9 @@ export const App: React.FC = () => {
         if (res.ok) {
           showToast(t('accounting_sync_success_toast', { quoteNumber: quote.quoteNumber }), 'success');
         } else {
-          showToast(t('accounting_sync_error_toast', { error: res.message }), 'error');
+          const errLabel =
+            res.message === 'auth_required' ? t('accounting_proxy_auth_required') : res.message;
+          showToast(t('accounting_sync_error_toast', { error: errLabel }), 'error');
         }
       } finally {
         setSyncingAccountingQuoteId(null);
@@ -2313,6 +2371,7 @@ export const App: React.FC = () => {
               userEmail={user?.email}
               userName={user?.name}
               isLocalDemo={!user}
+              allowDemoPlanSwitch={ALLOW_DEMO_PLAN_SIMULATOR}
               demoSimulatedPlan={normalizedDemoPlan}
               onChangeDemoPlan={setDemoSimulatedPlan}
               localLicense={localLicense}

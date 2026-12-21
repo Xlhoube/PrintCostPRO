@@ -34,6 +34,15 @@ import {
   createDefaultBusinessSettings,
   createDefaultCompanyProfile,
 } from '@/data/defaultCatalog';
+import { sanitizePublicLogoUrl } from '@/utils/publicQuote';
+
+const SAFE_ARTWORK_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
+
+function sanitizeArtworkDataUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return SAFE_ARTWORK_DATA_URL_RE.test(trimmed) ? trimmed : undefined;
+}
 
 interface LegacyMaterialBase {
   nome: string;
@@ -298,7 +307,7 @@ function normalizeCompanyProfile(raw: unknown): CompanyProfile {
     phone: typeof raw.phone === 'string' ? raw.phone : '',
     iban: typeof raw.iban === 'string' ? raw.iban : '',
     defaultTerms: typeof raw.defaultTerms === 'string' ? raw.defaultTerms : '',
-    logoDataUrl: typeof raw.logoDataUrl === 'string' ? raw.logoDataUrl : '',
+    logoDataUrl: typeof raw.logoDataUrl === 'string' ? sanitizePublicLogoUrl(raw.logoDataUrl) : '',
   };
 }
 
@@ -316,6 +325,7 @@ export function normalizeLineItem(raw: Partial<LineItemInput>): LineItemInput {
         : 'full_sheet',
     doubleSided: Boolean(raw.doubleSided),
     machineId: raw.machineId ?? '',
+    artworkDataUrl: sanitizeArtworkDataUrl(raw.artworkDataUrl),
     finishings: Array.isArray(raw.finishings) ? raw.finishings : [],
     extras: Array.isArray(raw.extras) && raw.extras.length > 0 ? raw.extras : base.extras,
   };

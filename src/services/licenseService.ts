@@ -102,7 +102,9 @@ export function needsLicenseRevalidation(
   if (!isLocalLicenseActive(license, now) || !license) return false;
   const lastMs = Date.parse(license.lastValidatedAt);
   if (!Number.isFinite(lastMs)) return true;
-  return now.getTime() - lastMs >= LICENSE_REVALIDATE_INTERVAL_MS;
+  const elapsedMs = now.getTime() - lastMs;
+  // Also trigger revalidation if lastValidatedAt is tampered into the future (>5m clock skew)
+  return elapsedMs >= LICENSE_REVALIDATE_INTERVAL_MS || elapsedMs < -5 * 60 * 1000;
 }
 
 export function maskLicenseKey(key: string): string {

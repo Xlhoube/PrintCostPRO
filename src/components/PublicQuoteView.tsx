@@ -109,21 +109,29 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
 
     setSubmitting(true);
     try {
-      const updated = await submitPublicQuoteDecision(
+      const result = await submitPublicQuoteDecision(
         token,
         decision,
         cleanName,
         clientComment.trim()
       );
-      if (updated) {
-        setRecord(updated);
-        onDecisionApplied?.(updated);
+      if (result.ok) {
+        setRecord(result.quote);
+        onDecisionApplied?.(result.quote);
         showToast(
           decision === 'approved'
             ? t('public_portal_approved_banner')
             : t('public_portal_rejected_banner'),
           decision === 'approved' ? 'success' : 'info'
         );
+      } else if (result.error === 'already_decided') {
+        if (result.quote) {
+          setRecord(result.quote);
+          onDecisionApplied?.(result.quote);
+        }
+        showToast(t('public_portal_already_decided'), 'info');
+      } else {
+        showToast(t('public_portal_submit_error'), 'error');
       }
     } finally {
       setSubmitting(false);

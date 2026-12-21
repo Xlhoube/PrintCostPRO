@@ -61,7 +61,7 @@ async function run() {
       collectionId: col.$id,
       name: col.name,
       documentSecurity: col.documentSecurity ?? true,
-      permissions: ['create("users")'],
+      permissions: Array.isArray(col.permissions) ? col.permissions : ['create("users")'],
       enabled: true,
     });
     console.log(

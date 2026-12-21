@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildPublicQuoteRecord,
   sanitizePublicLogoUrl,
 } from '@/utils/publicQuote';
 import {
   applyDecisionToPublicQuote,
+  isSafePushEndpoint,
+  isValidPublicToken,
   validateDecisionPayload,
 } from '../../functions/public-quote-approval/src/handler.mjs';
 import { calculateQuote, createDefaultLineItem, createEmptyQuoteDraft } from '@/engine/calculator';
@@ -131,6 +133,129 @@ describe('Public Quote Approval Portal & Cloud Function Handler', () => {
     expect(secondTry.ok).toBe(false);
     if (!secondTry.ok) {
       expect(secondTry.error).toBe('already_decided');
+    }
+  });
+
+  it('validates public tokens and push endpoints to block SSRF', () => {
+    expect(isValidPublicToken('q_validtoken123')).toBe(true);
+    expect(isValidPublicToken('ab')).toBe(false);
+    expect(isValidPublicToken('bad!token')).toBe(false);
+
+    expect(isSafePushEndpoint('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+    expect(isSafePushEndpoint('http://fcm.googleapis.com/fcm/send/abc')).toBe(false);
+    expect(isSafePushEndpoint('https://localhost/push')).toBe(false);
+    expect(isSafePushEndpoint('https://127.0.0.1/push')).toBe(false);
+    expect(isSafePushEndpoint('https://[::ffff:127.0.0.1]/push')).toBe(false);
+  });
+
+  it('never fakes local approval when remote publicQuoteFunctionUrl returns 409 or 500', async () => {
+    vi.resetModules();
+    const { APPWRITE_CONFIG } = await import('@/services/appwrite/config');
+    const originalUrl = APPWRITE_CONFIG.publicQuoteFunctionUrl;
+    const originalFetch = globalThis.fetch;
+
+    try {
+      APPWRITE_CONFIG.publicQuoteFunctionUrl = 'https://fn.example.com/public-quote';
+      const { submitPublicQuoteDecision } = await import('@/services/appwrite/publicQuoteService');
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error: 'already_decided' }), { status: 409 })
+      ).mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error: 'not_found' }), { status: 404 })
+      ) as unknown as typeof fetch;
+
+      const conflictRes = await submitPublicQuoteDecision('q_testtoken123', 'approved', 'Ana', '');
+      expect(conflictRes).toEqual({ ok: false, error: 'already_decided', quote: undefined });
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error: 'boom' }), { status: 500 })
+      ) as unknown as typeof fetch;
+
+      const errRes = await submitPublicQuoteDecision('q_testtoken123', 'approved', 'Ana', '');
+      expect(errRes).toEqual({ ok: false, error: 'server_error' });
+
+      globalThis.fetch = vi.fn().mockRejectedValueOnce(new Error('offline')) as unknown as typeof fetch;
+      const netRes = await submitPublicQuoteDecision('q_testtoken123', 'approved', 'Ana', '');
+      expect(netRes).toEqual({ ok: false, error: 'network_error' });
+    } finally {
+      APPWRITE_CONFIG.publicQuoteFunctionUrl = originalUrl;
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('restricts session-watchdog/main.mjs to event/schedule triggers and strips PII from response', async () => {
+    const modUrl = new URL('../../functions/session-watchdog/src/main.mjs', import.meta.url).href;
+    const mod = (await import(/* @vite-ignore */ modUrl)) as {
+      default: (ctx: {
+        req: Record<string, unknown>;
+        res: { json: (body: unknown, status?: number) => unknown };
+        log: (msg: string) => void;
+        error: (msg: string) => void;
+      }) => Promise<{ status: number; body: Record<string, unknown> }>;
+    };
+
+    const resHelper = { json: (body: unknown, status = 200) => ({ status, body }) };
+
+    const denied = await mod.default({
+      req: { headers: { 'x-appwrite-trigger': 'http' } },
+      res: resHelper,
+      log: () => {},
+      error: () => {},
+    });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error).toBe('forbidden_trigger');
+
+    const prevEndpoint = process.env.APPWRITE_ENDPOINT;
+    const prevProject = process.env.APPWRITE_PROJECT_ID;
+    const prevKey = process.env.APPWRITE_API_KEY;
+    const origFetch = globalThis.fetch;
+    try {
+      process.env.APPWRITE_ENDPOINT = 'https://appwrite.example.com/v1';
+      process.env.APPWRITE_PROJECT_ID = 'proj-test';
+      process.env.APPWRITE_API_KEY = 'key-test';
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ users: [{ $id: 'u1', email: 'secret@example.com', name: 'Test' }] }), {
+            status: 200,
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              sessions: [
+                { expire: '2099-01-01T00:00:00Z', ip: '1.1.1.1' },
+                { expire: '2099-01-01T00:00:00Z', ip: '2.2.2.2' },
+                { expire: '2099-01-01T00:00:00Z', ip: '3.3.3.3' },
+                { expire: '2099-01-01T00:00:00Z', ip: '4.4.4.4' },
+              ],
+            }),
+            { status: 200 }
+          )
+        ) as unknown as typeof fetch;
+
+      const ok = await mod.default({
+        req: { headers: { 'x-appwrite-trigger': 'schedule' } },
+        res: resHelper,
+        log: () => {},
+        error: () => {},
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toEqual({
+        ok: true,
+        mode: 'session-watchdog',
+        checkedUsers: 1,
+        alertsTriggered: 1,
+      });
+      const serialized = JSON.stringify(ok.body);
+      expect(serialized).not.toContain('secret@example.com');
+      expect(serialized).not.toContain('u1');
+      expect(serialized).not.toContain('1.1.1.1');
+    } finally {
+      process.env.APPWRITE_ENDPOINT = prevEndpoint;
+      process.env.APPWRITE_PROJECT_ID = prevProject;
+      process.env.APPWRITE_API_KEY = prevKey;
+      globalThis.fetch = origFetch;
     }
   });
 });

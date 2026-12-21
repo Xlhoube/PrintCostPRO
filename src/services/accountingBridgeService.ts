@@ -428,6 +428,7 @@ export async function dispatchAccountingWebhook(params: {
   config: AccountingBridgeConfig;
   payload: AccountingWebhookPayload;
   functionUrl?: string;
+  authJwt?: string | null;
 }): Promise<DispatchAccountingResult> {
   const { config, payload, functionUrl } = params;
   const webhookUrl = config.webhookUrl.trim();
@@ -440,9 +441,21 @@ export async function dispatchAccountingWebhook(params: {
 
   try {
     if (proxyUrl) {
+      let jwt = params.authJwt ?? null;
+      if (params.authJwt === undefined) {
+        const { createAppwriteJwt } = await import('@/services/appwrite/client');
+        jwt = await createAppwriteJwt();
+      }
+      if (!jwt) {
+        return { ok: false, message: 'auth_required' };
+      }
+
       const res = await fetch(proxyUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${jwt}`,
+        },
         body: JSON.stringify({
           webhookUrl,
           payload,
@@ -456,7 +469,6 @@ export async function dispatchAccountingWebhook(params: {
         ok?: boolean;
         httpStatus?: number;
         error?: string;
-        responsePreview?: string;
       } | null;
 
       if (res.ok && data?.ok) {

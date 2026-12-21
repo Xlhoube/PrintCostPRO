@@ -34,6 +34,28 @@
       ]
     },
     {
+      "$id": "workspace_billing",
+      "databaseId": "printcost_pro",
+      "name": "Workspace Billing (Server-Only)",
+      "documentSecurity": true,
+      "permissions": [],
+      "attributes": [
+        { "key": "workspaceId", "type": "string", "size": 64, "required": true },
+        { "key": "ownerId", "type": "string", "size": 64, "required": true },
+        { "key": "teamId", "type": "string", "size": 64, "required": true },
+        { "key": "plan", "type": "string", "size": 32, "required": true },
+        { "key": "planStatus", "type": "string", "size": 32, "required": true },
+        { "key": "trialEndsAt", "type": "string", "size": 64, "required": false },
+        { "key": "validUntil", "type": "string", "size": 64, "required": false },
+        { "key": "subscriptionId", "type": "string", "size": 128, "required": false },
+        { "key": "customerPortalUrl", "type": "string", "size": 512, "required": false },
+        { "key": "updatedAt", "type": "string", "size": 64, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_billing_ws", "type": "unique", "attributes": ["workspaceId"] }
+      ]
+    },
+    {
       "$id": "catalog_items",
       "databaseId": "printcost_pro",
       "name": "Catalog Items",

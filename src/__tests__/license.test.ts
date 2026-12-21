@@ -169,6 +169,13 @@ describe('Lemon Squeezy Local License Key Service', () => {
 
     expect(needsLicenseRevalidation(lic, new Date(t0.getTime() + LICENSE_REVALIDATE_INTERVAL_MS - 1000))).toBe(false);
     expect(needsLicenseRevalidation(lic, new Date(t0.getTime() + LICENSE_REVALIDATE_INTERVAL_MS + 1000))).toBe(true);
+    // Future-dated lastValidatedAt tampering must force revalidation
+    expect(
+      needsLicenseRevalidation(
+        { ...lic, lastValidatedAt: '2099-01-01T00:00:00.000Z' },
+        t0
+      )
+    ).toBe(true);
 
     expect(
       isLocalLicenseActive({ ...lic, expiresAt: '2026-11-01T00:00:00.000Z' }, t0)

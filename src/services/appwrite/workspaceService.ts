@@ -92,16 +92,81 @@ export interface CloudWorkspaceSnapshot {
   hasCatalogDocs: boolean;
 }
 
+interface WorkspaceBillingDoc extends Models.Document {
+  workspaceId: string;
+  ownerId: string;
+  teamId: string;
+  plan: string;
+  planStatus: string;
+  trialEndsAt: string | null;
+  validUntil: string | null;
+  subscriptionId: string | null;
+  customerPortalUrl: string | null;
+  updatedAt: string;
+}
+
 const catalogDocIds = new Map<string, string>(); // key: `${workspaceId}:${category}:${itemId}`
 const clientDocIds = new Map<string, string>(); // key: `${workspaceId}:${clientId}`
 const quoteDocIds = new Map<string, string>(); // key: `${workspaceId}:${quoteId}`
+
+export function clearWorkspaceCloudCaches(): void {
+  catalogDocIds.clear();
+  clientDocIds.clear();
+  quoteDocIds.clear();
+}
+
+function workspacePermissions(teamId: string, ownerId: string): string[] {
+  return [
+    Permission.read(Role.team(teamId)),
+    Permission.read(Role.user(ownerId)),
+    Permission.update(Role.team(teamId, 'owner')),
+    Permission.update(Role.team(teamId, 'admin')),
+    Permission.update(Role.user(ownerId)),
+    Permission.delete(Role.user(ownerId)),
+  ];
+}
 
 function teamPermissions(teamId: string): string[] {
   return [
     Permission.read(Role.team(teamId)),
     Permission.update(Role.team(teamId)),
-    Permission.delete(Role.team(teamId)),
+    Permission.delete(Role.team(teamId, 'owner')),
+    Permission.delete(Role.team(teamId, 'admin')),
   ];
+}
+
+async function fetchAuthoritativeBilling(
+  workspaceId: string
+): Promise<WorkspaceBillingDoc | null> {
+  const services = getAppwriteServices();
+  if (!services) return null;
+  try {
+    const res = await services.databases.listDocuments<WorkspaceBillingDoc>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      collectionId: APPWRITE_CONFIG.collections.workspaceBilling,
+      queries: [Query.equal('workspaceId', workspaceId), Query.limit(1)],
+    });
+    return res.documents[0] ?? null;
+  } catch {
+    // Graceful fallback when workspace_billing collection is not yet provisioned
+    return null;
+  }
+}
+
+function applyAuthoritativeBilling(
+  ws: WorkspaceMeta,
+  billing: WorkspaceBillingDoc | null
+): WorkspaceMeta {
+  if (!billing) return ws;
+  return {
+    ...ws,
+    plan: toPlanTier(billing.plan),
+    planStatus: toSubscriptionStatus(billing.planStatus),
+    trialEndsAt: billing.trialEndsAt ?? null,
+    validUntil: billing.validUntil ?? null,
+    subscriptionId: billing.subscriptionId ?? null,
+    customerPortalUrl: billing.customerPortalUrl ?? null,
+  };
 }
 
 function safeJsonParse<T>(raw: string | undefined | null, fallback: T): T {
@@ -159,7 +224,9 @@ export async function getOrCreateWorkspace(
   });
 
   if (existing.documents.length > 0) {
-    return { workspace: mapWorkspaceDoc(existing.documents[0]), isNew: false };
+    const ws = mapWorkspaceDoc(existing.documents[0]);
+    const billing = await fetchAuthoritativeBilling(ws.id);
+    return { workspace: applyAuthoritativeBilling(ws, billing), isNew: false };
   }
 
   // Create user's personal/studio Team first for multi-user access control
@@ -180,7 +247,7 @@ export async function getOrCreateWorkspace(
       name: teamName,
       ownerId: user.id,
       teamId: team.$id,
-      plan: 'cloud',
+      plan: 'free',
       planStatus: 'trialing',
       trialEndsAt: trialEnds.toISOString(),
       validUntil: null,
@@ -190,14 +257,7 @@ export async function getOrCreateWorkspace(
       businessSettingsJson: JSON.stringify(createDefaultBusinessSettings()),
       preferencesJson: JSON.stringify({ lang: 'pt', unit: 'cm', currency: 'EUR', theme: 'light' }),
     },
-    permissions: [
-      Permission.read(Role.team(team.$id)),
-      Permission.update(Role.team(team.$id)),
-      Permission.delete(Role.team(team.$id)),
-      Permission.read(Role.user(user.id)),
-      Permission.update(Role.user(user.id)),
-      Permission.delete(Role.user(user.id)),
-    ],
+    permissions: workspacePermissions(team.$id, user.id),
   });
 
   return { workspace: mapWorkspaceDoc(doc), isNew: true };
@@ -235,7 +295,8 @@ export async function loadWorkspaceSnapshot(workspaceId: string): Promise<CloudW
     }),
   ]);
 
-  const workspace = mapWorkspaceDoc(wsDoc);
+  const billingDoc = await fetchAuthoritativeBilling(workspaceId);
+  const workspace = applyAuthoritativeBilling(mapWorkspaceDoc(wsDoc), billingDoc);
   const companyProfile = safeJsonParse<CompanyProfile>(
     wsDoc.companyProfileJson,
     createDefaultCompanyProfile()

@@ -15,7 +15,7 @@ function doPost(e) {
     var payload = JSON.parse(e.postData.contents || '{}');
     var expectedSecret = PropertiesService.getScriptProperties().getProperty('WATCHDOG_SECRET');
 
-    if (expectedSecret && payload.secret !== expectedSecret) {
+    if (!expectedSecret || payload.secret !== expectedSecret) {
       return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'unauthorized' }))
         .setMimeType(ContentService.MimeType.JSON);
     }
@@ -62,6 +62,6 @@ Open your existing **`public-quote-approval`** function in Appwrite Cloud:
 | `WATCHDOG_MAX_SESSIONS` | `3` | No |
 | `WATCHDOG_ALERT_EMAIL` | `printcostpro.support@gmail.com` | No |
 | `GOOGLE_APPS_SCRIPT_WEBHOOK_URL` | Your `/exec` URL from Step 1 | **Yes** |
-| `GOOGLE_APPS_SCRIPT_SECRET` | Optional — same `WATCHDOG_SECRET` from Step 1 | **Yes** |
+| `GOOGLE_APPS_SCRIPT_SECRET` | **Required** — exact same `WATCHDOG_SECRET` from Step 1 (fail-closed) | **Yes** |
 
 *(If you upgrade Appwrite later and prefer a standalone function, `functions/session-watchdog/` is also available.)*

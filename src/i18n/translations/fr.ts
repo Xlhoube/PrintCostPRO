@@ -940,4 +940,12 @@ export const fr: Record<TranslationKey, string> = {
   demo_scenario_sheets_label: '2 panneaux',
   toast_storage_quota: 'Limite de stockage local atteinte. Exportez une sauvegarde et supprimez les anciens devis.',
   default_client_label: 'Client',
+  public_portal_submit_error: 'Impossible d\'enregistrer votre décision sur le serveur. Vérifiez votre connexion et réessayez.',
+  public_portal_already_decided: 'Ce devis a déjà fait l\'objet d\'une décision.',
+  error_boundary_reset_confirm: 'Voulez-vous vraiment effacer toutes les données locales ? Exportez d\'abord une sauvegarde d\'urgence.',
+  accounting_proxy_auth_required: 'Connectez-vous à votre compte Cloud pour utiliser le proxy comptable sécurisé.',
+  pwa_release_v421_title: 'v4.2.1 — Renforcement Critique de Sécurité',
+  pwa_release_v421_item_ssrf: 'Protection SSRF renforcée (IPv6, DNS, redirections et authentification obligatoire) dans la passerelle comptable.',
+  pwa_release_v421_item_billing: 'Facturation isolée côté serveur (workspace_billing), protections inter-locataires et retrait du simulateur en production.',
+  pwa_release_v421_item_isolation: 'Nettoyage complet à la déconnexion, sauvegarde d\'urgence sans secrets, en-têtes CSP et dépendance Web Push incluse.',
 };

@@ -966,6 +966,14 @@ export const pt = {
   demo_scenario_sheets_label: '2 chapas',
   toast_storage_quota: 'Limite de armazenamento local atingido. Exporte um backup e limpe registos antigos.',
   default_client_label: 'Cliente',
+  public_portal_submit_error: 'Não foi possível registar a sua decisão no servidor. Verifique a ligação e tente novamente.',
+  public_portal_already_decided: 'Este orçamento já recebeu uma decisão anteriormente.',
+  error_boundary_reset_confirm: 'Tem a certeza de que pretende apagar todos os dados locais? Exporte primeiro um backup de emergência.',
+  accounting_proxy_auth_required: 'Inicie sessão na sua conta Cloud para usar o proxy seguro de contabilidade.',
+  pwa_release_v421_title: 'v4.2.1 — Reforço Crítico de Segurança',
+  pwa_release_v421_item_ssrf: 'Protecção SSRF reforçada (IPv6, DNS, redirects e autenticação obrigatória) na Ponte de Contabilidade.',
+  pwa_release_v421_item_billing: 'Isolamento de facturação no servidor (workspace_billing), protecção cross-tenant e fim do simulador de planos em produção.',
+  pwa_release_v421_item_isolation: 'Limpeza completa de dados e segredos no logout, backup de emergência sem segredos, CSP e Web Push operacional.',
 } as const;
 
 export type TranslationKey = keyof typeof pt;

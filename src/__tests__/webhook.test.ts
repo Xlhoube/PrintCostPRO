@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  canApplyBillingUpdate,
+  isValidWorkspaceId,
   parseBillingWebhookEvent,
+  sanitizeHttpsUrl,
   verifyLemonSqueezySignature,
 } from '../../functions/billing-webhook/src/handler.mjs';
 
@@ -153,5 +156,85 @@ describe('Lemon Squeezy Billing Webhook Handler', () => {
         data: { id: 'sub-1', attributes: {} },
       })
     ).toBeNull();
+  });
+
+  it('guards against path injection, cross-tenant downgrades, fail-open mappings, and bad URLs', () => {
+    expect(isValidWorkspaceId('ws_123-abc')).toBe(true);
+    expect(isValidWorkspaceId('../quotes/1')).toBe(false);
+    expect(isValidWorkspaceId('ws/bad')).toBe(false);
+    expect(isValidWorkspaceId('ws with space')).toBe(false);
+    expect(
+      parseBillingWebhookEvent({
+        meta: { event_name: 'subscription_expired', custom_data: { workspace_id: '../quotes/1' } },
+        data: { id: 'sub-evil', attributes: {} },
+      })
+    ).toBeNull();
+
+    expect(sanitizeHttpsUrl('https://portal.lemonsqueezy.com/sub-1')).toBe(
+      'https://portal.lemonsqueezy.com/sub-1'
+    );
+    expect(sanitizeHttpsUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeHttpsUrl('http://insecure.example.com')).toBeNull();
+
+    // Fail closed on unknown variant & unknown status
+    expect(
+      parseBillingWebhookEvent({
+        meta: { event_name: 'subscription_created', custom_data: { workspace_id: 'ws-1' } },
+        data: { id: 'sub-1', attributes: { variant_name: 'Mystery Bundle', status: 'active' } },
+      })
+    ).toBeNull();
+    expect(
+      parseBillingWebhookEvent({
+        meta: { event_name: 'subscription_updated', custom_data: { workspace_id: 'ws-1' } },
+        data: { id: 'sub-1', attributes: { variant_name: 'Cloud Pro', status: 'weird_state' } },
+      })
+    ).toBeNull();
+
+    // Respect quarterly / semiannual / annual durations on order_created
+    const nowMs = Date.now();
+    const qOrder = parseBillingWebhookEvent(
+      {
+        meta: { event_name: 'order_created', custom_data: { workspace_id: 'ws-1' } },
+        data: {
+          id: 'ord-q',
+          attributes: { status: 'paid', first_order_item: { variant_id: 'vq', product_name: 'Cloud Pro' } },
+        },
+      },
+      { vq: 'cloud' },
+      { vq: 90 }
+    );
+    const qDays = Math.round((Date.parse(qOrder!.update.validUntil!) - nowMs) / 86_400_000);
+    expect(qDays).toBeGreaterThanOrEqual(89);
+    expect(qDays).toBeLessThanOrEqual(91);
+
+    // Cross-tenant subscription mismatch blocked
+    const existingWs = {
+      plan: 'cloud',
+      planStatus: 'active',
+      subscriptionId: 'sub-victim',
+    };
+    const forgedExpire = parseBillingWebhookEvent({
+      meta: { event_name: 'subscription_expired', custom_data: { workspace_id: 'ws-victim' } },
+      data: { id: 'sub-attacker', attributes: {} },
+    })!;
+    expect(canApplyBillingUpdate(existingWs, forgedExpire)).toEqual({
+      ok: false,
+      error: 'subscription_mismatch',
+    });
+
+    const forgedCreate = parseBillingWebhookEvent({
+      meta: { event_name: 'subscription_created', custom_data: { workspace_id: 'ws-victim' } },
+      data: { id: 'sub-attacker', attributes: { variant_name: 'Cloud Pro Annual', status: 'active' } },
+    })!;
+    expect(canApplyBillingUpdate(existingWs, forgedCreate)).toEqual({
+      ok: false,
+      error: 'active_subscription_conflict',
+    });
+
+    const legitimateExpire = parseBillingWebhookEvent({
+      meta: { event_name: 'subscription_expired', custom_data: { workspace_id: 'ws-victim' } },
+      data: { id: 'sub-victim', attributes: {} },
+    })!;
+    expect(canApplyBillingUpdate(existingWs, legitimateExpire)).toEqual({ ok: true });
   });
 });

@@ -41,6 +41,7 @@ interface BillingModalProps {
   userEmail?: string;
   userName?: string;
   isLocalDemo: boolean;
+  allowDemoPlanSwitch?: boolean;
   demoSimulatedPlan: PlanTier;
   onChangeDemoPlan: (plan: PlanTier) => void;
   localLicense: LocalLicenseState | null;
@@ -64,6 +65,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
   userEmail,
   userName,
   isLocalDemo,
+  allowDemoPlanSwitch = false,
   demoSimulatedPlan,
   onChangeDemoPlan,
   localLicense,
@@ -86,7 +88,18 @@ export const BillingModal: React.FC<BillingModalProps> = ({
   const cloudCycle = getCloudCyclePrice(pricing, cycle);
   const semiannualSavings = getCloudCyclePrice(pricing, 'semiannual').savingsPct;
   const annualSavings = getCloudCyclePrice(pricing, 'annual').savingsPct;
-  const portalUrl = workspace.customerPortalUrl || BILLING_CONFIG.customerPortalUrl;
+  const rawPortalUrl = workspace.customerPortalUrl || BILLING_CONFIG.customerPortalUrl;
+  let portalUrl = '';
+  if (rawPortalUrl) {
+    try {
+      const parsedPortal = new URL(rawPortalUrl.trim());
+      if (parsedPortal.protocol === 'https:') {
+        portalUrl = parsedPortal.toString();
+      }
+    } catch {
+      portalUrl = '';
+    }
+  }
 
   const planLabel = (tier: PlanTier) => {
     switch (tier) {
@@ -268,8 +281,8 @@ export const BillingModal: React.FC<BillingModalProps> = ({
             </div>
           </div>
 
-          {/* Local Demo Plan Simulator */}
-          {isLocalDemo && !hasActiveLocalLicense && (
+          {/* Local Demo Plan Simulator (development only) */}
+          {allowDemoPlanSwitch && isLocalDemo && !hasActiveLocalLicense && (
             <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
                 <Sparkles className="w-4 h-4 shrink-0" />

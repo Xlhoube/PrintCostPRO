@@ -1,6 +1,7 @@
 export interface ParsedBillingWebhookResult {
   eventName: string;
   workspaceId: string;
+  eventUpdatedAt?: string;
   update: {
     plan?: 'free' | 'lifetime' | 'cloud';
     planStatus: 'active' | 'trialing' | 'past_due' | 'canceled' | 'expired';
@@ -13,7 +14,14 @@ export interface ParsedBillingWebhookResult {
 
 export type BillingUpdateCheckResult =
   | { ok: true }
-  | { ok: false; error: 'workspace_not_found' | 'subscription_mismatch' | 'active_subscription_conflict' };
+  | {
+      ok: false;
+      error:
+        | 'workspace_not_found'
+        | 'subscription_mismatch'
+        | 'active_subscription_conflict'
+        | 'stale_event';
+    };
 
 export function isValidWorkspaceId(id: unknown): boolean;
 export function sanitizeHttpsUrl(rawUrl: unknown): string | null;

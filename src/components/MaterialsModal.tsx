@@ -18,6 +18,7 @@ import type { ToastType } from '@/hooks/useToast';
 import { createId, parseNum } from '@/engine/numbers';
 import { downloadSupplierCsvTemplate, parseSupplierCatalogCsv } from '@/utils/catalogImport';
 import { InfoBanner } from './HelpTip';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 interface MaterialsModalProps {
   isOpen: boolean;
@@ -111,6 +112,8 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState<FormState>(INITIAL_FORM_STATE);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (!isOpen) {
@@ -123,15 +126,6 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
     setEditingId(null);
     setFormState(INITIAL_FORM_STATE);
   }, [activeTab]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -353,6 +347,7 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-overlay)] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="materials-modal-title"
       onClick={onClose}
     >
       <input
@@ -363,11 +358,13 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
         className="hidden"
       />
       <div
-        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 bg-blue-500/5">
-          <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 id="materials-modal-title" className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
             <Package className="w-5 h-5 text-[var(--accent-primary)]" />
             <span>{t('materials_modal_title')}</span>
           </h2>

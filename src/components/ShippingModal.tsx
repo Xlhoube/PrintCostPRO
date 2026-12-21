@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { Pencil, Trash2, Truck, X } from 'lucide-react';
 import type { CurrencyCode, LogisticsCatalog, PackagingOption, ShippingOption, ShippingType } from '@/types';
 import type { TranslatorFn } from '@/i18n';
@@ -52,6 +53,8 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
   const [activeTab, setActiveTab] = useState<ShippingType>('shipping');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState<FormState>(INITIAL_FORM_STATE);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (!isOpen) {
@@ -64,15 +67,6 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
     setEditingId(null);
     setFormState(INITIAL_FORM_STATE);
   }, [activeTab]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -166,14 +160,17 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-overlay)] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="shipping-modal-title"
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-[var(--border-color)] flex items-center justify-between bg-blue-500/5">
-          <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 id="shipping-modal-title" className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
             <Truck className="w-5 h-5 text-[var(--accent-primary)]" />
             <span>{t('shipping_modal_title')}</span>
           </h2>

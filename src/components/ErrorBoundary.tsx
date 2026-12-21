@@ -50,6 +50,18 @@ export function buildSafeEmergencySnapshot(
   return snapshot;
 }
 
+export const LOCAL_LICENSE_STORAGE_KEY = 'pcp_v4_local_license';
+
+export function resetLocalStoragePreservingLicense(
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'clear'>
+): void {
+  const savedLicense = storage.getItem(LOCAL_LICENSE_STORAGE_KEY);
+  storage.clear();
+  if (savedLicense !== null) {
+    storage.setItem(LOCAL_LICENSE_STORAGE_KEY, savedLicense);
+  }
+}
+
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
@@ -101,7 +113,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       return;
     }
     try {
-      window.localStorage.clear();
+      resetLocalStoragePreservingLicense(window.localStorage);
     } catch {
       // ignore
     }

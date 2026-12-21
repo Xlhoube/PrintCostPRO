@@ -148,6 +148,11 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     expect(isAllowedTargetUrl('https://[::ffff:169.254.169.254]/latest/meta-data')).toBe(false);
     expect(isAllowedTargetUrl('https://[::ffff:10.0.0.1]/hook')).toBe(false);
     expect(isAllowedTargetUrl('https://[0:0:0:0:0:ffff:127.0.0.1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[::127.0.0.1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[::a9fe:a9fe]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[2001::1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://[ff02::1]/hook')).toBe(false);
+    expect(isAllowedTargetUrl('https://198.18.0.1/hook')).toBe(false);
     expect(isAllowedTargetUrl('https://user:pass@example.com/hook')).toBe(false);
     expect(isAllowedTargetUrl('https://example.com:22/hook')).toBe(false);
 
@@ -166,6 +171,8 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     const lookupPublic = vi.fn().mockResolvedValue([{ address: '93.184.216.34' }]);
     expect(await assertAllowedTargetUrl('https://example.com/hook', lookupPublic)).toEqual({
       ok: true,
+      resolvedAddress: '93.184.216.34',
+      resolvedFamily: 4,
     });
   });
 
@@ -217,10 +224,21 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     }
   });
 
-  it('enforces auth, blocks redirects, and omits responsePreview in main.mjs', async () => {
+  it('enforces auth, Windows Tauri CORS, DNS pinning, redirect blocking, rate limit, and omits responsePreview', async () => {
     const modUrl = new URL('../../functions/accounting-bridge/src/main.mjs', import.meta.url).href;
     const mod = (await import(/* @vite-ignore */ modUrl)) as {
-      default: (ctx: {
+      createAccountingBridgeHandler: (deps: {
+        lookupFn?: (host: string, opts: { all: true; verbatim: true }) => Promise<Array<{ address: string }>>;
+        sendRequest: (args: {
+          url: string;
+          resolvedAddress: string;
+          resolvedFamily: 4 | 6;
+          headers: Record<string, string>;
+          body: string;
+          timeoutMs: number;
+        }) => Promise<{ status: number }>;
+        rateBuckets?: Map<string, { start: number; count: number }>;
+      }) => (ctx: {
         req: Record<string, unknown>;
         res: {
           json: (body: unknown, status?: number, headers?: Record<string, string>) => unknown;
@@ -228,15 +246,19 @@ describe('accounting-bridge Appwrite Function handler security', () => {
         };
         log: (msg: string) => void;
         error: (msg: string) => void;
-      }) => Promise<{ status: number; body: Record<string, unknown> }>;
+      }) => Promise<{ status: number; body: Record<string, unknown>; headers?: Record<string, string> }>;
     };
 
     const makeRes = () => ({
-      json: (body: unknown, status = 200) => ({ status, body }),
-      text: (body: string, status = 200) => ({ status, body }),
+      json: (body: unknown, status = 200, headers?: Record<string, string>) => ({ status, body, headers }),
+      text: (body: string, status = 200, headers?: Record<string, string>) => ({ status, body, headers }),
     });
 
-    const unauth = await mod.default({
+    const sendRequest = vi.fn();
+    const lookupFn = vi.fn().mockResolvedValue([{ address: '93.184.216.34' }]);
+    const handler = mod.createAccountingBridgeHandler({ lookupFn, sendRequest });
+
+    const unauth = await handler({
       req: { method: 'POST', headers: {}, body: { webhookUrl: 'https://93.184.216.34/hook', payload: { a: 1 } } },
       res: makeRes(),
       log: () => {},
@@ -245,47 +267,70 @@ describe('accounting-bridge Appwrite Function handler security', () => {
     expect(unauth.status).toBe(401);
     expect(unauth.body.error).toBe('unauthorized');
 
-    const origFetch = globalThis.fetch;
-    try {
-      globalThis.fetch = vi.fn().mockResolvedValueOnce(
-        new Response('secret internal body', {
-          status: 302,
-          headers: { Location: 'http://169.254.169.254/latest/meta-data' },
-        })
-      ) as unknown as typeof fetch;
+    const badOrigin = await handler({
+      req: {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'x-appwrite-user-id': 'usr_ok' },
+        body: { webhookUrl: 'https://hook.example.com/in', payload: { a: 1 } },
+      },
+      res: makeRes(),
+      log: () => {},
+      error: () => {},
+    });
+    expect(badOrigin.status).toBe(403);
+    expect(badOrigin.body.error).toBe('origin_not_allowed');
 
-      const redir = await mod.default({
-        req: {
-          method: 'POST',
-          headers: { 'x-appwrite-user-id': 'usr_ok' },
-          body: { webhookUrl: 'https://93.184.216.34/hook', payload: { a: 1 } },
-        },
-        res: makeRes(),
-        log: () => {},
-        error: () => {},
-      });
-      expect(redir.status).toBe(400);
-      expect(redir.body.error).toBe('redirects_not_allowed');
+    sendRequest.mockResolvedValueOnce({ status: 302 });
+    const redir = await handler({
+      req: {
+        method: 'POST',
+        headers: { origin: 'http://tauri.localhost', 'x-appwrite-user-id': 'usr_ok' },
+        body: { webhookUrl: 'https://hook.example.com/in', payload: { a: 1 } },
+      },
+      res: makeRes(),
+      log: () => {},
+      error: () => {},
+    });
+    expect(redir.status).toBe(400);
+    expect(redir.body.error).toBe('redirects_not_allowed');
+    expect(redir.headers?.['Access-Control-Allow-Origin']).toBe('http://tauri.localhost');
+    expect(sendRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        resolvedAddress: '93.184.216.34',
+        resolvedFamily: 4,
+      })
+    );
 
-      globalThis.fetch = vi.fn().mockResolvedValueOnce(
-        new Response('SENSITIVE_UPSTREAM_BODY', { status: 200 })
-      ) as unknown as typeof fetch;
+    sendRequest.mockResolvedValueOnce({ status: 200 });
+    const ok = await handler({
+      req: {
+        method: 'POST',
+        headers: { origin: 'http://tauri.localhost', 'x-appwrite-user-id': 'usr_ok' },
+        body: { webhookUrl: 'https://hook.example.com/in', payload: { a: 1 } },
+      },
+      res: makeRes(),
+      log: () => {},
+      error: () => {},
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ ok: true, httpStatus: 200 });
+    expect('responsePreview' in ok.body).toBe(false);
 
-      const ok = await mod.default({
-        req: {
-          method: 'POST',
-          headers: { 'x-appwrite-user-id': 'usr_ok' },
-          body: { webhookUrl: 'https://93.184.216.34/hook', payload: { a: 1 } },
-        },
-        res: makeRes(),
-        log: () => {},
-        error: () => {},
-      });
-      expect(ok.status).toBe(200);
-      expect(ok.body).toEqual({ ok: true, httpStatus: 200 });
-      expect('responsePreview' in ok.body).toBe(false);
-    } finally {
-      globalThis.fetch = origFetch;
-    }
+    const rateBuckets = new Map<string, { start: number; count: number }>([
+      ['usr_limited', { start: Date.now(), count: 30 }],
+    ]);
+    const limitedHandler = mod.createAccountingBridgeHandler({ lookupFn, sendRequest, rateBuckets });
+    const limited = await limitedHandler({
+      req: {
+        method: 'POST',
+        headers: { 'x-appwrite-user-id': 'usr_limited' },
+        body: { webhookUrl: 'https://hook.example.com/in', payload: { a: 1 } },
+      },
+      res: makeRes(),
+      log: () => {},
+      error: () => {},
+    });
+    expect(limited.status).toBe(429);
+    expect(limited.body.error).toBe('rate_limited');
   });
 });

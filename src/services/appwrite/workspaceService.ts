@@ -165,38 +165,112 @@ function teamPermissions(teamId: string): string[] {
   ];
 }
 
+export const ACTIVE_WORKSPACE_STORAGE_KEY = 'pcp_v4_active_workspace_id';
+export const PENDING_TEAM_STORAGE_KEY = 'pcp_v4_pending_team_id';
+
+export type AuthoritativeBillingResult =
+  | { status: 'found'; doc: WorkspaceBillingDoc }
+  | { status: 'missing' }
+  | { status: 'unavailable' };
+
 async function fetchAuthoritativeBilling(
   workspaceId: string
-): Promise<WorkspaceBillingDoc | null> {
+): Promise<AuthoritativeBillingResult> {
   const services = getAppwriteServices();
-  if (!services) return null;
+  if (!services) return { status: 'unavailable' };
   try {
     const res = await services.databases.listDocuments<WorkspaceBillingDoc>({
       databaseId: APPWRITE_CONFIG.databaseId,
       collectionId: APPWRITE_CONFIG.collections.workspaceBilling,
       queries: [Query.equal('workspaceId', workspaceId), Query.limit(1)],
     });
-    return res.documents[0] ?? null;
-  } catch {
-    // Graceful fallback when workspace_billing collection is not yet provisioned
-    return null;
+    const doc = res.documents[0];
+    return doc ? { status: 'found', doc } : { status: 'missing' };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? Number((err as { code?: unknown }).code)
+        : 0;
+    const type =
+      typeof err === 'object' && err !== null && 'type' in err
+        ? String((err as { type?: unknown }).type)
+        : '';
+    if (code === 404 || type === 'collection_not_found') {
+      return { status: 'unavailable' };
+    }
+    return { status: 'missing' };
   }
 }
 
-function applyAuthoritativeBilling(
+export function resolveAuthoritativeWorkspaceBilling(
   ws: WorkspaceMeta,
-  billing: WorkspaceBillingDoc | null
+  wsCreatedAt: string | undefined,
+  billingResult: AuthoritativeBillingResult,
+  now: Date = new Date()
 ): WorkspaceMeta {
-  if (!billing) return ws;
-  return {
-    ...ws,
-    plan: toPlanTier(billing.plan),
-    planStatus: toSubscriptionStatus(billing.planStatus),
-    trialEndsAt: billing.trialEndsAt ?? null,
-    validUntil: billing.validUntil ?? null,
-    subscriptionId: billing.subscriptionId ?? null,
-    customerPortalUrl: billing.customerPortalUrl ?? null,
-  };
+  if (billingResult.status === 'found') {
+    const billing = billingResult.doc;
+    return {
+      ...ws,
+      plan: toPlanTier(billing.plan),
+      planStatus: toSubscriptionStatus(billing.planStatus),
+      trialEndsAt: billing.trialEndsAt ?? null,
+      validUntil: billing.validUntil ?? null,
+      subscriptionId: billing.subscriptionId ?? null,
+      customerPortalUrl: billing.customerPortalUrl ?? null,
+    };
+  }
+
+  const createdMs = wsCreatedAt ? Date.parse(wsCreatedAt) : Number.NaN;
+  const DAY_MS = 86_400_000;
+
+  if (billingResult.status === 'missing') {
+    // Never trust client-writable billing columns on `workspaces` when `workspace_billing` exists.
+    const anchorMs = Number.isFinite(createdMs) ? createdMs : now.getTime();
+    const trialEndMs = anchorMs + 14 * DAY_MS;
+    return {
+      ...ws,
+      plan: 'free',
+      planStatus: now.getTime() <= trialEndMs ? 'trialing' : 'expired',
+      trialEndsAt: new Date(trialEndMs).toISOString(),
+      validUntil: null,
+      subscriptionId: null,
+      customerPortalUrl: null,
+    };
+  }
+
+  // Legacy fallback only when workspace_billing collection is not yet provisioned (404).
+  if (ws.planStatus === 'trialing' && Number.isFinite(createdMs)) {
+    const maxTrialEndMs = createdMs + 15 * DAY_MS;
+    const currentTrialEndMs = ws.trialEndsAt ? Date.parse(ws.trialEndsAt) : Number.NaN;
+    if (!Number.isFinite(currentTrialEndMs) || currentTrialEndMs > maxTrialEndMs) {
+      return {
+        ...ws,
+        trialEndsAt: new Date(maxTrialEndMs).toISOString(),
+      };
+    }
+  }
+  return ws;
+}
+
+export function setActiveWorkspaceId(workspaceId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ACTIVE_WORKSPACE_STORAGE_KEY, workspaceId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function listUserWorkspaces(): Promise<WorkspaceMeta[]> {
+  const services = getAppwriteServices();
+  if (!services) return [];
+  const res = await services.databases.listDocuments<WorkspaceDoc>({
+    databaseId: APPWRITE_CONFIG.databaseId,
+    collectionId: APPWRITE_CONFIG.collections.workspaces,
+    queries: [Query.limit(25)],
+  });
+  return res.documents.map(mapWorkspaceDoc);
 }
 
 function safeJsonParse<T>(raw: string | undefined | null, fallback: T): T {
@@ -254,9 +328,40 @@ export async function getOrCreateWorkspace(
   });
 
   if (existing.documents.length > 0) {
-    const ws = mapWorkspaceDoc(existing.documents[0]);
+    let selectedDoc = existing.documents[0];
+    if (typeof window !== 'undefined') {
+      let pendingTeamId: string | null = null;
+      let savedWorkspaceId: string | null = null;
+      try {
+        pendingTeamId = window.sessionStorage.getItem(PENDING_TEAM_STORAGE_KEY);
+        savedWorkspaceId = window.localStorage.getItem(ACTIVE_WORKSPACE_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      const pendingMatch = pendingTeamId
+        ? existing.documents.find((d) => d.teamId === pendingTeamId)
+        : undefined;
+      if (pendingMatch) {
+        selectedDoc = pendingMatch;
+        setActiveWorkspaceId(pendingMatch.$id);
+        try {
+          window.sessionStorage.removeItem(PENDING_TEAM_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+      } else if (savedWorkspaceId) {
+        const savedMatch = existing.documents.find((d) => d.$id === savedWorkspaceId);
+        if (savedMatch) {
+          selectedDoc = savedMatch;
+        }
+      }
+    }
+    const ws = mapWorkspaceDoc(selectedDoc);
     const billing = await fetchAuthoritativeBilling(ws.id);
-    return { workspace: applyAuthoritativeBilling(ws, billing), isNew: false };
+    return {
+      workspace: resolveAuthoritativeWorkspaceBilling(ws, selectedDoc.$createdAt, billing),
+      isNew: false,
+    };
   }
 
   // Create user's personal/studio Team first for multi-user access control
@@ -328,8 +433,12 @@ export async function loadWorkspaceSnapshot(workspaceId: string): Promise<CloudW
     ),
   ]);
 
-  const billingDoc = await fetchAuthoritativeBilling(workspaceId);
-  const workspace = applyAuthoritativeBilling(mapWorkspaceDoc(wsDoc), billingDoc);
+  const billingResult = await fetchAuthoritativeBilling(workspaceId);
+  const workspace = resolveAuthoritativeWorkspaceBilling(
+    mapWorkspaceDoc(wsDoc),
+    wsDoc.$createdAt,
+    billingResult
+  );
   const companyProfile = safeJsonParse<CompanyProfile>(
     wsDoc.companyProfileJson,
     createDefaultCompanyProfile()
@@ -521,14 +630,33 @@ async function runSerializedCatalogSync(
     }
 
     if (existingDocId) {
-      await databases.updateDocument({
-        databaseId: dbId,
-        collectionId: colId,
-        documentId: existingDocId,
-        data: { payloadJson },
-      });
-      catalogPayloadHashes.set(key, payloadJson);
-    } else {
+      try {
+        await databases.updateDocument({
+          databaseId: dbId,
+          collectionId: colId,
+          documentId: existingDocId,
+          data: { payloadJson },
+        });
+        catalogPayloadHashes.set(key, payloadJson);
+        continue;
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? Number((err as { code?: unknown }).code)
+            : 0;
+        const type =
+          typeof err === 'object' && err !== null && 'type' in err
+            ? String((err as { type?: unknown }).type)
+            : '';
+        if (code !== 404 && type !== 'document_not_found') {
+          throw err;
+        }
+        // Self-heal if another teammate deleted the cached document
+        catalogDocIds.delete(key);
+        catalogPayloadHashes.delete(key);
+      }
+    }
+    {
       const created = await databases.createDocument<CatalogDoc>({
         databaseId: dbId,
         collectionId: colId,
@@ -694,10 +822,43 @@ export async function deleteQuoteInCloud(workspaceId: string, quoteId: string): 
 }
 
 export async function clearAllQuotesInCloud(workspaceId: string): Promise<void> {
-  const keys = Array.from(quoteDocIds.keys()).filter((k) => k.startsWith(`${workspaceId}:`));
-  for (const key of keys) {
-    const quoteId = key.slice(workspaceId.length + 1);
-    await deleteQuoteInCloud(workspaceId, quoteId);
+  const services = getAppwriteServices();
+  if (!services) return;
+  const dbId = APPWRITE_CONFIG.databaseId;
+  const colId = APPWRITE_CONFIG.collections.quotes;
+  const remoteQuotes = await listAllDocuments<QuoteDoc>(services.databases, dbId, colId, [
+    Query.equal('workspaceId', workspaceId),
+  ]);
+  for (const doc of remoteQuotes) {
+    try {
+      await services.databases.deleteDocument({
+        databaseId: dbId,
+        collectionId: colId,
+        documentId: doc.$id,
+      });
+    } catch {
+      // ignore missing doc
+    }
+  }
+  for (const key of Array.from(quoteDocIds.keys())) {
+    if (key.startsWith(`${workspaceId}:`)) {
+      quoteDocIds.delete(key);
+    }
+  }
+}
+
+export async function deleteLogoFromAppwriteStorage(fileId: string): Promise<void> {
+  const cleanId = fileId.trim();
+  if (!cleanId) return;
+  const services = getAppwriteServices();
+  if (!services) return;
+  try {
+    await services.storage.deleteFile({
+      bucketId: APPWRITE_CONFIG.buckets.companyLogos,
+      fileId: cleanId,
+    });
+  } catch {
+    // Best-effort cleanup of replaced/removed logo files
   }
 }
 

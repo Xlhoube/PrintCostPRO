@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import type { TranslatorFn } from '@/i18n';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -19,14 +20,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onCancel,
   t,
 }) => {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onCancel]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onCancel);
 
   if (!isOpen) return null;
 
@@ -35,10 +30,13 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[var(--modal-overlay)] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--glass-bg)] shadow-2xl p-6"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--glass-bg)] shadow-2xl p-6 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -52,7 +50,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             >
               <AlertTriangle className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-bold text-[var(--text-primary)]">
+            <h3 id="confirm-dialog-title" className="text-base font-bold text-[var(--text-primary)]">
               {t('confirm_title')}
             </h3>
           </div>

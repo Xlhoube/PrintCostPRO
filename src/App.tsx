@@ -78,6 +78,7 @@ import {
   clearAllQuotesInCloud,
   clearWorkspaceCloudCaches,
   deleteClientInCloud,
+  deleteLogoFromAppwriteStorage,
   deleteQuoteInCloud,
   getOrCreateWorkspace,
   loadWorkspaceSnapshot,
@@ -801,6 +802,9 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = async () => {
+    const prevWorkspaceId = cloudWorkspace?.id;
+    await pushNotifications.disablePush(prevWorkspaceId).catch(() => undefined);
+    pushNotifications.clearNotifications();
     await logout();
     clearWorkspaceCloudCaches();
     setUser(null);
@@ -833,8 +837,11 @@ export const App: React.FC = () => {
         STORAGE_KEYS.accountingBridge,
         STORAGE_KEYS.accountingLogs,
         'pcp_v4_notifications',
+        'pcp_v4_push_enabled',
         'pcp_v4_public_quotes',
         'pcp_v4_support_tickets',
+        'pcp_v4_active_workspace_id',
+        'pcp_v4_cloud_logo_file_id',
       ];
       for (const key of sensitiveKeys) {
         try {
@@ -1337,7 +1344,7 @@ export const App: React.FC = () => {
     const nextStatus: QuoteStatus =
       updated.decision === 'approved' ? 'approved' : updated.decision === 'rejected' ? 'rejected' : 'sent';
     const existing = quotesRef.current.find(
-      (q) => q.id === updated.quoteId || q.publicToken === updated.token
+      (q) => (updated.quoteId && q.id === updated.quoteId) || (updated.token && q.publicToken === updated.token)
     );
 
     if (existing) {
@@ -1354,7 +1361,7 @@ export const App: React.FC = () => {
 
       setQuotes((prev) => prev.map((q) => (q.id === existing.id ? syncedQuote : q)));
 
-      if (draft.id === updated.quoteId) {
+      if (draft.id === existing.id || (updated.quoteId && draft.id === updated.quoteId)) {
         setDraft((prev) => ({ ...prev, status: nextStatus }));
       }
 
@@ -1365,7 +1372,7 @@ export const App: React.FC = () => {
       if (isCloudSyncEnabled && cloudWorkspace) {
         void runCloudSync(() => upsertQuoteInCloud(cloudWorkspace.id, cloudWorkspace.teamId, syncedQuote));
       }
-    } else if (draft.id === updated.quoteId) {
+    } else if (updated.quoteId && draft.id === updated.quoteId) {
       setDraft((prev) => ({ ...prev, status: nextStatus }));
     }
   };
@@ -1383,7 +1390,7 @@ export const App: React.FC = () => {
         for (const rec of Object.values(parsed)) {
           if (!rec || (rec.decision !== 'approved' && rec.decision !== 'rejected')) continue;
           const match = currentQuotes.find(
-            (q) => q.id === rec.quoteId || (rec.token && q.publicToken === rec.token)
+            (q) => (rec.quoteId && q.id === rec.quoteId) || (rec.token && q.publicToken === rec.token)
           );
           if (!match) continue;
           if (match.status === rec.decision && match.approvedAt === rec.decidedAt) continue;
@@ -1495,6 +1502,7 @@ export const App: React.FC = () => {
       if (item.laminationId && !materials.laminacao.some((m) => m.id === item.laminationId)) return true;
       if (item.inkId && !materials.tinta.some((m) => m.id === item.inkId)) return true;
       if (item.machineId && !machines.some((m) => m.id === item.machineId)) return true;
+      if (item.cutterMachineId && !machines.some((m) => m.id === item.cutterMachineId)) return true;
       for (const fin of item.finishings ?? []) {
         if (fin.finishingId && !(materials.acabamentos ?? []).some((f) => f.id === fin.finishingId)) {
           return true;
@@ -1749,8 +1757,9 @@ export const App: React.FC = () => {
           setTheme(payload.preferences.theme);
         }
         if (isCloudSyncEnabled && cloudWorkspace) {
-          void runCloudSync(() =>
-            migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
+          void runCloudSync(async () => {
+            await clearAllQuotesInCloud(cloudWorkspace.id);
+            await migrateLocalDataToCloud(cloudWorkspace.id, cloudWorkspace.teamId, {
               companyProfile: payload.companyProfile,
               businessSettings: payload.businessSettings,
               preferences: payload.preferences,
@@ -1759,8 +1768,8 @@ export const App: React.FC = () => {
               machines: payload.machines,
               clients: payload.clients,
               quotes: payload.quotes,
-            })
-          );
+            });
+          });
         }
         const fresh = createEmptyQuoteDraft(
           getNextQuoteNumber(payload.quotes),
@@ -1898,7 +1907,7 @@ export const App: React.FC = () => {
           onOpenWhatsNew={() => setIsWhatsNewModalOpen(true)}
           t={t}
         />
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} closeLabel={t('close_label')} />
       </ErrorBoundary>
     );
   }
@@ -1929,7 +1938,7 @@ export const App: React.FC = () => {
             showToast={showToast}
           />
         </Suspense>
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} closeLabel={t('close_label')} />
       </ErrorBoundary>
     );
   }
@@ -1948,7 +1957,7 @@ export const App: React.FC = () => {
             navigate={navigate}
           />
         </Suspense>
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} closeLabel={t('close_label')} />
       </ErrorBoundary>
     );
   }
@@ -1969,7 +1978,7 @@ export const App: React.FC = () => {
             showToast={showToast}
           />
         </Suspense>
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} closeLabel={t('close_label')} />
       </ErrorBoundary>
     );
   }
@@ -2191,7 +2200,18 @@ export const App: React.FC = () => {
             </>
           )}
 
-          <Suspense fallback={<div className="py-12 text-center text-sm text-[var(--text-muted)]">...</div>}>
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-busy="true"
+                className="py-12 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]"
+              >
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>{t('loading_label')}</span>
+              </div>
+            }
+          >
             {activeTab === 'history' && (
               <HistoryTable
                 quotes={quotes}
@@ -2324,11 +2344,31 @@ export const App: React.FC = () => {
               isOpen={isCompanyModalOpen}
               onClose={() => setIsCompanyModalOpen(false)}
               profile={companyProfile}
-              onSave={setCompanyProfile}
+              onSave={(nextProfile) => {
+                setCompanyProfile(nextProfile);
+                if (!nextProfile.logoDataUrl && typeof window !== 'undefined') {
+                  const prevLogoId = window.localStorage.getItem('pcp_v4_cloud_logo_file_id');
+                  if (prevLogoId) {
+                    void deleteLogoFromAppwriteStorage(prevLogoId);
+                    window.localStorage.removeItem('pcp_v4_cloud_logo_file_id');
+                  }
+                }
+              }}
               onUploadLogoFile={
                 isCloudSyncEnabled && cloudWorkspace
                   ? async (file) => {
                       const uploaded = await uploadLogoToAppwriteStorage(file, cloudWorkspace.teamId);
+                      if (uploaded?.fileId && typeof window !== 'undefined') {
+                        const prevLogoId = window.localStorage.getItem('pcp_v4_cloud_logo_file_id');
+                        if (prevLogoId && prevLogoId !== uploaded.fileId) {
+                          void deleteLogoFromAppwriteStorage(prevLogoId);
+                        }
+                        try {
+                          window.localStorage.setItem('pcp_v4_cloud_logo_file_id', uploaded.fileId);
+                        } catch {
+                          // ignore
+                        }
+                      }
                       return uploaded?.viewUrl ?? null;
                     }
                   : undefined
@@ -2460,7 +2500,7 @@ export const App: React.FC = () => {
           t={t}
         />
 
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} closeLabel={t('close_label')} />
       </div>
     </ErrorBoundary>
   );

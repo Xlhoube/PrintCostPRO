@@ -2,6 +2,7 @@ import {
   applyDecisionToPublicQuote,
   isSafePushEndpoint,
   isValidPublicToken,
+  sanitizePublicQuoteForClient,
   validateDecisionPayload,
 } from './handler.mjs';
 import { runSessionWatchdog } from './watchdog.mjs';
@@ -11,12 +12,16 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
   'https://localhost',
 ];
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 30;
+const MAX_RATE_BUCKETS = 5000;
 const rateBuckets = new Map();
+const inFlightTokens = new Set();
 
 function getHeader(req, name) {
   const headers = req?.headers || {};
@@ -42,20 +47,33 @@ function buildCorsHeaders(req) {
   };
   if (origin && allowed.includes(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
+    return { headers, originAllowed: true };
   }
-  return headers;
+  if (!origin) {
+    return { headers, originAllowed: true };
+  }
+  return { headers, originAllowed: false };
 }
 
 function checkRateLimit(req, method) {
   const now = Date.now();
-  const forwarded = getHeader(req, 'x-forwarded-for').split(',')[0].trim();
-  const ip = forwarded || getHeader(req, 'x-real-ip').trim() || 'unknown';
+  const realIp = getHeader(req, 'x-real-ip').trim() || getHeader(req, 'cf-connecting-ip').trim();
+  const forwardedParts = getHeader(req, 'x-forwarded-for')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const ip = realIp || forwardedParts[forwardedParts.length - 1] || 'unknown';
   const key = `${ip}:${method}`;
   const bucket = rateBuckets.get(key);
   if (!bucket || now - bucket.start > RATE_WINDOW_MS) {
-    if (rateBuckets.size > 5000) {
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
       for (const [k, v] of rateBuckets.entries()) {
         if (now - v.start > RATE_WINDOW_MS) rateBuckets.delete(k);
+      }
+      while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+        const oldestKey = rateBuckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        rateBuckets.delete(oldestKey);
       }
     }
     rateBuckets.set(key, { start: now, count: 1 });
@@ -77,6 +95,7 @@ async function appwriteFetch({ endpoint, projectId, apiKey }, path, method = 'GE
       'X-Appwrite-Key': apiKey,
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10000),
   });
 
   const text = await res.text();
@@ -93,9 +112,50 @@ function queryParamEqual(attribute, value) {
   return JSON.stringify({ method: 'equal', attribute, values: [value] });
 }
 
+async function fetchWorkspaceMemberIds({ ctx, databaseId, workspacesCol, workspaceId }) {
+  const allowedUserIds = new Set();
+  const wsRes = await appwriteFetch(
+    ctx,
+    `/databases/${databaseId}/collections/${workspacesCol}/documents/${encodeURIComponent(workspaceId)}`
+  );
+  if (!wsRes.ok || !wsRes.data) return allowedUserIds;
+
+  if (wsRes.data.ownerId) {
+    allowedUserIds.add(String(wsRes.data.ownerId));
+  }
+
+  const teamId = wsRes.data.teamId ? String(wsRes.data.teamId).trim() : '';
+  if (teamId) {
+    let cursor = null;
+    for (let page = 0; page < 10; page += 1) {
+      const queries = [encodeURIComponent(JSON.stringify({ method: 'limit', values: [100] }))];
+      if (cursor) {
+        queries.push(encodeURIComponent(JSON.stringify({ method: 'cursorAfter', values: [cursor] })));
+      }
+      const memRes = await appwriteFetch(
+        ctx,
+        `/teams/${encodeURIComponent(teamId)}/memberships?queries[]=${queries.join('&queries[]=')}`
+      );
+      if (!memRes.ok) break;
+      const batch = Array.isArray(memRes.data?.memberships) ? memRes.data.memberships : [];
+      for (const m of batch) {
+        if (m && m.confirm && m.userId) {
+          allowedUserIds.add(String(m.userId));
+        }
+      }
+      if (batch.length < 100) break;
+      cursor = batch[batch.length - 1]?.$id || null;
+      if (!cursor) break;
+    }
+  }
+
+  return allowedUserIds;
+}
+
 async function sendWorkspaceWebPush({
   ctx,
   databaseId,
+  workspacesCol,
   pushCol,
   workspaceId,
   quoteId,
@@ -121,13 +181,38 @@ async function sendWorkspaceWebPush({
   }
 
   try {
-    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-    const qWs = encodeURIComponent(queryParamEqual('workspaceId', workspaceId));
-    const subsRes = await appwriteFetch(
+    const allowedUserIds = await fetchWorkspaceMemberIds({
       ctx,
-      `/databases/${databaseId}/collections/${pushCol}/documents?queries[]=${qWs}`
-    );
-    const subs = Array.isArray(subsRes.data?.documents) ? subsRes.data.documents : [];
+      databaseId,
+      workspacesCol,
+      workspaceId,
+    });
+    if (allowedUserIds.size === 0) {
+      return;
+    }
+
+    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    const subs = [];
+    let cursor = null;
+    for (let page = 0; page < 10; page += 1) {
+      const queries = [
+        encodeURIComponent(queryParamEqual('workspaceId', workspaceId)),
+        encodeURIComponent(JSON.stringify({ method: 'limit', values: [100] })),
+      ];
+      if (cursor) {
+        queries.push(encodeURIComponent(JSON.stringify({ method: 'cursorAfter', values: [cursor] })));
+      }
+      const subsRes = await appwriteFetch(
+        ctx,
+        `/databases/${databaseId}/collections/${pushCol}/documents?queries[]=${queries.join('&queries[]=')}`
+      );
+      if (!subsRes.ok) break;
+      const batch = Array.isArray(subsRes.data?.documents) ? subsRes.data.documents : [];
+      subs.push(...batch);
+      if (batch.length < 100) break;
+      cursor = batch[batch.length - 1]?.$id || null;
+      if (!cursor) break;
+    }
     if (subs.length === 0) return;
 
     const title =
@@ -147,6 +232,10 @@ async function sendWorkspaceWebPush({
     await Promise.all(
       subs.map(async (subDoc) => {
         if (!subDoc.endpoint || !subDoc.p256dh || !subDoc.auth) return;
+        if (!subDoc.userId || !allowedUserIds.has(String(subDoc.userId))) {
+          error?.(`Skipping unauthorized Web Push subscriber for subscription ${subDoc.$id}`);
+          return;
+        }
         if (!isSafePushEndpoint(subDoc.endpoint)) {
           error?.(`Skipping unsafe Web Push endpoint for subscription ${subDoc.$id}`);
           return;
@@ -164,7 +253,7 @@ async function sendWorkspaceWebPush({
           if (statusCode === 404 || statusCode === 410) {
             await appwriteFetch(
               ctx,
-              `/databases/${databaseId}/collections/${pushCol}/documents/${subDoc.$id}`,
+              `/databases/${databaseId}/collections/${pushCol}/documents/${encodeURIComponent(subDoc.$id)}`,
               'DELETE'
             ).catch(() => undefined);
           }
@@ -181,6 +270,7 @@ export default async ({ req, res, log, error }) => {
   const projectId = process.env.APPWRITE_PROJECT_ID || process.env.APPWRITE_FUNCTION_PROJECT_ID || '';
   const apiKey = process.env.APPWRITE_API_KEY || '';
   const databaseId = process.env.APPWRITE_DATABASE_ID || 'printcost_pro';
+  const workspacesCol = process.env.APPWRITE_COLLECTION_WORKSPACES || 'workspaces';
   const publicQuotesCol = process.env.APPWRITE_COLLECTION_PUBLIC_QUOTES || 'public_quotes';
   const quotesCol = process.env.APPWRITE_COLLECTION_QUOTES || 'quotes';
   const pushCol = process.env.APPWRITE_COLLECTION_PUSH_SUBSCRIPTIONS || 'push_subscriptions';
@@ -196,7 +286,7 @@ export default async ({ req, res, log, error }) => {
     return runSessionWatchdog({ req, res, ctx, log, error });
   }
 
-  const corsHeaders = buildCorsHeaders(req);
+  const { headers: corsHeaders, originAllowed } = buildCorsHeaders(req);
   const method = String(req.method || 'GET').toUpperCase();
 
   if (method === 'OPTIONS') {
@@ -229,13 +319,17 @@ export default async ({ req, res, log, error }) => {
 
     try {
       const quote = JSON.parse(doc.payloadJson);
-      return res.json({ ok: true, quote }, 200, corsHeaders);
+      return res.json({ ok: true, quote: sanitizePublicQuoteForClient(quote) }, 200, corsHeaders);
     } catch {
       return res.json({ ok: false, error: 'corrupt_record' }, 500, corsHeaders);
     }
   }
 
   if (method === 'POST') {
+    if (!originAllowed) {
+      return res.json({ ok: false, error: 'origin_not_allowed' }, 403, corsHeaders);
+    }
+
     let body = req.body;
     if (typeof req.body === 'string') {
       try {
@@ -251,119 +345,135 @@ export default async ({ req, res, log, error }) => {
     }
 
     const { token, decision, approvedByName, clientComment } = validation.value;
-    const qToken = encodeURIComponent(queryParamEqual('token', token));
-    const listRes = await appwriteFetch(
-      ctx,
-      `/databases/${databaseId}/collections/${publicQuotesCol}/documents?queries[]=${qToken}`
-    );
-
-    const doc = listRes.data?.documents?.[0];
-    if (!listRes.ok || !doc) {
-      return res.json({ ok: false, error: 'not_found' }, 404, corsHeaders);
+    if (inFlightTokens.has(token)) {
+      return res.json({ ok: false, error: 'already_decided' }, 409, corsHeaders);
     }
 
-    // Fast indexed-field check to narrow concurrent decision TOCTOU window
-    if (doc.decision === 'approved' || doc.decision === 'rejected') {
+    inFlightTokens.add(token);
+    try {
+      const qToken = encodeURIComponent(queryParamEqual('token', token));
+      const listRes = await appwriteFetch(
+        ctx,
+        `/databases/${databaseId}/collections/${publicQuotesCol}/documents?queries[]=${qToken}`
+      );
+
+      const doc = listRes.data?.documents?.[0];
+      if (!listRes.ok || !doc) {
+        return res.json({ ok: false, error: 'not_found' }, 404, corsHeaders);
+      }
+
+      // Fast indexed-field check to narrow concurrent decision TOCTOU window
+      if (doc.decision === 'approved' || doc.decision === 'rejected') {
+        return res.json(
+          { ok: false, error: 'already_decided', existingDecision: doc.decision },
+          409,
+          corsHeaders
+        );
+      }
+
+      let currentRecord;
+      try {
+        currentRecord = JSON.parse(doc.payloadJson);
+      } catch {
+        return res.json({ ok: false, error: 'corrupt_record' }, 500, corsHeaders);
+      }
+
+      const applied = applyDecisionToPublicQuote(
+        currentRecord,
+        { decision, approvedByName, clientComment },
+        new Date().toISOString()
+      );
+      if (!applied.ok) {
+        return res.json(applied, 409, corsHeaders);
+      }
+
+      const { updatedPublicRecord, quoteStatus } = applied;
+      const targetWorkspaceId = updatedPublicRecord.workspaceId || doc.workspaceId;
+      const targetQuoteId = updatedPublicRecord.quoteId || doc.quoteId;
+
+      const patchPublic = await appwriteFetch(
+        ctx,
+        `/databases/${databaseId}/collections/${publicQuotesCol}/documents/${encodeURIComponent(doc.$id)}`,
+        'PATCH',
+        {
+          data: {
+            decision: updatedPublicRecord.decision,
+            decidedAt: updatedPublicRecord.decidedAt,
+            approvedByName: updatedPublicRecord.approvedByName,
+            clientComment: updatedPublicRecord.clientComment,
+            payloadJson: JSON.stringify(updatedPublicRecord),
+          },
+        }
+      );
+
+      if (!patchPublic.ok) {
+        return res.json({ ok: false, error: 'update_failed' }, 500, corsHeaders);
+      }
+
+      // Also sync decision status back to the workspace quote document
+      const qWs = encodeURIComponent(queryParamEqual('workspaceId', targetWorkspaceId));
+      const qId = encodeURIComponent(queryParamEqual('quoteId', targetQuoteId));
+      const quoteList = await appwriteFetch(
+        ctx,
+        `/databases/${databaseId}/collections/${quotesCol}/documents?queries[]=${qWs}&queries[]=${qId}`
+      );
+
+      const quoteDoc = quoteList.data?.documents?.[0];
+      if (quoteList.ok && quoteDoc) {
+        try {
+          const parsedQuote = JSON.parse(quoteDoc.payloadJson);
+          const nowIso = updatedPublicRecord.decidedAt;
+          const updatedSavedQuote = {
+            ...parsedQuote,
+            status: quoteStatus,
+            updatedAt: nowIso,
+            publicToken: token,
+            approvedAt: nowIso,
+            approvedByName,
+            clientComment: updatedPublicRecord.clientComment ?? null,
+            draft: {
+              ...parsedQuote.draft,
+              status: quoteStatus,
+            },
+          };
+          await appwriteFetch(
+            ctx,
+            `/databases/${databaseId}/collections/${quotesCol}/documents/${encodeURIComponent(quoteDoc.$id)}`,
+            'PATCH',
+            {
+              data: {
+                status: quoteStatus,
+                updatedAt: nowIso,
+                payloadJson: JSON.stringify(updatedSavedQuote),
+              },
+            }
+          );
+        } catch {
+          // Non-fatal if private quote doc sync fails
+        }
+      }
+
+      await sendWorkspaceWebPush({
+        ctx,
+        databaseId,
+        workspacesCol,
+        pushCol,
+        workspaceId: targetWorkspaceId,
+        quoteId: targetQuoteId,
+        quoteNumber: updatedPublicRecord.quoteNumber,
+        decision: updatedPublicRecord.decision,
+        approvedByName: updatedPublicRecord.approvedByName || updatedPublicRecord.clientName || 'Cliente',
+        error,
+      });
+
       return res.json(
-        { ok: false, error: 'already_decided', existingDecision: doc.decision },
-        409,
+        { ok: true, quote: sanitizePublicQuoteForClient(updatedPublicRecord) },
+        200,
         corsHeaders
       );
+    } finally {
+      inFlightTokens.delete(token);
     }
-
-    let currentRecord;
-    try {
-      currentRecord = JSON.parse(doc.payloadJson);
-    } catch {
-      return res.json({ ok: false, error: 'corrupt_record' }, 500, corsHeaders);
-    }
-
-    const applied = applyDecisionToPublicQuote(
-      currentRecord,
-      { decision, approvedByName, clientComment },
-      new Date().toISOString()
-    );
-    if (!applied.ok) {
-      return res.json(applied, 409, corsHeaders);
-    }
-
-    const { updatedPublicRecord, quoteStatus } = applied;
-
-    const patchPublic = await appwriteFetch(
-      ctx,
-      `/databases/${databaseId}/collections/${publicQuotesCol}/documents/${doc.$id}`,
-      'PATCH',
-      {
-        data: {
-          decision: updatedPublicRecord.decision,
-          decidedAt: updatedPublicRecord.decidedAt,
-          approvedByName: updatedPublicRecord.approvedByName,
-          clientComment: updatedPublicRecord.clientComment,
-          payloadJson: JSON.stringify(updatedPublicRecord),
-        },
-      }
-    );
-
-    if (!patchPublic.ok) {
-      return res.json({ ok: false, error: 'update_failed' }, 500, corsHeaders);
-    }
-
-    // Also sync decision status back to the workspace quote document
-    const qWs = encodeURIComponent(queryParamEqual('workspaceId', updatedPublicRecord.workspaceId));
-    const qId = encodeURIComponent(queryParamEqual('quoteId', updatedPublicRecord.quoteId));
-    const quoteList = await appwriteFetch(
-      ctx,
-      `/databases/${databaseId}/collections/${quotesCol}/documents?queries[]=${qWs}&queries[]=${qId}`
-    );
-
-    const quoteDoc = quoteList.data?.documents?.[0];
-    if (quoteList.ok && quoteDoc) {
-      try {
-        const parsedQuote = JSON.parse(quoteDoc.payloadJson);
-        const nowIso = updatedPublicRecord.decidedAt;
-        const updatedSavedQuote = {
-          ...parsedQuote,
-          status: quoteStatus,
-          updatedAt: nowIso,
-          publicToken: token,
-          approvedAt: nowIso,
-          approvedByName,
-          clientComment: updatedPublicRecord.clientComment ?? null,
-          draft: {
-            ...parsedQuote.draft,
-            status: quoteStatus,
-          },
-        };
-        await appwriteFetch(
-          ctx,
-          `/databases/${databaseId}/collections/${quotesCol}/documents/${quoteDoc.$id}`,
-          'PATCH',
-          {
-            data: {
-              status: quoteStatus,
-              updatedAt: nowIso,
-              payloadJson: JSON.stringify(updatedSavedQuote),
-            },
-          }
-        );
-      } catch {
-        // Non-fatal if private quote doc sync fails
-      }
-    }
-
-    await sendWorkspaceWebPush({
-      ctx,
-      databaseId,
-      pushCol,
-      workspaceId: updatedPublicRecord.workspaceId,
-      quoteId: updatedPublicRecord.quoteId,
-      quoteNumber: updatedPublicRecord.quoteNumber,
-      decision: updatedPublicRecord.decision,
-      approvedByName: updatedPublicRecord.approvedByName || updatedPublicRecord.clientName || 'Cliente',
-      error,
-    });
-
-    return res.json({ ok: true, quote: updatedPublicRecord }, 200, corsHeaders);
   }
 
   return res.json({ ok: false, error: 'method_not_allowed' }, 405, corsHeaders);

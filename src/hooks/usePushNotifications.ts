@@ -146,9 +146,11 @@ export function usePushNotifications(): UsePushNotificationsResult {
         createdAt: nowIso,
         read: false,
       };
-      const next = [entry, ...current].slice(0, 50);
-      notificationsRef.current = next;
-      setNotifications(next);
+      setNotifications((prev) => {
+        const next = [entry, ...prev].slice(0, 50);
+        notificationsRef.current = next;
+        return next;
+      });
 
       if (enabled && getNotificationPermission() === 'granted') {
         void showLocalPushNotification({
@@ -171,9 +173,11 @@ export function usePushNotifications(): UsePushNotificationsResult {
       createdAt: new Date().toISOString(),
       read: false,
     };
-    const next = [entry, ...notificationsRef.current].slice(0, 50);
-    notificationsRef.current = next;
-    setNotifications(next);
+    setNotifications((prev) => {
+      const next = [entry, ...prev].slice(0, 50);
+      notificationsRef.current = next;
+      return next;
+    });
     if (getNotificationPermission() === 'granted') {
       await showLocalPushNotification({
         title,

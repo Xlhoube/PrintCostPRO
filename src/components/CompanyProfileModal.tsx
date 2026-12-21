@@ -3,7 +3,8 @@ import { Building2, ImagePlus, Trash2, X } from 'lucide-react';
 import type { CompanyProfile } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
-import { compressLogoFile } from '@/utils/imageUpload';
+import { compressLogoFile, dataUrlToFile } from '@/utils/imageUpload';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 interface CompanyProfileModalProps {
   isOpen: boolean;
@@ -26,21 +27,14 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
 }) => {
   const [form, setForm] = useState<CompanyProfile>(profile);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (isOpen) {
       setForm(profile);
     }
   }, [isOpen, profile]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -62,8 +56,12 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
 
     // Keep the compressed PNG/JPEG dataUrl as the primary logo so jsPDF, print reports,
     // and public /q/:token pages render reliably without 401/403 or CORS failures.
+    // Upload the compressed EXIF-free File (never the raw user upload) to Appwrite Storage.
     if (onUploadLogoFile) {
-      void onUploadLogoFile(file).catch(() => null);
+      const compressedFile = dataUrlToFile(result.dataUrl, 'company-logo');
+      if (compressedFile) {
+        void onUploadLogoFile(compressedFile).catch(() => null);
+      }
     }
 
     setForm((prev) => ({ ...prev, logoDataUrl: result.dataUrl }));
@@ -82,14 +80,17 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-overlay)] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="company-modal-title"
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-[var(--border-color)] flex items-center justify-between bg-blue-500/5">
-          <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 id="company-modal-title" className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
             <Building2 className="w-5 h-5 text-[var(--accent-primary)]" />
             <span>{t('company_modal_title')}</span>
           </h2>
@@ -148,10 +149,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_name" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_name_label')}
               </label>
               <input
+                id="company_name"
                 name="name"
                 value={form.name}
                 onChange={handleFieldChange}
@@ -159,10 +161,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_tax_id" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_tax_id_label')}
               </label>
               <input
+                id="company_tax_id"
                 name="taxId"
                 value={form.taxId}
                 onChange={handleFieldChange}
@@ -170,10 +173,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_email" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_email_label')}
               </label>
               <input
+                id="company_email"
                 name="email"
                 type="email"
                 value={form.email}
@@ -182,10 +186,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_phone" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_phone_label')}
               </label>
               <input
+                id="company_phone"
                 name="phone"
                 value={form.phone}
                 onChange={handleFieldChange}
@@ -193,10 +198,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_address" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_address_label')}
               </label>
               <input
+                id="company_address"
                 name="address"
                 value={form.address}
                 onChange={handleFieldChange}
@@ -204,10 +210,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_iban" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_iban_label')}
               </label>
               <input
+                id="company_iban"
                 name="iban"
                 value={form.iban}
                 onChange={handleFieldChange}
@@ -215,10 +222,11 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="company_default_terms" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 {t('company_terms_label')}
               </label>
               <textarea
+                id="company_default_terms"
                 name="defaultTerms"
                 value={form.defaultTerms}
                 onChange={handleFieldChange}

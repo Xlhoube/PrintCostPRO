@@ -250,8 +250,16 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                 return (
                   <tr
                     key={quote.id}
+                    tabIndex={0}
                     onClick={() => setSelectedQuoteId(quote.id)}
-                    className="hover:bg-blue-500/5 transition-colors cursor-pointer group"
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedQuoteId(quote.id);
+                      }
+                    }}
+                    className="hover:bg-blue-500/5 focus-visible:bg-blue-500/10 transition-colors cursor-pointer group"
                   >
                     <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap">
                       <div className="font-mono font-bold text-[var(--text-primary)]">{quote.quoteNumber}</div>
@@ -299,7 +307,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                           </div>
                         )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap tabular-nums">
                       <div>{quote.snapshot.totalPrintedAreaM2.toFixed(2)} m²</div>
                       {quote.snapshot.totalInkMl > 0 && <div>{quote.snapshot.totalInkMl.toFixed(1)} ml</div>}
                     </td>

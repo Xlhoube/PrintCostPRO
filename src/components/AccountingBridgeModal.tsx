@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import {
   AlertCircle,
   CheckCircle2,
@@ -64,6 +65,8 @@ export const AccountingBridgeModal: React.FC<AccountingBridgeModalProps> = ({
   const [showSecret, setShowSecret] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (isOpen) {
@@ -71,15 +74,6 @@ export const AccountingBridgeModal: React.FC<AccountingBridgeModalProps> = ({
       setTestResult(null);
     }
   }, [isOpen, config]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -176,10 +170,13 @@ export const AccountingBridgeModal: React.FC<AccountingBridgeModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-overlay)] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="accounting-modal-title"
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -189,7 +186,7 @@ export const AccountingBridgeModal: React.FC<AccountingBridgeModalProps> = ({
               <Link2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
+              <h2 id="accounting-modal-title" className="text-base font-bold text-[var(--text-primary)]">
                 {t('accounting_modal_title')}
               </h2>
               <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -224,10 +221,11 @@ export const AccountingBridgeModal: React.FC<AccountingBridgeModalProps> = ({
 
           {/* Provider preset */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+            <label htmlFor="accounting_provider_preset" className="block text-xs font-semibold text-[var(--text-secondary)]">
               {t('accounting_provider_label')}
             </label>
             <select
+              id="accounting_provider_preset"
               value={form.providerPreset}
               onChange={(e) =>
                 setForm((prev) => ({
@@ -283,7 +281,7 @@ export const AccountingBridgeModal: React.FC<AccountingBridgeModalProps> = ({
                   type="button"
                   onClick={() => setShowSecret((v) => !v)}
                   className="absolute inset-y-0 right-0 px-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  aria-label="Toggle secret visibility"
+                  aria-label={t('toggle_secret_visibility_label')}
                 >
                   {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

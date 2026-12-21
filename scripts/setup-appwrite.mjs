@@ -86,6 +86,14 @@ async function run() {
         ? `  Collection "${col.$id}" already exists`
         : `  Created collection "${col.$id}"`
     );
+    if (colRes.conflict) {
+      await api('PUT', `/databases/${dbId}/collections/${col.$id}`, {
+        name: col.name,
+        documentSecurity: col.documentSecurity ?? true,
+        permissions: Array.isArray(col.permissions) ? col.permissions : ['create("users")'],
+        enabled: true,
+      });
+    }
 
     for (const attr of col.attributes || []) {
       const attrRes = await api('POST', `/databases/${dbId}/collections/${col.$id}/attributes/string`, {

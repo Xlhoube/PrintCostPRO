@@ -76,11 +76,12 @@ export const FinancialSidebar: React.FC<FinancialSidebarProps> = ({
           <div className="space-y-3">
             {clients.length > 0 && (
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="sidebar_saved_client" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('select_saved_client')}
                 </label>
                 <div className="relative">
                   <select
+                    id="sidebar_saved_client"
                     value={draft.clientId ?? ''}
                     onChange={(e) => onSelectSavedClient(e.target.value)}
                     className="w-full h-9 pl-3 pr-8 text-xs font-semibold appearance-none cursor-pointer"

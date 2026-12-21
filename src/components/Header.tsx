@@ -337,7 +337,7 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => setSettingsOpen(false)}
                 />
                 <div
-                  role="menu"
+                  role="region"
                   aria-label={t('settings_menu_btn')}
                   className="fixed inset-x-4 top-20 mx-auto max-w-[320px] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 sm:max-w-none sm:mx-0 max-h-[85vh] overflow-y-auto z-50 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl py-2 text-left"
                 >
@@ -347,23 +347,23 @@ export const Header: React.FC<HeaderProps> = ({
 
                   <div className="px-3 py-1.5 space-y-2.5">
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
                         {t('language_label')}
-                      </label>
+                      </span>
                       <SelectControl value={lang} onChange={setLang} options={langOptions} ariaLabel={t('language_label')} />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
                         {t('measurement_unit')}
-                      </label>
+                      </span>
                       <SelectControl value={unit} onChange={setUnit} options={unitOptions} ariaLabel={t('measurement_unit')} />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
                         {t('currency_label')}
-                      </label>
+                      </span>
                       <SelectControl value={currency} onChange={onCurrencyChange} options={currencyOptions} ariaLabel={t('currency_label')} />
                     </div>
 

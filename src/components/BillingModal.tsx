@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import {
   Check,
   Cloud,
@@ -81,15 +82,8 @@ export const BillingModal: React.FC<BillingModalProps> = ({
   const [licenseInput, setLicenseInput] = useState('');
   const [activatingKey, setActivatingKey] = useState(false);
   const [validatingKey, setValidatingKey] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   if (!isOpen) return null;
 
@@ -209,8 +203,10 @@ export const BillingModal: React.FC<BillingModalProps> = ({
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto"
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto focus:outline-none"
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
@@ -438,12 +434,13 @@ export const BillingModal: React.FC<BillingModalProps> = ({
                     </>
                   ) : (
                     <form onSubmit={handleActivateSubmit} className="space-y-2">
-                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      <label htmlFor="local_license_key_input" className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                         <KeyRound className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                         <span>{t('license_section_title')}</span>
                       </label>
                       <div className="flex gap-1.5">
                         <input
+                          id="local_license_key_input"
                           type="text"
                           value={licenseInput}
                           onChange={(e) => setLicenseInput(e.target.value)}
@@ -539,7 +536,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
                     </span>
                     <span className="text-xs text-slate-500">{t('billing_per_month')}</span>
                   </div>
-                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                     {t('billing_billed_cycle', {
                       amount: `${pricing.symbol}${cloudCycle.total}`,
                       period: cloudPeriodLabel,

@@ -73,3 +73,20 @@ export async function compressLogoFile(file: File): Promise<LogoUploadResult> {
     reader.readAsDataURL(file);
   });
 }
+
+export function dataUrlToFile(dataUrl: string, baseName = 'company-logo'): File | null {
+  const match = /^data:(image\/(png|jpeg));base64,([A-Za-z0-9+/=]+)$/i.exec((dataUrl || '').trim());
+  if (!match) return null;
+  try {
+    const mime = match[1].toLowerCase();
+    const ext = mime === 'image/png' ? 'png' : 'jpg';
+    const binary = atob(match[3]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new File([bytes], `${baseName}.${ext}`, { type: mime });
+  } catch {
+    return null;
+  }
+}

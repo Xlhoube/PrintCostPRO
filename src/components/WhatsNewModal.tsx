@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import {
   CheckCircle2,
   Download,
@@ -44,20 +45,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   t,
   showToast,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
+
   useEffect(() => {
     if (isOpen) {
       onMarkSeen();
     }
   }, [isOpen, onMarkSeen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -91,7 +86,9 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

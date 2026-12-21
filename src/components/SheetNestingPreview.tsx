@@ -1,7 +1,8 @@
 import React from 'react';
 import { AlertTriangle, RotateCw } from 'lucide-react';
-import type { SheetNestingResult } from '@/types';
+import type { Language, SheetNestingResult } from '@/types';
 import type { TranslatorFn } from '@/i18n';
+import { getLocaleForLang } from '@/engine/numbers';
 
 interface SheetNestingPreviewProps {
   nesting: SheetNestingResult;
@@ -11,6 +12,7 @@ interface SheetNestingPreviewProps {
   quoteItems?: Array<{ id: string; label: string }>;
   activeItemId?: string;
   onSelectItem?: (id: string) => void;
+  lang?: Language;
   t: TranslatorFn;
 }
 
@@ -22,8 +24,14 @@ export const SheetNestingPreview: React.FC<SheetNestingPreviewProps> = ({
   quoteItems,
   activeItemId,
   onSelectItem,
+  lang = 'pt',
   t,
 }) => {
+  const fmtDec = (val: number, digits = 2) =>
+    new Intl.NumberFormat(getLocaleForLang(lang), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(val);
   if (nesting.sheetWidthM <= 0 || nesting.sheetHeightM <= 0) return null;
 
   if (nesting.exceedsSheetSize) {
@@ -200,13 +208,13 @@ export const SheetNestingPreview: React.FC<SheetNestingPreviewProps> = ({
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_efficiency')}</div>
           <div className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-            {nesting.efficiencyPercent.toFixed(1)}%
+            {fmtDec(nesting.efficiencyPercent, 1)}%
           </div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_waste')}</div>
           <div className="font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-            {nesting.wastePercent.toFixed(1)}% ({nesting.wasteAreaM2.toFixed(2)} m²)
+            {fmtDec(nesting.wastePercent, 1)}% ({fmtDec(nesting.wasteAreaM2, 2)} m²)
           </div>
         </div>
       </div>

@@ -123,7 +123,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             onClick={() => setOpen(false)}
           />
           <div
-            role="menu"
+            role="region"
             aria-label={t('notifications_title')}
             className="fixed inset-x-4 top-20 mx-auto max-w-[340px] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-w-none sm:mx-0 z-50 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden text-left"
           >

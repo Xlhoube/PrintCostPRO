@@ -5,6 +5,7 @@ import type { ToastItem, ToastType } from '@/hooks/useToast';
 interface ToastContainerProps {
   toasts: ToastItem[];
   onDismiss: (id: string) => void;
+  closeLabel?: string;
 }
 
 const STYLES: Record<ToastType, string> = {
@@ -25,7 +26,11 @@ const ICONS: Record<ToastType, React.ReactNode> = {
   info: <Info className="w-5 h-5 text-blue-500 shrink-0" />,
 };
 
-export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) => {
+export const ToastContainer: React.FC<ToastContainerProps> = ({
+  toasts,
+  onDismiss,
+  closeLabel = 'Close',
+}) => {
   if (toasts.length === 0) return null;
 
   return (
@@ -45,7 +50,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
             type="button"
             onClick={() => onDismiss(toast.id)}
             className="opacity-70 hover:opacity-100 p-0.5 rounded"
-            aria-label="Close"
+            aria-label={closeLabel}
           >
             <X className="w-4 h-4" />
           </button>

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildSafeEmergencySnapshot } from '@/components/ErrorBoundary';
+import {
+  buildSafeEmergencySnapshot,
+  LOCAL_LICENSE_STORAGE_KEY,
+  resetLocalStoragePreservingLicense,
+} from '@/components/ErrorBoundary';
+import { resolveAuthoritativeWorkspaceBilling } from '@/services/appwrite/workspaceService';
 import { normalizeLineItem, parseAndMigrateBackup } from '@/utils/migration';
+import type { WorkspaceMeta } from '@/types';
 
 describe('Security hardening regressions', () => {
   it('excludes secrets, tokens, ERP webhook config, and license keys from emergency backups', () => {
@@ -67,5 +73,105 @@ describe('Security hardening regressions', () => {
     if (parsed.ok) {
       expect(parsed.payload.companyProfile.logoDataUrl).toBe('');
     }
+  });
+
+  it('prevents client-side plan escalation when workspace_billing has no paid doc and clamps unavailable fallback', () => {
+    const tamperedWs: WorkspaceMeta = {
+      id: 'ws_tampered',
+      name: 'Tampered Studio',
+      ownerId: 'usr_1',
+      teamId: 'team_1',
+      plan: 'cloud',
+      planStatus: 'active',
+      trialEndsAt: '2099-12-31T00:00:00.000Z',
+      validUntil: null,
+      subscriptionId: 'fake_sub',
+      customerPortalUrl: null,
+    };
+
+    const now = new Date('2026-12-21T12:00:00.000Z');
+    const createdRecently = '2026-12-18T12:00:00.000Z';
+    const createdOld = '2026-11-01T12:00:00.000Z';
+
+    const missingActiveTrial = resolveAuthoritativeWorkspaceBilling(
+      tamperedWs,
+      createdRecently,
+      { status: 'missing' },
+      now
+    );
+    expect(missingActiveTrial.plan).toBe('free');
+    expect(missingActiveTrial.planStatus).toBe('trialing');
+    expect(missingActiveTrial.subscriptionId).toBeNull();
+    expect(missingActiveTrial.trialEndsAt).toBe('2027-01-01T12:00:00.000Z');
+
+    const missingExpiredTrial = resolveAuthoritativeWorkspaceBilling(
+      tamperedWs,
+      createdOld,
+      { status: 'missing' },
+      now
+    );
+    expect(missingExpiredTrial.plan).toBe('free');
+    expect(missingExpiredTrial.planStatus).toBe('expired');
+
+    const foundPaid = resolveAuthoritativeWorkspaceBilling(
+      { ...tamperedWs, plan: 'free', planStatus: 'expired' },
+      createdOld,
+      {
+        status: 'found',
+        doc: {
+          $id: 'bill_1',
+          $collectionId: 'workspace_billing',
+          $databaseId: 'printcost_pro',
+          $createdAt: createdOld,
+          $updatedAt: '2026-12-20T12:00:00.000Z',
+          $permissions: [],
+          $sequence: '1',
+          workspaceId: 'ws_tampered',
+          ownerId: 'usr_1',
+          teamId: 'team_1',
+          plan: 'cloud',
+          planStatus: 'active',
+          trialEndsAt: null,
+          validUntil: '2027-12-20T12:00:00.000Z',
+          subscriptionId: 'sub_real',
+          customerPortalUrl: 'https://portal.lemonsqueezy.com/sub_real',
+          updatedAt: '2026-12-20T12:00:00.000Z',
+        },
+      },
+      now
+    );
+    expect(foundPaid.plan).toBe('cloud');
+    expect(foundPaid.planStatus).toBe('active');
+    expect(foundPaid.subscriptionId).toBe('sub_real');
+
+    const unavailableClamped = resolveAuthoritativeWorkspaceBilling(
+      { ...tamperedWs, plan: 'free', planStatus: 'trialing', trialEndsAt: '2099-01-01T00:00:00.000Z' },
+      createdOld,
+      { status: 'unavailable' },
+      now
+    );
+    expect(Date.parse(unavailableClamped.trialEndsAt!)).toBeLessThanOrEqual(
+      Date.parse(createdOld) + 15 * 86_400_000
+    );
+  });
+
+  it('preserves paid local license key when resetting local storage from ErrorBoundary', () => {
+    const map = new Map<string, string>([
+      [LOCAL_LICENSE_STORAGE_KEY, '{"licenseKey":"PCP-LIFE-1234"}'],
+      ['pcp_v1_quotes', '[{"id":"corrupt"}]'],
+    ]);
+    const mockStorage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+      clear: () => {
+        map.clear();
+      },
+    };
+
+    resetLocalStoragePreservingLicense(mockStorage);
+    expect(map.get(LOCAL_LICENSE_STORAGE_KEY)).toBe('{"licenseKey":"PCP-LIFE-1234"}');
+    expect(map.has('pcp_v1_quotes')).toBe(false);
   });
 });

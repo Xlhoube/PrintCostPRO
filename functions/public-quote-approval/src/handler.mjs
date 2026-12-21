@@ -1,6 +1,16 @@
-import net from 'node:net';
-
 const PUBLIC_TOKEN_RE = /^[a-zA-Z0-9_-]{6,64}$/;
+
+const ALLOWED_PUSH_EXACT_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'web.push.apple.com',
+]);
+
+const ALLOWED_PUSH_SUFFIXES = [
+  '.push.services.mozilla.com',
+  '.notify.windows.com',
+  '.push.apple.com',
+];
 
 /**
  * Validate public quote share token format.
@@ -12,7 +22,19 @@ export function isValidPublicToken(token) {
 }
 
 /**
- * Validate Web Push subscription endpoint to prevent SSRF via stored endpoints.
+ * Strip internal tenant identifiers (workspaceId, quoteId) before returning
+ * a public quote record to anonymous viewers.
+ * @param {any} record
+ */
+export function sanitizePublicQuoteForClient(record) {
+  if (!record || typeof record !== 'object') return record;
+  const { workspaceId: _w, quoteId: _q, ...safe } = record;
+  return safe;
+}
+
+/**
+ * Validate Web Push subscription endpoint against an explicit allowlist of
+ * official Web Push service hosts on HTTPS port 443 to prevent SSRF.
  * @param {unknown} rawUrl
  * @returns {boolean}
  */
@@ -28,37 +50,11 @@ export function isSafePushEndpoint(rawUrl) {
   }
   if (parsed.protocol !== 'https:') return false;
   if (parsed.username || parsed.password) return false;
+  if (parsed.port && parsed.port !== '443') return false;
   const host = parsed.hostname.replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
   if (!host) return false;
-  if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    host.endsWith('.arpa')
-  ) {
-    return false;
-  }
-  const ipVer = net.isIP(host);
-  if (ipVer === 4) {
-    const [a, b] = host.split('.').map((n) => Number.parseInt(n, 10));
-    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && b === 168) return false;
-    if (a === 100 && b >= 64 && b <= 127) return false;
-  } else if (ipVer === 6) {
-    if (
-      host === '::' ||
-      host === '::1' ||
-      /^fe[89ab]/.test(host) ||
-      /^f[cd]/.test(host) ||
-      host.includes('ffff:')
-    ) {
-      return false;
-    }
-  }
-  return true;
+  if (ALLOWED_PUSH_EXACT_HOSTS.has(host)) return true;
+  return ALLOWED_PUSH_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
 }
 
 /**

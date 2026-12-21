@@ -658,7 +658,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         )}
 
         {selectedCutter && (
-          <div className="mt-2.5 px-3.5 py-2.5 rounded-lg bg-amber-500/5 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="mt-2.5 px-3.5 py-2.5 rounded-lg bg-amber-500/5 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2.5 text-xs tabular-nums">
             <div className="flex items-center gap-2 text-[var(--text-secondary)]">
               <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
@@ -768,11 +768,12 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             {(item.substrateType === 'sheet' || item.rollMode === 'roll_nesting') && (
               <>
                 <div>
-                  <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label htmlFor="item_roll_gap_mm" className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                     <span>{t('roll_gap_mm')}</span>
                     <HelpTip title={t('roll_gap_mm')} text={t('help_roll_gap')} />
                   </label>
                   <input
+                    id="item_roll_gap_mm"
                     type="text"
                     inputMode="decimal"
                     value={item.rollGapMm}
@@ -782,11 +783,12 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label htmlFor="item_roll_margin_mm" className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                     <span>{t('roll_margin_mm')}</span>
                     <HelpTip title={t('roll_margin_mm')} text={t('help_roll_margin')} />
                   </label>
                   <input
+                    id="item_roll_margin_mm"
                     type="text"
                     inputMode="decimal"
                     value={item.rollMarginMm}
@@ -798,11 +800,12 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               </>
             )}
             <div>
-              <label className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="item_extra_waste_pct" className="flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                 <span>{t('extra_waste_pct')}</span>
                 <HelpTip title={t('extra_waste_pct')} text={t('help_extra_waste')} />
               </label>
               <input
+                id="item_extra_waste_pct"
                 type="text"
                 inputMode="decimal"
                 value={item.extraWastePct}
@@ -951,6 +954,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   <input
                     type="text"
                     inputMode="decimal"
+                    aria-label={item.inkMode === 'total_ml' ? t('ink_total_computed') : t('ink')}
                     value={item.inkValue}
                     onChange={(e) => handleField('inkValue', e.target.value)}
                     placeholder={item.inkMode === 'total_ml' ? '0 ml' : '12 ml/m²'}
@@ -1022,6 +1026,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                                   <input
                                     type="text"
                                     inputMode="decimal"
+                                    aria-label={`${ch.name} ml/m²`}
                                     value={selections[ch.id] ?? ''}
                                     onChange={(e) => {
                                       const val = e.target.value;
@@ -1076,6 +1081,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                           <input
                             type="text"
                             inputMode="decimal"
+                            aria-label={t('machine_special_ink_rate')}
                             value={
                               item.specialInkMlPerM2 ??
                               (selectedMachine.specialInkMlPerM2 !== undefined
@@ -1105,10 +1111,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
         {/* Finishings */}
         <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
           <div className="flex items-center justify-between mb-3">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-secondary)] tracking-wider">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-secondary)] tracking-wider">
               <span>{t('finishings_title')}</span>
               <HelpTip title={t('finishings_title')} text={t('help_finishings')} />
-            </label>
+            </span>
             <button
               type="button"
               onClick={() =>
@@ -1152,6 +1158,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                       <input
                         type="text"
                         inputMode="decimal"
+                        aria-label={`${t('finishing_label')} ${t('qty_short')} #${idx + 1}`}
                         value={fin.qty}
                         placeholder="1"
                         onChange={(e) =>
@@ -1193,10 +1200,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
         {/* Extras */}
         <div className="mt-5 pt-4 border-t border-[var(--border-color)]">
-          <label className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-secondary)] mb-3 tracking-wider">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-secondary)] mb-3 tracking-wider">
             <span>{t('extras')}</span>
             <HelpTip title={t('extras')} text={t('help_extras')} />
-          </label>
+          </span>
           <div className="space-y-2.5">
             {item.extras.map((extra, idx) => (
               <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2.5 items-center">
@@ -1218,6 +1225,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                   <input
                     type="text"
                     inputMode="decimal"
+                    aria-label={`${t('extra')} ${t('qty_short')} #${idx + 1}`}
                     value={extra.qty}
                     placeholder={t('qty_short')}
                     onChange={(e) =>
@@ -1308,10 +1316,11 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="item_labor_time_min" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('labor_time_min')}
                 </label>
                 <input
+                  id="item_labor_time_min"
                   type="text"
                   inputMode="decimal"
                   value={item.laborTime}
@@ -1321,10 +1330,11 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="item_labor_rate_hour" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('labor_rate_hour')} ({currencySymbol})
                 </label>
                 <input
+                  id="item_labor_rate_hour"
                   type="text"
                   inputMode="decimal"
                   value={item.laborRate}

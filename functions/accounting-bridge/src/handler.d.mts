@@ -20,7 +20,7 @@ export interface InvalidBridgeRequest {
 }
 
 export type TargetUrlCheckResult =
-  | { ok: true }
+  | { ok: true; resolvedAddress: string; resolvedFamily: 4 | 6 }
   | { ok: false; error: 'invalid_or_disallowed_url' | 'dns_resolution_failed' | 'disallowed_target_ip' };
 
 export function isPrivateIp(ip: string): boolean;

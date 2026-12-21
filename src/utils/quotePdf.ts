@@ -44,11 +44,40 @@ export function sanitizePdfText(text: string): string {
     .replace(/≥/g, '>=');
 }
 
-export function buildQuotePdfFilename(quoteNumber: string): string {
+export function buildQuotePdfFilename(quoteNumber: string, prefix = 'Orcamento'): string {
+  const cleanedPrefix = safeTrim(prefix).replace(/[^\w.-]+/g, '') || 'Orcamento';
   const cleaned = safeTrim(quoteNumber || 'ORC')
     .replace(/[^\w.-]+/g, '_')
     .replace(/^_+|_+$/g, '');
-  return `Orcamento_${cleaned || 'ORC'}.pdf`;
+  return `${cleanedPrefix}_${cleaned || 'ORC'}.pdf`;
+}
+
+async function resolvePdfLogoDataUrl(safeLogo: string): Promise<string> {
+  if (!safeLogo) return '';
+  if (/^data:image\/(png|jpe?g);base64,/i.test(safeLogo)) {
+    return safeLogo;
+  }
+  if (/^https:\/\//i.test(safeLogo) && typeof fetch === 'function' && typeof FileReader === 'function') {
+    try {
+      const res = await fetch(safeLogo);
+      if (!res.ok) return '';
+      const blob = await res.blob();
+      const mime = (blob.type || '').toLowerCase();
+      if (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/jpg') {
+        return '';
+      }
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onerror = () => resolve('');
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.readAsDataURL(blob);
+      });
+      return /^data:image\/(png|jpe?g);base64,/i.test(dataUrl) ? dataUrl : '';
+    } catch {
+      return '';
+    }
+  }
+  return '';
 }
 
 export async function buildClientQuotePdfBytes(params: QuotePdfParams): Promise<Uint8Array> {
@@ -83,7 +112,7 @@ export async function buildClientQuotePdfBytes(params: QuotePdfParams): Promise<
   // --- Header Band ---
   let headerLeftX = margin;
   let cursorY = 15;
-  const safeLogo = getSafeRasterLogoUrl(companyProfile.logoDataUrl);
+  const safeLogo = await resolvePdfLogoDataUrl(getSafeRasterLogoUrl(companyProfile.logoDataUrl));
   const rasterMatch = safeLogo.match(/^data:image\/(png|jpe?g);base64,/i);
   if (rasterMatch) {
     try {

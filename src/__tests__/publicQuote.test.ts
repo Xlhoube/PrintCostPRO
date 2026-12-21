@@ -7,6 +7,7 @@ import {
   applyDecisionToPublicQuote,
   isSafePushEndpoint,
   isValidPublicToken,
+  sanitizePublicQuoteForClient,
   validateDecisionPayload,
 } from '../../functions/public-quote-approval/src/handler.mjs';
 import { calculateQuote, createDefaultLineItem, createEmptyQuoteDraft } from '@/engine/calculator';
@@ -136,16 +137,124 @@ describe('Public Quote Approval Portal & Cloud Function Handler', () => {
     }
   });
 
-  it('validates public tokens and push endpoints to block SSRF', () => {
+  it('validates public tokens, push endpoint allowlist, and strips tenant IDs for clients', () => {
     expect(isValidPublicToken('q_validtoken123')).toBe(true);
     expect(isValidPublicToken('ab')).toBe(false);
     expect(isValidPublicToken('bad!token')).toBe(false);
 
     expect(isSafePushEndpoint('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+    expect(isSafePushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/abc')).toBe(true);
+    expect(isSafePushEndpoint('https://wns2.notify.windows.com/w/?token=abc')).toBe(true);
+    expect(isSafePushEndpoint('https://web.push.apple.com/abc')).toBe(true);
+    expect(isSafePushEndpoint('https://fcm.googleapis.com:6379/fcm/send/abc')).toBe(false);
+    expect(isSafePushEndpoint('https://evil.example/push')).toBe(false);
     expect(isSafePushEndpoint('http://fcm.googleapis.com/fcm/send/abc')).toBe(false);
     expect(isSafePushEndpoint('https://localhost/push')).toBe(false);
     expect(isSafePushEndpoint('https://127.0.0.1/push')).toBe(false);
-    expect(isSafePushEndpoint('https://[::ffff:127.0.0.1]/push')).toBe(false);
+    expect(isSafePushEndpoint('https://[::127.0.0.1]/push')).toBe(false);
+    expect(isSafePushEndpoint('https://[ff02::1]/push')).toBe(false);
+    expect(isSafePushEndpoint('https://198.18.0.1/push')).toBe(false);
+
+    const sanitized = sanitizePublicQuoteForClient({
+      token: 'q_abc123',
+      workspaceId: 'ws_secret_tenant',
+      quoteId: 'quote_internal_id',
+      quoteNumber: 'ORC-2026-0001',
+    });
+    expect(sanitized).toEqual({
+      token: 'q_abc123',
+      quoteNumber: 'ORC-2026-0001',
+    });
+    expect('workspaceId' in sanitized).toBe(false);
+    expect('quoteId' in sanitized).toBe(false);
+  });
+
+  it('allows http://tauri.localhost CORS, rejects disallowed POST origins, and strips workspaceId/quoteId on GET', async () => {
+    const modUrl = new URL('../../functions/public-quote-approval/src/main.mjs', import.meta.url).href;
+    const mod = (await import(/* @vite-ignore */ modUrl)) as {
+      default: (ctx: {
+        req: Record<string, unknown>;
+        res: {
+          json: (body: unknown, status?: number, headers?: Record<string, string>) => unknown;
+          text: (body: string, status?: number, headers?: Record<string, string>) => unknown;
+        };
+        log: (msg: string) => void;
+        error: (msg: string) => void;
+      }) => Promise<{ status: number; body: Record<string, unknown>; headers?: Record<string, string> }>;
+    };
+
+    const resHelper = {
+      json: (body: unknown, status = 200, headers?: Record<string, string>) => ({ status, body, headers }),
+      text: (body: string, status = 200, headers?: Record<string, string>) => ({ status, body, headers }),
+    };
+
+    const prevEndpoint = process.env.APPWRITE_ENDPOINT;
+    const prevProject = process.env.APPWRITE_PROJECT_ID;
+    const prevKey = process.env.APPWRITE_API_KEY;
+    const origFetch = globalThis.fetch;
+    try {
+      process.env.APPWRITE_ENDPOINT = 'https://appwrite.example.com/v1';
+      process.env.APPWRITE_PROJECT_ID = 'proj-test';
+      process.env.APPWRITE_API_KEY = 'key-test';
+
+      const deniedPost = await mod.default({
+        req: {
+          method: 'POST',
+          headers: { origin: 'https://evil.example', 'x-real-ip': '203.0.113.10' },
+          body: { token: 'q_validtoken123', decision: 'approved', approvedByName: 'Evil' },
+        },
+        res: resHelper,
+        log: () => {},
+        error: () => {},
+      });
+      expect(deniedPost.status).toBe(403);
+      expect(deniedPost.body.error).toBe('origin_not_allowed');
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            documents: [
+              {
+                $id: 'pq_1',
+                token: 'q_validtoken123',
+                workspaceId: 'ws_secret',
+                quoteId: 'q_internal',
+                payloadJson: JSON.stringify({
+                  token: 'q_validtoken123',
+                  workspaceId: 'ws_secret',
+                  quoteId: 'q_internal',
+                  quoteNumber: 'ORC-10',
+                  decision: 'pending',
+                }),
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      ) as unknown as typeof fetch;
+
+      const getRes = await mod.default({
+        req: {
+          method: 'GET',
+          headers: { origin: 'http://tauri.localhost', 'x-real-ip': '203.0.113.11' },
+          query: { token: 'q_validtoken123' },
+        },
+        res: resHelper,
+        log: () => {},
+        error: () => {},
+      });
+      expect(getRes.status).toBe(200);
+      expect(getRes.headers?.['Access-Control-Allow-Origin']).toBe('http://tauri.localhost');
+      const returnedQuote = getRes.body.quote as Record<string, unknown>;
+      expect(returnedQuote.quoteNumber).toBe('ORC-10');
+      expect('workspaceId' in returnedQuote).toBe(false);
+      expect('quoteId' in returnedQuote).toBe(false);
+    } finally {
+      process.env.APPWRITE_ENDPOINT = prevEndpoint;
+      process.env.APPWRITE_PROJECT_ID = prevProject;
+      process.env.APPWRITE_API_KEY = prevKey;
+      globalThis.fetch = origFetch;
+    }
   });
 
   it('never fakes local approval when remote publicQuoteFunctionUrl returns 409 or 500', async () => {

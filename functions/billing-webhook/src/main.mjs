@@ -110,56 +110,66 @@ export default async ({ req, res, log, error }) => {
   }
 
   const existingWs = existingRes.data;
-  const bindingCheck = canApplyBillingUpdate(existingWs, parsed);
+
+  // Read authoritative server-only workspace_billing BEFORE binding check
+  const qWs = encodeURIComponent(queryParamEqual('workspaceId', parsed.workspaceId));
+  let listBilling = null;
+  let existingBillingDoc = null;
+  try {
+    listBilling = await appwriteRequest(
+      `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents?queries[]=${qWs}`,
+      authCtx
+    );
+    if (listBilling.ok) {
+      existingBillingDoc = listBilling.data?.documents?.[0] ?? null;
+    }
+  } catch (err) {
+    log(`workspace_billing read warning: ${err instanceof Error ? err.message : err}`);
+  }
+
+  const authoritativeExisting = existingBillingDoc
+    ? { ...existingWs, ...existingBillingDoc }
+    : existingWs;
+
+  const bindingCheck = canApplyBillingUpdate(authoritativeExisting, parsed);
   if (!bindingCheck.ok) {
     error(`Rejected billing update for ${parsed.workspaceId}: ${bindingCheck.error}`);
     return res.json({ ok: false, error: bindingCheck.error }, 409);
   }
 
-  // Dual-write authoritative server-only workspace_billing record (non-fatal if collection not provisioned yet)
+  // Write authoritative server-only workspace_billing record and fail if write fails (no split-brain)
   const billingData = {
     workspaceId: parsed.workspaceId,
     ownerId: String(existingWs.ownerId || ''),
     teamId: String(existingWs.teamId || ''),
-    plan: parsed.update.plan ?? String(existingWs.plan || 'free'),
+    plan: parsed.update.plan ?? String(authoritativeExisting.plan || 'free'),
     planStatus: parsed.update.planStatus,
     trialEndsAt:
       parsed.update.trialEndsAt !== undefined
         ? parsed.update.trialEndsAt
-        : existingWs.trialEndsAt ?? null,
+        : authoritativeExisting.trialEndsAt ?? null,
     validUntil:
       parsed.update.validUntil !== undefined
         ? parsed.update.validUntil
-        : existingWs.validUntil ?? null,
+        : authoritativeExisting.validUntil ?? null,
     subscriptionId:
       parsed.update.subscriptionId !== undefined
         ? parsed.update.subscriptionId
-        : existingWs.subscriptionId ?? null,
+        : authoritativeExisting.subscriptionId ?? null,
     customerPortalUrl:
       parsed.update.customerPortalUrl !== undefined
         ? parsed.update.customerPortalUrl
-        : existingWs.customerPortalUrl ?? null,
-    updatedAt: new Date().toISOString(),
+        : authoritativeExisting.customerPortalUrl ?? null,
+    updatedAt: parsed.eventUpdatedAt || new Date().toISOString(),
   };
 
-  try {
-    const qWs = encodeURIComponent(queryParamEqual('workspaceId', parsed.workspaceId));
-    const listBilling = await appwriteRequest(
-      `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents?queries[]=${qWs}`,
-      authCtx
-    );
-    if (listBilling.ok) {
-      const existingBillingDoc = listBilling.data?.documents?.[0];
-      if (existingBillingDoc?.$id) {
-        await appwriteRequest(
+  if (listBilling?.ok) {
+    const writeRes = existingBillingDoc?.$id
+      ? await appwriteRequest(
           `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents/${encodeURIComponent(existingBillingDoc.$id)}`,
           { ...authCtx, method: 'PATCH', body: { data: billingData } }
-        );
-      } else {
-        const readPerms = [];
-        if (billingData.teamId) readPerms.push(`read("team:${billingData.teamId}")`);
-        if (billingData.ownerId) readPerms.push(`read("user:${billingData.ownerId}")`);
-        await appwriteRequest(
+        )
+      : await appwriteRequest(
           `${endpoint}/databases/${databaseId}/collections/${billingCol}/documents`,
           {
             ...authCtx,
@@ -167,16 +177,23 @@ export default async ({ req, res, log, error }) => {
             body: {
               documentId: 'unique()',
               data: billingData,
-              permissions: readPerms,
+              permissions: [
+                ...(billingData.teamId ? [`read("team:${billingData.teamId}")`] : []),
+                ...(billingData.ownerId ? [`read("user:${billingData.ownerId}")`] : []),
+              ],
             },
           }
         );
-      }
-    } else {
-      log(`workspace_billing dual-write skipped (${listBilling.status}).`);
+
+    if (!writeRes.ok) {
+      error(`Failed writing workspace_billing for ${parsed.workspaceId}: ${writeRes.text}`);
+      return res.json({ ok: false, error: 'billing_write_failed' }, 502);
     }
-  } catch (err) {
-    log(`workspace_billing dual-write warning: ${err instanceof Error ? err.message : err}`);
+  } else if (listBilling && listBilling.status !== 404) {
+    error(`Failed querying workspace_billing for ${parsed.workspaceId}: ${listBilling.text}`);
+    return res.json({ ok: false, error: 'billing_read_failed' }, 502);
+  } else {
+    log('workspace_billing collection not provisioned yet (404); falling back to legacy mirror.');
   }
 
   // Legacy mirror PATCH on workspaces for backward compatibility

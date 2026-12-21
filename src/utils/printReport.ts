@@ -131,7 +131,7 @@ export function buildReportHtml({
             : '';
           const safeArt = getSafeRasterLogoUrl(draft.items[index]?.artworkDataUrl);
           const thumbHtml = safeArt
-            ? `<img src="${safeArt}" alt="${escapeHtml(itemTitle)}" style="width:40px;height:40px;object-fit:contain;border-radius:4px;border:1px solid #e2e8f0;background:#fff;flex-shrink:0;" />`
+            ? `<img src="${escapeHtml(safeArt)}" alt="${escapeHtml(itemTitle)}" style="width:40px;height:40px;object-fit:contain;border-radius:4px;border:1px solid #e2e8f0;background:#fff;flex-shrink:0;" />`
             : '';
 
           return `<tr>
@@ -172,7 +172,7 @@ export function buildReportHtml({
           }
           if (b.sheet) {
             const nest = b.sheet.nesting?.fitsOnSheet
-              ? `${b.sheet.nesting.sheetsNeeded} ch. (${b.sheet.nesting.piecesPerSheet}/${t('pieces_short')} ch., ${
+              ? `${b.sheet.nesting.sheetsNeeded} ${t('sheets_short')} (${b.sheet.nesting.piecesPerSheet}/${t('pieces_short')} ${t('sheets_short')}, ${
                   b.sheet.nesting.rotated ? t('nesting_rotated_90') : t('nesting_normal_0')
                 })`
               : `${b.sheet.billedAreaM2.toFixed(2)} m²`;
@@ -200,10 +200,10 @@ export function buildReportHtml({
             );
           }
           for (const ex of b.extras) {
-            specs.push(`<li><strong>${escapeHtml(t('extra'))}:</strong> ${escapeHtml(ex.name)} (${escapeHtml(ex.totalQty)} un.)</li>`);
+            specs.push(`<li><strong>${escapeHtml(t('extra'))}:</strong> ${escapeHtml(ex.name)} (${escapeHtml(ex.totalQty)} ${escapeHtml(t('units_short'))})</li>`);
           }
           if (b.packaging) {
-            specs.push(`<li><strong>${escapeHtml(t('packaging_label'))}:</strong> ${escapeHtml(b.packaging.name)} (${escapeHtml(b.packaging.totalQty)} un.)</li>`);
+            specs.push(`<li><strong>${escapeHtml(t('packaging_label'))}:</strong> ${escapeHtml(b.packaging.name)} (${escapeHtml(b.packaging.totalQty)} ${escapeHtml(t('units_short'))})</li>`);
           }
           if (b.shipping) {
             specs.push(`<li><strong>${escapeHtml(t('shipping_label'))}:</strong> ${escapeHtml(b.shipping.name)}</li>`);
@@ -211,7 +211,7 @@ export function buildReportHtml({
 
           const safeArt = getSafeRasterLogoUrl(draft.items[index]?.artworkDataUrl);
           const prodThumbHtml = safeArt
-            ? `<img src="${safeArt}" alt="${escapeHtml(itemTitle)}" style="width:72px;height:72px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;background:#fff;flex-shrink:0;" />`
+            ? `<img src="${escapeHtml(safeArt)}" alt="${escapeHtml(itemTitle)}" style="width:72px;height:72px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;background:#fff;flex-shrink:0;" />`
             : '';
 
           return `<div class="internal-item-card">
@@ -258,7 +258,7 @@ export function buildReportHtml({
 
           if (b.sheet && item.costs.sheet > 0) {
             const nestInfo = b.sheet.nesting?.fitsOnSheet
-              ? ` • ${b.sheet.nesting.sheetsNeeded} ch. (${t('nesting_waste')}: ${b.sheet.nesting.wastePercent.toFixed(1)}%)`
+              ? ` • ${b.sheet.nesting.sheetsNeeded} ${t('sheets_short')} (${t('nesting_waste')}: ${b.sheet.nesting.wastePercent.toFixed(1)}%)`
               : '';
             const disc = b.sheet.discount ? ` <span class="badge-disc">(-${escapeHtml(b.sheet.discount)}%)</span>` : '';
             rows.push(`<tr>
@@ -604,7 +604,7 @@ export function buildReportHtml({
   <div class="page">
     <header class="header">
       <div class="brand">
-        ${safeLogo ? `<img src="${safeLogo}" alt="Logo" class="brand-logo" />` : INLINE_FALLBACK_LOGO_SVG}
+        ${safeLogo ? `<img src="${escapeHtml(safeLogo)}" alt="Logo" class="brand-logo" />` : INLINE_FALLBACK_LOGO_SVG}
         <div>
           <div class="doc-badge">${escapeHtml(docBadgeText)}</div>
           <h1 class="company-name">${escapeHtml(companyName)}</h1>

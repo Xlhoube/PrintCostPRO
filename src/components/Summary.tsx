@@ -316,7 +316,7 @@ export const Summary: React.FC<SummaryProps> = ({
     }
     if (b.sheet && item.costs.sheet > 0) {
       const extraInfo = b.sheet.nesting?.fitsOnSheet
-        ? ` • ${b.sheet.nesting.sheetsNeeded} ch. (${t('nesting_waste')} ${b.sheet.nesting.wastePercent.toFixed(1)}%)`
+        ? ` • ${b.sheet.nesting.sheetsNeeded} ${t('sheets_short')} (${t('nesting_waste')} ${b.sheet.nesting.wastePercent.toFixed(1)}%)`
         : '';
       rows.push({
         itemLabel: itemTag,
@@ -424,7 +424,7 @@ export const Summary: React.FC<SummaryProps> = ({
             </span>
             <span>{t('cost_structure')}</span>
           </h3>
-          <div className="text-xs text-[var(--text-secondary)] bg-[var(--bg-tertiary)] px-3 py-1 rounded-full">
+          <div className="text-xs text-[var(--text-secondary)] bg-[var(--bg-tertiary)] px-3 py-1 rounded-full tabular-nums">
             {t('total_printed_area')}:{' '}
             <strong className="text-[var(--text-primary)]">{result.totalPrintedAreaM2.toFixed(2)} m²</strong>
           </div>
@@ -451,7 +451,7 @@ export const Summary: React.FC<SummaryProps> = ({
                           <span className="sm:hidden">{row.consumption}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 text-right text-xs text-[var(--text-secondary)] hidden sm:table-cell">
+                      <td className="px-4 py-2.5 text-right text-xs text-[var(--text-secondary)] hidden sm:table-cell tabular-nums">
                         {row.consumption}
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
@@ -523,9 +523,9 @@ export const Summary: React.FC<SummaryProps> = ({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between px-0.5 pt-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              PDF &amp; Portal
+              {t('pdf_and_portal_label')}
             </span>
-            <HelpTip title="PDF & Portal" text={t('help_documents_pdf')} />
+            <HelpTip title={t('pdf_and_portal_label')} text={t('help_documents_pdf')} />
           </div>
           <button
             type="button"

@@ -147,16 +147,24 @@ export function canApplyBillingUpdate(existingWorkspace, parsed) {
   ]);
 
   if (lifecycleEvents.has(eventName)) {
-    if (existingSubId && incomingSubId && existingSubId !== incomingSubId) {
+    if (!existingSubId || !incomingSubId || existingSubId !== incomingSubId) {
       return { ok: false, error: 'subscription_mismatch' };
     }
   }
 
   if (eventName === 'subscription_created' || eventName === 'order_created') {
-    const isCurrentlyActiveCloud =
-      existingWorkspace.plan === 'cloud' && existingWorkspace.planStatus === 'active';
-    if (isCurrentlyActiveCloud && existingSubId && incomingSubId && existingSubId !== incomingSubId) {
+    const isProtectedStatus =
+      existingWorkspace.planStatus === 'active' || existingWorkspace.planStatus === 'past_due';
+    if (isProtectedStatus && existingSubId && incomingSubId && existingSubId !== incomingSubId) {
       return { ok: false, error: 'active_subscription_conflict' };
+    }
+  }
+
+  if (existingWorkspace.updatedAt && parsed?.eventUpdatedAt) {
+    const existingMs = Date.parse(String(existingWorkspace.updatedAt));
+    const incomingMs = Date.parse(String(parsed.eventUpdatedAt));
+    if (Number.isFinite(existingMs) && Number.isFinite(incomingMs) && incomingMs < existingMs) {
+      return { ok: false, error: 'stale_event' };
     }
   }
 
@@ -189,6 +197,16 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
   const productName = attrs?.product_name || attrs?.first_order_item?.product_name;
   const resolvedPlan = resolvePlanFromVariant(variantId, variantName, productName, variantMap);
 
+  const rawEventUpdatedAt =
+    typeof attrs?.updated_at === 'string' && attrs.updated_at.trim()
+      ? attrs.updated_at.trim()
+      : typeof attrs?.created_at === 'string' && attrs.created_at.trim()
+      ? attrs.created_at.trim()
+      : null;
+
+  const withTimestamp = (result) =>
+    rawEventUpdatedAt ? { ...result, eventUpdatedAt: rawEventUpdatedAt } : result;
+
   if (eventName === 'order_created') {
     if (String(attrs?.status || '').toLowerCase() !== 'paid') {
       return null;
@@ -198,9 +216,11 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
       return null;
     }
     const durationDays = resolveOrderDurationDays(variantId, variantName, productName, variantDurations);
-    const validUntil = new Date();
-    validUntil.setDate(validUntil.getDate() + durationDays);
-    return {
+    const createdMs = typeof attrs?.created_at === 'string' ? Date.parse(attrs.created_at) : Number.NaN;
+    const anchorDate = Number.isFinite(createdMs) ? new Date(createdMs) : new Date();
+    const validUntil = new Date(anchorDate.getTime());
+    validUntil.setUTCDate(validUntil.getUTCDate() + durationDays);
+    return withTimestamp({
       eventName,
       workspaceId,
       update: {
@@ -211,7 +231,7 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
         trialEndsAt: null,
         customerPortalUrl: sanitizeHttpsUrl(attrs?.urls?.receipt),
       },
-    };
+    });
   }
 
   if (
@@ -227,7 +247,7 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
     if (!mappedStatus) {
       return null;
     }
-    return {
+    return withTimestamp({
       eventName,
       workspaceId,
       update: {
@@ -238,11 +258,11 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
         validUntil: attrs?.ends_at ?? attrs?.renews_at ?? null,
         customerPortalUrl: sanitizeHttpsUrl(attrs?.urls?.customer_portal),
       },
-    };
+    });
   }
 
   if (eventName === 'subscription_cancelled') {
-    return {
+    return withTimestamp({
       eventName,
       workspaceId,
       update: {
@@ -252,11 +272,11 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
         validUntil: attrs?.ends_at ?? null,
         customerPortalUrl: sanitizeHttpsUrl(attrs?.urls?.customer_portal),
       },
-    };
+    });
   }
 
   if (eventName === 'subscription_expired') {
-    return {
+    return withTimestamp({
       eventName,
       workspaceId,
       update: {
@@ -265,18 +285,18 @@ export function parseBillingWebhookEvent(payload, variantMap = {}, variantDurati
         subscriptionId: String(payload?.data?.id ?? ''),
         validUntil: attrs?.ends_at ?? null,
       },
-    };
+    });
   }
 
   if (eventName === 'subscription_payment_failed') {
-    return {
+    return withTimestamp({
       eventName,
       workspaceId,
       update: {
         planStatus: 'past_due',
         subscriptionId: String(payload?.data?.id ?? ''),
       },
-    };
+    });
   }
 
   return null;

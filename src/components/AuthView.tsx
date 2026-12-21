@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Globe,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   Moon,
@@ -17,11 +18,15 @@ import type { ToastType } from '../hooks/useToast';
 import { isAppwriteConfigured } from '../services/appwrite/config';
 import {
   completePasswordRecovery,
+  getCurrentUser,
   loginWithEmail,
   registerWithEmail,
   requestPasswordRecovery,
 } from '../services/appwrite/authService';
-import { acceptTeamInvitation } from '../services/appwrite/workspaceService';
+import {
+  acceptTeamInvitation,
+  PENDING_TEAM_STORAGE_KEY,
+} from '../services/appwrite/workspaceService';
 import type { AppRoute, AuthUser, Language, ThemeMode } from '../types';
 
 const LANGUAGE_CODES: readonly Language[] = ['pt', 'en', 'fr', 'es'];
@@ -77,12 +82,24 @@ export const AuthView: React.FC<AuthViewProps> = ({
     didAcceptInviteRef.current = true;
     setAcceptingInvite(true);
     acceptTeamInvitation(inviteTeamId, inviteMembershipId, resetUserId, resetSecret)
-      .then(() => {
-        setInviteAccepted(true);
-        showToast(t('team_invite_accepted_toast'), 'success');
+      .then(async () => {
+        try {
+          window.sessionStorage.setItem(PENDING_TEAM_STORAGE_KEY, inviteTeamId);
+        } catch {
+          // ignore
+        }
         if (typeof window !== 'undefined') {
           window.history.replaceState({}, '', window.location.pathname);
         }
+        const activeUser = await getCurrentUser().catch(() => null);
+        if (activeUser) {
+          await onAuthSuccess(activeUser);
+          showToast(t('team_invite_accepted_toast'), 'success');
+          navigate('/app');
+          return;
+        }
+        setInviteAccepted(true);
+        showToast(t('team_invite_accepted_toast'), 'success');
       })
       .catch(() => {
         setErrorMsg(t('team_invite_accept_failed'));
@@ -90,7 +107,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       .finally(() => {
         setAcceptingInvite(false);
       });
-  }, [appwriteReady, hasTeamInvite, inviteMembershipId, inviteTeamId, resetSecret, resetUserId, showToast, t]);
+  }, [appwriteReady, hasTeamInvite, inviteMembershipId, inviteTeamId, navigate, onAuthSuccess, resetSecret, resetUserId, showToast, t]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,6 +168,22 @@ export const AuthView: React.FC<AuthViewProps> = ({
           setErrorMsg(t('auth_register_failed'));
         }
       } else {
+        const errType =
+          typeof err === 'object' && err !== null && 'type' in err
+            ? String((err as { type?: unknown }).type)
+            : '';
+        const msg = err instanceof Error ? err.message : '';
+        if (
+          errType === 'user_session_already_exists' ||
+          /session is active|session already exists/i.test(msg)
+        ) {
+          const activeUser = await getCurrentUser().catch(() => null);
+          if (activeUser) {
+            await onAuthSuccess(activeUser);
+            navigate('/app');
+            return;
+          }
+        }
         setErrorMsg(t('auth_invalid_credentials'));
       }
     } finally {
@@ -270,15 +303,24 @@ export const AuthView: React.FC<AuthViewProps> = ({
           )}
 
           {(hasTeamInvite || inviteAccepted) && (
-            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                {inviteAccepted
-                  ? t('team_invite_accepted_toast')
-                  : acceptingInvite
-                  ? '...'
-                  : t('team_invite_accept_banner')}
-              </span>
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
+              <div className="flex items-center gap-2">
+                {acceptingInvite ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {inviteAccepted
+                    ? t('team_invite_accepted_toast')
+                    : acceptingInvite
+                    ? t('loading_label')
+                    : t('team_invite_accept_banner')}
+                </span>
+              </div>
+              {inviteAccepted && (
+                <p className="pl-6 text-[11px] opacity-90">{t('team_invite_set_password_hint')}</p>
+              )}
             </div>
           )}
 
@@ -328,7 +370,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   disabled={submitting}
                   className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm disabled:opacity-60 transition-colors"
                 >
-                  {submitting ? '...' : t('auth_reset_btn')}
+                  {submitting ? (
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>{t('loading_label')}</span>
+                    </span>
+                  ) : (
+                    t('auth_reset_btn')
+                  )}
                 </button>
               </form>
             )
@@ -407,11 +456,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 disabled={submitting}
                 className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-700 text-white font-semibold text-sm disabled:opacity-60 transition-colors"
               >
-                {submitting
-                  ? '...'
-                  : mode === 'register'
-                  ? t('auth_register_btn')
-                  : t('auth_login_btn')}
+                {submitting ? (
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>{t('loading_label')}</span>
+                  </span>
+                ) : mode === 'register' ? (
+                  t('auth_register_btn')
+                ) : (
+                  t('auth_login_btn')
+                )}
               </button>
             </form>
           )}

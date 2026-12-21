@@ -600,7 +600,18 @@ export function parseAndMigrateBackup(rawJson: string): BackupParseResult {
       const draft = normalizeQuoteDraft(q.draft as unknown as Partial<QuoteDraft>);
       const computedSnapshot = calculateQuote(draft, materials, logistics, machines, businessSettings);
       const rawSnap = isRecord(q.snapshot) ? q.snapshot : null;
-      const snapshot = rawSnap
+      const hasValidSnapshot =
+        rawSnap !== null &&
+        Array.isArray(rawSnap.items) &&
+        typeof rawSnap.totalCost === 'number' &&
+        Number.isFinite(rawSnap.totalCost) &&
+        typeof rawSnap.totalSalePrice === 'number' &&
+        Number.isFinite(rawSnap.totalSalePrice) &&
+        typeof rawSnap.totalPriceWithTax === 'number' &&
+        Number.isFinite(rawSnap.totalPriceWithTax) &&
+        typeof rawSnap.totalPieces === 'number' &&
+        Number.isFinite(rawSnap.totalPieces);
+      const snapshot = hasValidSnapshot
         ? {
             ...computedSnapshot,
             ...(rawSnap as unknown as Partial<SavedQuote['snapshot']>),

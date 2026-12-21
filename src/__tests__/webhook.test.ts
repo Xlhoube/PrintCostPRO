@@ -236,5 +236,61 @@ describe('Lemon Squeezy Billing Webhook Handler', () => {
       data: { id: 'sub-victim', attributes: {} },
     })!;
     expect(canApplyBillingUpdate(existingWs, legitimateExpire)).toEqual({ ok: true });
+
+    // Trial kill (existing subscriptionId null) and empty incoming subscriptionId must be blocked
+    const trialWs = { plan: 'free', planStatus: 'trialing', subscriptionId: null };
+    expect(canApplyBillingUpdate(trialWs, forgedExpire)).toEqual({
+      ok: false,
+      error: 'subscription_mismatch',
+    });
+    const emptySubExpire = parseBillingWebhookEvent({
+      meta: { event_name: 'subscription_expired', custom_data: { workspace_id: 'ws-victim' } },
+      data: { id: '', attributes: {} },
+    })!;
+    expect(canApplyBillingUpdate(existingWs, emptySubExpire)).toEqual({
+      ok: false,
+      error: 'subscription_mismatch',
+    });
+
+    // Hijacking past_due subscription with another checkout must be blocked
+    const pastDueWs = { plan: 'cloud', planStatus: 'past_due', subscriptionId: 'sub-victim' };
+    expect(canApplyBillingUpdate(pastDueWs, forgedCreate)).toEqual({
+      ok: false,
+      error: 'active_subscription_conflict',
+    });
+
+    // Out-of-order / stale webhook events must be rejected
+    const stampedWs = {
+      plan: 'cloud',
+      planStatus: 'active',
+      subscriptionId: 'sub-victim',
+      updatedAt: '2026-12-20T12:00:00.000Z',
+    };
+    const staleUpdate = parseBillingWebhookEvent({
+      meta: { event_name: 'subscription_cancelled', custom_data: { workspace_id: 'ws-victim' } },
+      data: { id: 'sub-victim', attributes: { updated_at: '2026-12-19T12:00:00.000Z' } },
+    })!;
+    expect(canApplyBillingUpdate(stampedWs, staleUpdate)).toEqual({
+      ok: false,
+      error: 'stale_event',
+    });
+
+    // order_created anchors validUntil to attrs.created_at so replaying cannot extend access
+    const anchoredOrder = parseBillingWebhookEvent(
+      {
+        meta: { event_name: 'order_created', custom_data: { workspace_id: 'ws-1' } },
+        data: {
+          id: 'ord-old',
+          attributes: {
+            status: 'paid',
+            created_at: '2026-01-01T00:00:00.000Z',
+            first_order_item: { variant_id: 'vq', product_name: 'Cloud Pro' },
+          },
+        },
+      },
+      { vq: 'cloud' },
+      { vq: 90 }
+    );
+    expect(anchoredOrder?.update.validUntil).toBe('2026-04-01T00:00:00.000Z');
   });
 });

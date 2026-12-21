@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import {
   Bug,
   Calculator,
@@ -209,6 +210,8 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   const [tickets, setTickets] = useState<SupportTicket[]>(() => loadLocalSupportTickets());
   const [historyFilter, setHistoryFilter] = useState<SupportCategory | 'all'>('all');
   const [historyQuery, setHistoryQuery] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -216,15 +219,6 @@ export const SupportModal: React.FC<SupportModalProps> = ({
     setContactName((prev) => prev || user?.name || companyProfile.name || '');
     setContactEmail((prev) => prev || user?.email || companyProfile.email || '');
   }, [isOpen, user, companyProfile]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
 
   const diagnosticsPreview = useMemo(
     () => collectSafeDiagnostics({ plan, syncStatus, lang, currency, unit }),
@@ -362,7 +356,9 @@ export const SupportModal: React.FC<SupportModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -565,10 +561,10 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                 {/* Priority (Problems) OR Star Rating (Opinions & Suggestions) */}
                 {currentConfig.isFeedback ? (
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+                    <span className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
                       {t('support_rating_label')}
-                    </label>
-                    <div className="flex items-center gap-1.5">
+                    </span>
+                    <div role="group" aria-label={t('support_rating_label')} className="flex items-center gap-1.5">
                       {[1, 2, 3, 4, 5].map((starValue) => {
                         const active = starValue <= rating;
                         return (

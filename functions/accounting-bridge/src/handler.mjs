@@ -46,36 +46,109 @@ function isPrivateIpv4(hostname) {
   return false;
 }
 
+function parseIpv6Bytes(ip) {
+  let clean = ip.replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+  if (!clean) return null;
+
+  // Convert trailing embedded IPv4 dotted-quad into two hex hextets
+  const lastColon = clean.lastIndexOf(':');
+  if (lastColon !== -1 && clean.slice(lastColon + 1).includes('.')) {
+    const v4Part = clean.slice(lastColon + 1);
+    if (net.isIP(v4Part) !== 4) return null;
+    const octets = v4Part.split('.').map((n) => Number.parseInt(n, 10));
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    clean = `${clean.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const dblIdx = clean.indexOf('::');
+  if (dblIdx !== -1 && clean.indexOf('::', dblIdx + 2) !== -1) {
+    return null;
+  }
+
+  let hextets;
+  if (dblIdx !== -1) {
+    const left = clean.slice(0, dblIdx);
+    const right = clean.slice(dblIdx + 2);
+    const leftParts = left ? left.split(':') : [];
+    const rightParts = right ? right.split(':') : [];
+    const missing = 8 - leftParts.length - rightParts.length;
+    if (missing < 1) return null;
+    hextets = [...leftParts, ...Array(missing).fill('0'), ...rightParts];
+  } else {
+    hextets = clean.split(':');
+    if (hextets.length !== 8) return null;
+  }
+
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 8; i += 1) {
+    if (!/^[0-9a-f]{1,4}$/.test(hextets[i])) return null;
+    const val = Number.parseInt(hextets[i], 16);
+    bytes[i * 2] = (val >> 8) & 0xff;
+    bytes[i * 2 + 1] = val & 0xff;
+  }
+  return bytes;
+}
+
 function isPrivateIpv6(hostname) {
   const clean = hostname
     .replace(/^\[|\]$/g, '')
     .split('%')[0]
     .toLowerCase();
   if (!clean) return false;
-  if (clean === '::' || clean === '::1' || clean === '0:0:0:0:0:0:0:1') return true;
-  if (/^fe[89ab][0-9a-f]?:/.test(clean)) return true;
-  if (/^f[cd][0-9a-f]{0,2}:/.test(clean)) return true;
-  if (/^ff[0-9a-f]{0,2}:/.test(clean)) return true;
-  if (clean.startsWith('100::') || clean.startsWith('2001:db8:') || clean.startsWith('2002:') || clean.startsWith('64:ff9b:')) {
-    return true;
+  if (net.isIP(clean) !== 6) return false;
+
+  const b = parseIpv6Bytes(clean);
+  if (!b) return true; // Fail closed on unparseable IPv6 literal
+
+  const first12Zero = b.slice(0, 12).every((v) => v === 0);
+  // ::/96 (includes ::/128, ::1/128, and deprecated IPv4-compatible ::w.x.y.z)
+  if (first12Zero) return true;
+
+  // ::ffff:0:0/96 (IPv4-mapped IPv6)
+  const isV4Mapped = b.slice(0, 10).every((v) => v === 0) && b[10] === 0xff && b[11] === 0xff;
+  if (isV4Mapped) {
+    return isPrivateIpv4(`${b[12]}.${b[13]}.${b[14]}.${b[15]}`);
   }
 
-  const mappedMatch = /^(?:(?:0*:){0,5}0*:)?ffff:(.+)$/.exec(clean);
-  if (mappedMatch) {
-    const suffix = mappedMatch[1];
-    if (net.isIP(suffix) === 4) {
-      return isPrivateIpv4(suffix);
-    }
-    const hexPair = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(suffix);
-    if (hexPair) {
-      const hi = Number.parseInt(hexPair[1], 16);
-      const lo = Number.parseInt(hexPair[2], 16);
-      const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
-      return isPrivateIpv4(ipv4);
-    }
-    // Fail closed if IPv4-mapped suffix cannot be parsed cleanly
-    return true;
+  // ::ffff:0:0:0/96 (IPv4-translated)
+  const isV4Translated =
+    b.slice(0, 8).every((v) => v === 0) &&
+    b[8] === 0xff &&
+    b[9] === 0xff &&
+    b[10] === 0 &&
+    b[11] === 0;
+  if (isV4Translated) return true;
+
+  // 64:ff9b::/96 and 64:ff9b:1::/48 (NAT64)
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) {
+    const isLocalNat64 = b[4] === 0 && b[5] === 1;
+    const isWellKnownNat64 = b.slice(4, 12).every((v) => v === 0);
+    if (isLocalNat64 || isWellKnownNat64) return true;
   }
+
+  // 100::/64 (discard-only)
+  if (b[0] === 0x01 && b[1] === 0x00 && b.slice(2, 8).every((v) => v === 0)) return true;
+
+  // 2001::/32 (Teredo), 2001:2::/48 (benchmarking), 2001:db8::/32 (documentation)
+  if (b[0] === 0x20 && b[1] === 0x01) {
+    if (b[2] === 0x00 && b[3] === 0x00) return true;
+    if (b[2] === 0x00 && b[3] === 0x02 && b[4] === 0 && b[5] === 0) return true;
+    if (b[2] === 0x0d && b[3] === 0xb8) return true;
+  }
+
+  // 2002::/16 (6to4)
+  if (b[0] === 0x20 && b[1] === 0x02) return true;
+
+  // fc00::/7 (Unique Local Address)
+  if ((b[0] & 0xfe) === 0xfc) return true;
+
+  // fe80::/10 (link-local) and fec0::/10 (deprecated site-local)
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0x80) return true;
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0xc0) return true;
+
+  // ff00::/8 (multicast)
+  if (b[0] === 0xff) return true;
 
   return false;
 }
@@ -137,10 +210,11 @@ export async function assertAllowedTargetUrl(rawUrl, lookupFn = dns.lookup) {
   const parsed = new URL(rawUrl.trim());
   const bareHost = parsed.hostname.replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
 
-  if (net.isIP(bareHost) !== 0) {
+  const literalVersion = net.isIP(bareHost);
+  if (literalVersion !== 0) {
     return isPrivateIp(bareHost)
       ? { ok: false, error: 'disallowed_target_ip' }
-      : { ok: true };
+      : { ok: true, resolvedAddress: bareHost, resolvedFamily: literalVersion === 6 ? 6 : 4 };
   }
 
   let records;
@@ -160,7 +234,9 @@ export async function assertAllowedTargetUrl(rawUrl, lookupFn = dns.lookup) {
     }
   }
 
-  return { ok: true };
+  const chosenAddress = records[0].address;
+  const chosenFamily = net.isIP(chosenAddress) === 6 ? 6 : 4;
+  return { ok: true, resolvedAddress: chosenAddress, resolvedFamily: chosenFamily };
 }
 
 export function signPayloadHmacSha256(rawPayload, secret) {

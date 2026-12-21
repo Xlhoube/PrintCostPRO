@@ -9,6 +9,7 @@ async function appwriteGet({ endpoint, projectId, apiKey }, path) {
       'X-Appwrite-Project': projectId,
       'X-Appwrite-Key': apiKey,
     },
+    signal: AbortSignal.timeout(10000),
   });
   const text = await res.text();
   let json = null;

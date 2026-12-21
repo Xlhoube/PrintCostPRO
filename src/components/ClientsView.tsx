@@ -262,10 +262,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_name" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_name')} *
                 </label>
                 <input
+                  id="crm_client_name"
                   value={form.name}
                   onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                   className="modal-input"
@@ -273,30 +274,33 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_company" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_company')}
                 </label>
                 <input
+                  id="crm_client_company"
                   value={form.company}
                   onChange={(e) => setForm((p) => ({ ...p, company: e.target.value }))}
                   className="modal-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_tax_id" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_tax_id')}
                 </label>
                 <input
+                  id="crm_client_tax_id"
                   value={form.taxId}
                   onChange={(e) => setForm((p) => ({ ...p, taxId: e.target.value }))}
                   className="modal-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_email" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_email')}
                 </label>
                 <input
+                  id="crm_client_email"
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
@@ -304,20 +308,22 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_phone" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_phone')}
                 </label>
                 <input
+                  id="crm_client_phone"
                   value={form.phone}
                   onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
                   className="modal-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_tier" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_tier')}
                 </label>
                 <select
+                  id="crm_client_tier"
                   value={form.tier}
                   onChange={(e) => setForm((p) => ({ ...p, tier: e.target.value as ClientTier }))}
                   className="modal-input"
@@ -330,10 +336,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_discount" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_default_discount')}
                 </label>
                 <input
+                  id="crm_client_discount"
                   type="text"
                   inputMode="decimal"
                   value={form.defaultDiscountPct}
@@ -342,20 +349,22 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_address" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_address')}
                 </label>
                 <input
+                  id="crm_client_address"
                   value={form.address}
                   onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
                   className="modal-input"
                 />
               </div>
               <div className="sm:col-span-2 lg:col-span-3">
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                <label htmlFor="crm_client_notes" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
                   {t('client_notes_crm')}
                 </label>
                 <input
+                  id="crm_client_notes"
                   value={form.notes}
                   onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
                   className="modal-input"

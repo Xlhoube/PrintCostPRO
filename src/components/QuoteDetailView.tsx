@@ -411,7 +411,7 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
                         {itemCalc.doubleSided ? ` • ${t('double_sided')}` : ''}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-nowrap tabular-nums">
                       <div>
                         {itemCalc.width} × {itemCalc.height} {unitLabel}
                       </div>

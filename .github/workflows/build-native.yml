@@ -141,13 +141,18 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            SIGNING_INIT="$(mktemp /tmp/signing-init.XXXXXX.gradle)"
+            trap 'rm -f app/release.keystore "$SIGNING_INIT"' EXIT
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
-            ./gradlew assembleRelease \
-              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
-              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
-            rm -f app/release.keystore
+            chmod 600 app/release.keystore "$SIGNING_INIT"
+            printf '%s\n' \
+              "gradle.startParameter.projectProperties['android.injected.signing.store.file'] = System.getenv('ANDROID_KEYSTORE_FILE')" \
+              "gradle.startParameter.projectProperties['android.injected.signing.store.password'] = System.getenv('ANDROID_KEYSTORE_PASSWORD')" \
+              "gradle.startParameter.projectProperties['android.injected.signing.key.alias'] = System.getenv('ANDROID_KEYSTORE_ALIAS')" \
+              "gradle.startParameter.projectProperties['android.injected.signing.key.password'] = System.getenv('ANDROID_KEY_PASSWORD') ?: System.getenv('ANDROID_KEYSTORE_PASSWORD')" \
+              > "$SIGNING_INIT"
+            ANDROID_KEYSTORE_FILE="$(pwd)/app/release.keystore" ./gradlew --init-script "$SIGNING_INIT" assembleRelease
+            rm -f app/release.keystore "$SIGNING_INIT"
             echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
             echo "artifact_name=PrintCost-Pro-Android" >> "$GITHUB_OUTPUT"
           else

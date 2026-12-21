@@ -35,7 +35,7 @@ export const NavTabs: React.FC<NavTabsProps> = ({
 
   return (
     <nav
-      aria-label="Primary"
+      aria-label={t('nav_primary_label')}
       className="flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] card-shadow mb-6"
     >
       {tabs.map((tab) => {
@@ -44,6 +44,7 @@ export const NavTabs: React.FC<NavTabsProps> = ({
           <button
             key={tab.id}
             type="button"
+            aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelectTab(tab.id)}
             className={`flex-1 min-w-[130px] flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
               isActive

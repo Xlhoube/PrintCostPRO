@@ -270,7 +270,7 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
             fontWeight="600"
             fill="#64748b"
           >
-            {t('nesting_width_m', { w: nesting.rollWidthM.toFixed(2).replace('.', ',') })}
+            {t('nesting_width_m', { w: fmtDec(nesting.rollWidthM) })}
           </text>
 
           {/* Printer Housing & Printhead Carriage */}

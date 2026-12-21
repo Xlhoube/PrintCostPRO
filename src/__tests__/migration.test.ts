@@ -197,4 +197,36 @@ describe('parseAndMigrateBackup', () => {
     expect(q.accountingSyncedAt).toBe('2026-12-02T09:05:00.000Z');
     expect(q.accountingSyncStatus).toBe('synced');
   });
+
+  it('ignores malformed quote snapshot objects and falls back to computedSnapshot', () => {
+    const backup = JSON.stringify({
+      schemaVersion: 2,
+      materials: { vinil: [], chapas: [], laminacao: [], tinta: [], acabamentos: [], extras: [] },
+      logistics: { shipping: [], packaging: [] },
+      quotes: [
+        {
+          id: 'q_bad_snap',
+          quoteNumber: 'ORC-2026-0600',
+          snapshot: {
+            items: 'not-an-array',
+            totalCost: Number.NaN,
+            totalSalePrice: 'oops',
+          },
+          draft: {
+            id: 'q_bad_snap',
+            quoteNumber: 'ORC-2026-0600',
+            items: [{ id: 'it1', name: 'Poster', width: '50', height: '70', piecesSold: '2', unit: 'cm' }],
+          },
+        },
+      ],
+    });
+
+    const res = parseAndMigrateBackup(backup);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const q = res.payload.quotes[0];
+    expect(Array.isArray(q.snapshot.items)).toBe(true);
+    expect(q.snapshot.totalPieces).toBe(2);
+    expect(Number.isFinite(q.snapshot.totalSalePrice)).toBe(true);
+  });
 });

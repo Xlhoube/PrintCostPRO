@@ -6,9 +6,10 @@ interface HelpTipProps {
   text: string;
   title?: string;
   ariaLabel?: string;
+  closeLabel?: string;
 }
 
-export const HelpTip: React.FC<HelpTipProps> = ({ text, title, ariaLabel }) => {
+export const HelpTip: React.FC<HelpTipProps> = ({ text, title, ariaLabel, closeLabel = 'Close' }) => {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -104,7 +105,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({ text, title, ariaLabel }) => {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close"
+                aria-label={closeLabel}
                 className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />

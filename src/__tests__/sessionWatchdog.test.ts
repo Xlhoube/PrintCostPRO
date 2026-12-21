@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_ALERT_EMAIL,
   DEFAULT_MAX_SESSIONS,
   analyzeUserSessions,
   formatAlertEmail,
 } from '../../functions/session-watchdog/src/handler.mjs';
+import { runSessionWatchdog } from '../../functions/public-quote-approval/src/watchdog.mjs';
 
 describe('session-watchdog handler', () => {
   const now = new Date('2026-12-20T12:00:00.000Z');
@@ -49,5 +50,53 @@ describe('session-watchdog handler', () => {
     expect(email.subject).toContain('cliente@grafica.pt');
     expect(email.body).toContain('Portugal, Spain, France');
     expect(email.body).toContain('Windows 11');
+  });
+
+  it('exercises embedded public-quote-approval watchdog.mjs with PII-free responses', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              users: [{ $id: 'u_emb', email: 'hidden@example.com', name: 'Hidden User' }],
+            }),
+            { status: 200 }
+          )
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              sessions: [
+                { expire: '2099-01-01T00:00:00Z', ip: '10.0.0.1' },
+                { expire: '2099-01-01T00:00:00Z', ip: '10.0.0.2' },
+                { expire: '2099-01-01T00:00:00Z', ip: '10.0.0.3' },
+                { expire: '2099-01-01T00:00:00Z', ip: '10.0.0.4' },
+              ],
+            }),
+            { status: 200 }
+          )
+        ) as unknown as typeof fetch;
+
+      const out = await runSessionWatchdog({
+        req: { headers: { 'x-appwrite-trigger': 'schedule' } },
+        res: { json: (body: unknown) => body },
+        ctx: { endpoint: 'https://appwrite.example.com/v1', projectId: 'proj', apiKey: 'key' },
+        log: () => {},
+        error: () => {},
+      });
+
+      expect(out).toEqual({
+        ok: true,
+        mode: 'session-watchdog',
+        checkedUsers: 1,
+        alertsTriggered: 1,
+      });
+      expect(JSON.stringify(out)).not.toContain('hidden@example.com');
+      expect(JSON.stringify(out)).not.toContain('u_emb');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

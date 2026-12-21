@@ -21,6 +21,9 @@ export type AppliedDecisionResult =
   | { ok: false; error: string; existingDecision?: PublicQuoteDecision };
 
 export function isValidPublicToken(token: unknown): boolean;
+export function sanitizePublicQuoteForClient<T extends Record<string, unknown>>(
+  record: T
+): Omit<T, 'workspaceId' | 'quoteId'>;
 export function isSafePushEndpoint(rawUrl: unknown): boolean;
 export function validateDecisionPayload(body: unknown): ValidatedDecisionResult;
 

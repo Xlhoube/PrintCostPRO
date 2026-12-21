@@ -200,33 +200,33 @@ describe('2-Plan Monetization, Entitlements & PPP Pricing', () => {
     const eur = getLocalizedPricing('EUR');
     expect(eur).toMatchObject({
       symbol: '€',
-      localOneTime: 99,
-      cloudQuarterly: 59,
-      cloudSemiannual: 105,
-      cloudAnnual: 179,
+      localOneTime: 10,
+      cloudQuarterly: 117,
+      cloudSemiannual: 204,
+      cloudAnnual: 360,
     });
     expect(getCloudCyclePrice(eur, 'quarterly')).toEqual({
-      total: 59,
-      monthlyEquivalent: 19.67,
+      total: 117,
+      monthlyEquivalent: 39,
       months: 3,
       savingsPct: 0,
     });
     expect(getCloudCyclePrice(eur, 'semiannual')).toEqual({
-      total: 105,
-      monthlyEquivalent: 17.5,
+      total: 204,
+      monthlyEquivalent: 34,
       months: 6,
-      savingsPct: 11,
+      savingsPct: 13,
     });
     expect(getCloudCyclePrice(eur, 'annual')).toEqual({
-      total: 179,
-      monthlyEquivalent: 14.92,
+      total: 360,
+      monthlyEquivalent: 30,
       months: 12,
-      savingsPct: 24,
+      savingsPct: 23,
     });
 
-    expect(getLocalizedPricing('USD')).toMatchObject({ symbol: '$', localOneTime: 99, cloudQuarterly: 59 });
-    expect(getLocalizedPricing('BRL')).toMatchObject({ symbol: 'R$', localOneTime: 299, cloudQuarterly: 179, cloudAnnual: 549 });
-    expect(getLocalizedPricing('GBP')).toMatchObject({ symbol: '£', localOneTime: 89, cloudQuarterly: 52, cloudAnnual: 159 });
+    expect(getLocalizedPricing('USD')).toMatchObject({ symbol: '$', localOneTime: 10, cloudQuarterly: 117, cloudAnnual: 360 });
+    expect(getLocalizedPricing('BRL')).toMatchObject({ symbol: 'R$', localOneTime: 55, cloudQuarterly: 645, cloudAnnual: 1980 });
+    expect(getLocalizedPricing('GBP')).toMatchObject({ symbol: '£', localOneTime: 9, cloudQuarterly: 99, cloudAnnual: 306 });
   });
 
   it('builds Lemon Squeezy checkout URLs with or without workspace custom data', () => {

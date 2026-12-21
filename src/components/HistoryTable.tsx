@@ -3,7 +3,7 @@ import { Copy, Download, Eye, FileSpreadsheet, History, Lock, Search, Trash2 } f
 import type { CompanyProfile, Language, QuoteStatus, SavedQuote } from '@/types';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
-import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
+import { formatCurrency, formatLocalDate } from '@/engine/numbers';
 import { downloadAccountingInvoiceCsv, downloadQuotesCsv } from '@/utils/csv';
 import { Card } from './Card';
 import { QuoteDetailView } from './QuoteDetailView';
@@ -120,13 +120,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
     }
   };
 
-  const formatQuoteDate = (isoOrStr: string) => {
-    const parsed = new Date(isoOrStr);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toLocaleDateString(getLocaleForLang(lang));
-    }
-    return isoOrStr;
-  };
+  const formatQuoteDate = (isoOrStr: string) => formatLocalDate(isoOrStr, lang);
 
   if (selectedQuote) {
     return (
@@ -224,7 +218,113 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile Card List (no clipped columns or truncated status badges) */}
+      <div className="md:hidden space-y-3">
+        {paginatedQuotes.length > 0 ? (
+          paginatedQuotes.map((quote) => {
+            const profit = quote.snapshot.totalProfit;
+            const profitClass =
+              profit > 0 ? 'text-emerald-500' : profit < 0 ? 'text-red-500' : 'text-amber-500';
+            const itemCount = quote.draft.items.length;
+            const itemLabel =
+              itemCount === 1 ? t('quote_item_singular') : t('quote_items_title').toLowerCase();
+            const firstItemName = quote.draft.items[0]?.name?.trim() || '';
+
+            return (
+              <div
+                key={quote.id}
+                className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-bold text-[var(--text-primary)]">
+                      {quote.quoteNumber}
+                    </div>
+                    <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                      {quote.draft.clientName.trim() || firstItemName || quote.quoteNumber}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      {formatQuoteDate(quote.createdAt)} • {itemCount} {itemLabel} •{' '}
+                      {quote.snapshot.totalPieces} {t('pieces_short')}
+                    </div>
+                  </div>
+                  <select
+                    value={quote.status}
+                    onChange={(e) => onStatusChange(quote.id, e.target.value as QuoteStatus)}
+                    className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                      STATUS_BADGE_CLASS[quote.status]
+                    }`}
+                    aria-label={t('quote_status')}
+                  >
+                    {ALL_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {t(`status_${st}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--border-color)] text-xs tabular-nums">
+                  <div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t('total_cost')}</div>
+                    <div className="font-semibold text-red-500">
+                      {formatCurrency(quote.snapshot.totalCost, quote.currency, lang)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t('subtotal_ex_tax')}</div>
+                    <div className="font-semibold text-[var(--text-primary)]">
+                      {formatCurrency(quote.snapshot.totalSalePrice, quote.currency, lang)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] text-[var(--text-muted)]">{t('net_profit')}</div>
+                    <div className={`font-bold ${profitClass}`}>
+                      {formatCurrency(profit, quote.currency, lang)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQuoteId(quote.id)}
+                    aria-label={t('view_quote_action')}
+                    className="btn-outline btn-sm text-xs flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{t('view_quote_action')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateQuote(quote)}
+                    title={t('duplicate_action')}
+                    aria-label={t('duplicate_action')}
+                    className="p-2 rounded-lg border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)]"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteQuote(quote.id)}
+                    title={t('delete_action')}
+                    aria-label={t('delete_action')}
+                    className="p-2 rounded-lg border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-red-500"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        ) : (
+          <div className="py-10 text-center text-sm text-[var(--text-muted)]">
+            {t('history_empty')}
+          </div>
+        )}
+      </div>
+
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-blue-500/10 text-xs text-[var(--text-primary)] uppercase tracking-wider">
             <tr>
@@ -270,8 +370,11 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                         {quote.draft.clientName.trim() || firstItemName || quote.quoteNumber}
                       </div>
                       <div className="text-xs text-[var(--text-muted)]">
-                        {itemCount} {t('quote_items_title').toLowerCase()} • {quote.snapshot.totalPieces}{' '}
-                        {t('pieces_short')}
+                        {itemCount}{' '}
+                        {itemCount === 1
+                          ? t('quote_item_singular')
+                          : t('quote_items_title').toLowerCase()}{' '}
+                        • {quote.snapshot.totalPieces} {t('pieces_short')}
                       </div>
                     </td>
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>

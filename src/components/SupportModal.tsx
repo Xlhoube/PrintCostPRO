@@ -710,11 +710,16 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                         {t('support_diagnostics_note')}
                       </div>
                       {attachDiagnostics && (
-                        <div className="mt-1.5 text-[11px] font-mono text-[var(--text-muted)]">
-                          {diagnosticsPreview.appVersion} • {diagnosticsPreview.plan} • {diagnosticsPreview.syncStatus} •{' '}
-                          {diagnosticsPreview.lang}/{diagnosticsPreview.currency}/{diagnosticsPreview.unit} •{' '}
-                          {diagnosticsPreview.viewport}
-                        </div>
+                        <details className="mt-1.5">
+                          <summary className="text-[11px] font-medium text-[var(--text-secondary)] cursor-pointer hover:text-[var(--text-primary)]">
+                            {t('support_advanced_diagnostics')}
+                          </summary>
+                          <div className="mt-1 text-[11px] font-mono text-[var(--text-muted)]">
+                            {diagnosticsPreview.appVersion} • {diagnosticsPreview.plan} • {diagnosticsPreview.syncStatus} •{' '}
+                            {diagnosticsPreview.lang}/{diagnosticsPreview.currency}/{diagnosticsPreview.unit} •{' '}
+                            {diagnosticsPreview.viewport}
+                          </div>
+                        </details>
                       )}
                     </div>
                   </label>

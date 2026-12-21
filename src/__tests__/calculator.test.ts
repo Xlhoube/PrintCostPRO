@@ -461,4 +461,42 @@ describe('calculateLineItem & calculateQuote v2', () => {
     expect(res.costs.breakdown.finishings[0]).toMatchObject({ inputIndex: 0, computedUnits: 1, totalCost: 3 });
     expect(res.costs.breakdown.finishings[1]).toMatchObject({ inputIndex: 1, computedUnits: 3, totalCost: 9 });
   });
+
+  it('preserves exact 40% margin auto-PVP and 23% VAT reference ratios (poster 100x50 and banner 120x80)', () => {
+    // 1) Cartaz 100x50 cm, 2 un.: cost 8.67 -> PVP 14.45 -> total w/ 23% VAT 17.77
+    const posterDraft = createEmptyQuoteDraft('ORC-REF-1', 'cm', '23');
+    posterDraft.items[0].name = 'Cartaz 100x50';
+    posterDraft.items[0].width = '100';
+    posterDraft.items[0].height = '50';
+    posterDraft.items[0].piecesSold = '2';
+    posterDraft.items[0].laborTime = '26.01';
+    posterDraft.items[0].laborRate = '20'; // 8.67 EUR exact cost
+    posterDraft.items[0].laborMode = 'per_job';
+    posterDraft.items[0].priceSource = 'margin';
+    posterDraft.items[0].desiredMargin = '40';
+
+    const posterRes = calculateQuote(posterDraft, TEST_MATERIALS, TEST_LOGISTICS);
+    expect(posterRes.totalCost).toBeCloseTo(8.67, 2);
+    expect(posterRes.totalSalePrice).toBeCloseTo(14.45, 2);
+    expect(posterRes.totalPriceWithTax).toBeCloseTo(17.77, 2);
+
+    // 2) Lona 120x80 cm, 6 un.: cost 36.82 -> subtotal 61.37 -> total w/ 23% VAT 75.49
+    const bannerDraft = createEmptyQuoteDraft('ORC-REF-2', 'cm', '23');
+    bannerDraft.items[0].name = 'Lona 120x80';
+    bannerDraft.items[0].width = '120';
+    bannerDraft.items[0].height = '80';
+    bannerDraft.items[0].piecesSold = '6';
+    bannerDraft.items[0].laborTime = '110.46';
+    bannerDraft.items[0].laborRate = '20'; // 36.82 EUR exact cost
+    bannerDraft.items[0].laborMode = 'per_job';
+    bannerDraft.items[0].priceSource = 'margin';
+    bannerDraft.items[0].desiredMargin = '40';
+
+    const bannerRes = calculateQuote(bannerDraft, TEST_MATERIALS, TEST_LOGISTICS);
+    expect(bannerRes.totalCost).toBeCloseTo(36.82, 2);
+    expect(bannerRes.totalSalePrice).toBeCloseTo(61.37, 2);
+    // Unrounded engine output: (36.82 / 0.6) * 1.23 = 75.481 (with rounded subtotal 61.37 * 1.23 = 75.49)
+    expect(bannerRes.totalPriceWithTax).toBeCloseTo(75.48, 2);
+    expect(Math.round(bannerRes.totalSalePrice * 100) / 100 * 1.23).toBeCloseTo(75.4851, 4);
+  });
 });

@@ -43,6 +43,13 @@ import {
   resolveEntitlements,
 } from '@/engine';
 import {
+  convertWorkspaceMonetaryData,
+  detectInitialLocaleSync,
+  fetchGeoCountry,
+  LOCALE_MANUAL_STORAGE_KEY,
+  resolveLocaleFromCountry,
+} from '@/utils/localeDetect';
+import {
   createDefaultBusinessSettings,
   createDefaultClients,
   createDefaultCompanyProfile,
@@ -252,6 +259,19 @@ function createOnboardingSampleDraft(quoteNumber: string, defaultTaxRate = '23')
   return draft;
 }
 
+function createUiEmptyQuoteDraft(
+  quoteNumber: string,
+  unit: UnitKey = 'cm',
+  defaultTaxRate = '23'
+): QuoteDraft {
+  const draft = createEmptyQuoteDraft(quoteNumber, unit, defaultTaxRate);
+  if (draft.items[0]) {
+    draft.items[0].priceSource = 'margin';
+    draft.items[0].desiredMargin = '40';
+  }
+  return draft;
+}
+
 function tryBootstrapFromLegacyStorage(): {
   materials: MaterialsCatalog;
   logistics: LogisticsCatalog;
@@ -293,15 +313,6 @@ function tryBootstrapFromLegacyStorage(): {
   }
 }
 
-function detectInitialLanguage(): Language {
-  if (typeof navigator === 'undefined') return 'pt';
-  const raw = (navigator.language || navigator.languages?.[0] || '').toLowerCase();
-  if (raw.startsWith('en')) return 'en';
-  if (raw.startsWith('fr')) return 'fr';
-  if (raw.startsWith('es')) return 'es';
-  return 'pt';
-}
-
 export const App: React.FC = () => {
   const { toasts, showToast, dismissToast } = useToast();
   const quotaMessageRef = useRef(
@@ -318,13 +329,37 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const initialLocaleRef = useRef<{ lang: Language; currency: CurrencyCode } | null>(null);
+  if (initialLocaleRef.current === null) {
+    initialLocaleRef.current = detectInitialLocaleSync();
+  }
+  const hadSavedLocaleRef = useRef<boolean>(false);
+  const didCaptureSavedLocaleRef = useRef<boolean>(false);
+  if (!didCaptureSavedLocaleRef.current) {
+    didCaptureSavedLocaleRef.current = true;
+    if (typeof window !== 'undefined') {
+      try {
+        hadSavedLocaleRef.current =
+          window.localStorage.getItem(LOCALE_MANUAL_STORAGE_KEY) === '1' ||
+          window.localStorage.getItem(STORAGE_KEYS.lang) !== null ||
+          window.localStorage.getItem(STORAGE_KEYS.currency) !== null;
+      } catch {
+        hadSavedLocaleRef.current = false;
+      }
+    }
+  }
+
   const [lang, setLang] = useLocalStorage<Language>(
     STORAGE_KEYS.lang,
-    detectInitialLanguage,
+    () => initialLocaleRef.current!.lang,
     handleStorageError
   );
   const [unit, setUnit] = useLocalStorage<UnitKey>(STORAGE_KEYS.unit, 'cm', handleStorageError);
-  const [currency, setCurrency] = useLocalStorage<CurrencyCode>(STORAGE_KEYS.currency, 'EUR', handleStorageError);
+  const [currency, setCurrency] = useLocalStorage<CurrencyCode>(
+    STORAGE_KEYS.currency,
+    () => initialLocaleRef.current!.currency,
+    handleStorageError
+  );
   const [theme, setTheme] = useLocalStorage<ThemeMode>(STORAGE_KEYS.theme, 'light', handleStorageError);
 
   const [materials, setMaterials] = useLocalStorage<MaterialsCatalog>(
@@ -378,6 +413,76 @@ export const App: React.FC = () => {
     }
   }, [lang]);
 
+  // One-time geo-locale detection on first visit (never overrides saved/manual choice)
+  const didRunGeoRef = useRef(false);
+  useEffect(() => {
+    if (didRunGeoRef.current || hadSavedLocaleRef.current) return;
+    didRunGeoRef.current = true;
+    const baseCurrency = initialLocaleRef.current?.currency ?? 'EUR';
+    let cancelled = false;
+    void fetchGeoCountry().then((country) => {
+      if (cancelled || !country || typeof window === 'undefined') return;
+      try {
+        if (window.localStorage.getItem(LOCALE_MANUAL_STORAGE_KEY) === '1') return;
+      } catch {
+        // ignore
+      }
+      const resolved = resolveLocaleFromCountry(country, navigator.language);
+      setLang(resolved.lang);
+      if (resolved.currency !== baseCurrency) {
+        setMaterials((prevMat) =>
+          convertWorkspaceMonetaryData(baseCurrency, resolved.currency, {
+            materials: prevMat,
+            logistics: createDefaultLogistics(),
+            machines: [],
+            businessSettings: createDefaultBusinessSettings(),
+            draft: createUiEmptyQuoteDraft('ORC', 'cm', '23'),
+          }).materials
+        );
+        setLogistics((prevLog) =>
+          convertWorkspaceMonetaryData(baseCurrency, resolved.currency, {
+            materials: createDefaultMaterials(),
+            logistics: prevLog,
+            machines: [],
+            businessSettings: createDefaultBusinessSettings(),
+            draft: createUiEmptyQuoteDraft('ORC', 'cm', '23'),
+          }).logistics
+        );
+        setMachines((prevMac) =>
+          convertWorkspaceMonetaryData(baseCurrency, resolved.currency, {
+            materials: createDefaultMaterials(),
+            logistics: createDefaultLogistics(),
+            machines: prevMac,
+            businessSettings: createDefaultBusinessSettings(),
+            draft: createUiEmptyQuoteDraft('ORC', 'cm', '23'),
+          }).machines
+        );
+        setBusinessSettings((prevSet) =>
+          convertWorkspaceMonetaryData(baseCurrency, resolved.currency, {
+            materials: createDefaultMaterials(),
+            logistics: createDefaultLogistics(),
+            machines: [],
+            businessSettings: prevSet,
+            draft: createUiEmptyQuoteDraft('ORC', 'cm', '23'),
+          }).businessSettings
+        );
+        setDraft((prevDraft) =>
+          convertWorkspaceMonetaryData(baseCurrency, resolved.currency, {
+            materials: createDefaultMaterials(),
+            logistics: createDefaultLogistics(),
+            machines: [],
+            businessSettings: createDefaultBusinessSettings(),
+            draft: prevDraft,
+          }).draft
+        );
+        setCurrency(resolved.currency);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [setBusinessSettings, setCurrency, setLang, setLogistics, setMachines, setMaterials]);
+
   const pushNotifications = usePushNotifications();
   const [activeTab, setActiveTab] = useState<AppTab>('quote');
 
@@ -389,7 +494,7 @@ export const App: React.FC = () => {
     const nextNum = getNextQuoteNumber(quotes);
     return isFresh && quotes.length === 0
       ? createOnboardingSampleDraft(nextNum, String(businessSettings.defaultTaxRate))
-      : createEmptyQuoteDraft(nextNum, unit, String(businessSettings.defaultTaxRate));
+      : createUiEmptyQuoteDraft(nextNum, unit, String(businessSettings.defaultTaxRate));
   });
 
   const [activeItemId, setActiveItemId] = useState<string>(() => draft.items[0].id);
@@ -410,7 +515,7 @@ export const App: React.FC = () => {
         });
         setLogistics(legacy.logistics);
         setQuotes(legacy.quotes);
-        setDraft(createEmptyQuoteDraft(getNextQuoteNumber(legacy.quotes), unit));
+        setDraft(createUiEmptyQuoteDraft(getNextQuoteNumber(legacy.quotes), unit));
         showToast(t('toast_backup_migrated'), 'success');
       }
       try {
@@ -452,6 +557,22 @@ export const App: React.FC = () => {
   }, [theme]);
 
   const { route, routeParam, navigate } = useRoute();
+
+  // Support deep link `/app?openBilling=1` from landing page checkout fallback
+  useEffect(() => {
+    if (route !== '/app' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('openBilling') === '1') {
+      setIsBillingModalOpen(true);
+      params.delete('openBilling');
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`
+      );
+    }
+  }, [route]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -823,7 +944,7 @@ export const App: React.FC = () => {
     setQuotes([]);
     setAccountingBridgeConfig(DEFAULT_ACCOUNTING_BRIDGE_CONFIG);
     setAccountingSyncLogs([]);
-    setDraft(createEmptyQuoteDraft(getNextQuoteNumber([]), unit, String(defaultSettings.defaultTaxRate)));
+    setDraft(createUiEmptyQuoteDraft(getNextQuoteNumber([]), unit, String(defaultSettings.defaultTaxRate)));
 
     if (typeof window !== 'undefined') {
       const sensitiveKeys = [
@@ -908,10 +1029,44 @@ export const App: React.FC = () => {
     }));
   };
 
+  const handleLangChange = useCallback(
+    (nextLang: Language) => {
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(LOCALE_MANUAL_STORAGE_KEY, '1');
+        } catch {
+          // ignore
+        }
+      }
+      setLang(nextLang);
+    },
+    [setLang]
+  );
+
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(LOCALE_MANUAL_STORAGE_KEY, '1');
+      } catch {
+        // ignore
+      }
+    }
     if (nextCurrency === currency) return;
+    const prevCurrency = currency;
+    const converted = convertWorkspaceMonetaryData(prevCurrency, nextCurrency, {
+      materials,
+      logistics,
+      machines,
+      businessSettings,
+      draft,
+    });
+    setMaterials(converted.materials);
+    setLogistics(converted.logistics);
+    setMachines(converted.machines);
+    setBusinessSettings(converted.businessSettings);
+    setDraft(converted.draft);
     setCurrency(nextCurrency);
-    showToast(t('currency_change_notice'), 'info');
+    showToast(t('currency_converted_notice', { from: prevCurrency, to: nextCurrency }), 'info');
   };
 
   const handleUpdateActiveItem = (updater: (prev: LineItemInput) => LineItemInput) => {
@@ -928,6 +1083,8 @@ export const App: React.FC = () => {
       return;
     }
     const newItem = createDefaultLineItem(unit, `${t('item_default_name')} #${draft.items.length + 1}`);
+    newItem.priceSource = 'margin';
+    newItem.desiredMargin = '40';
     if (businessSettings.defaultLaborRate > 0) {
       newItem.laborRate = String(businessSettings.defaultLaborRate);
     }
@@ -963,7 +1120,7 @@ export const App: React.FC = () => {
   };
 
   const handleNewQuote = () => {
-    const nextDraft = createEmptyQuoteDraft(
+    const nextDraft = createUiEmptyQuoteDraft(
       getNextQuoteNumber(quotes),
       unit,
       String(businessSettings.defaultTaxRate)
@@ -1023,7 +1180,7 @@ export const App: React.FC = () => {
   };
 
   const handleCreateQuoteForClient = (client: ClientRecord) => {
-    const nextDraft = createEmptyQuoteDraft(
+    const nextDraft = createUiEmptyQuoteDraft(
       getNextQuoteNumber(quotes),
       unit,
       String(businessSettings.defaultTaxRate)
@@ -1771,7 +1928,7 @@ export const App: React.FC = () => {
             });
           });
         }
-        const fresh = createEmptyQuoteDraft(
+        const fresh = createUiEmptyQuoteDraft(
           getNextQuoteNumber(payload.quotes),
           migratedFromLegacy ? unit : payload.preferences.unit,
           String(payload.businessSettings.defaultTaxRate)
@@ -1848,7 +2005,7 @@ export const App: React.FC = () => {
         <Suspense fallback={pageFallback}>
           <LandingPage
             lang={lang}
-            setLang={setLang}
+            setLang={handleLangChange}
             currency={currency}
             onCurrencyChange={handleCurrencyChange}
             theme={theme}
@@ -1858,6 +2015,7 @@ export const App: React.FC = () => {
             isAuthenticated={Boolean(user)}
             initialSection={route === '/pricing' ? 'pricing' : null}
             onOpenSupport={() => setIsSupportModalOpen(true)}
+            onShowToast={showToast}
           />
           {isSupportModalOpen && (
             <SupportModal
@@ -1997,7 +2155,7 @@ export const App: React.FC = () => {
         <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-12">
           <Header
             lang={lang}
-            setLang={setLang}
+            setLang={handleLangChange}
             unit={unit}
             setUnit={handleUnitChange}
             currency={currency}
@@ -2190,6 +2348,13 @@ export const App: React.FC = () => {
                   formatCurrency={formatCurrency}
                   entitlements={entitlements}
                   onOpenBilling={() => setIsBillingModalOpen(true)}
+                  onOpenCompanyProfile={() => setIsCompanyModalOpen(true)}
+                  onApplySuggestedPvp={() => {
+                    setDraft((prev) => ({
+                      ...prev,
+                      items: prev.items.map((it) => ({ ...it, priceSource: 'margin' })),
+                    }));
+                  }}
                   onPublishPublicQuote={handlePublishPublicQuote}
                   existingPublicPath={currentPublicPath}
                   onOpenPublicUrl={(path) => navigate(path)}
@@ -2404,6 +2569,7 @@ export const App: React.FC = () => {
               quotesThisMonth={quotesThisMonth}
               clientsCount={clients.length}
               currency={currency}
+              lang={lang}
               userEmail={user?.email}
               userName={user?.name}
               isLocalDemo={!user}

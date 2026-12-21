@@ -42,6 +42,8 @@ interface SummaryProps {
   formatCurrency: (val: number) => string;
   entitlements?: PlanEntitlements;
   onOpenBilling?: () => void;
+  onOpenCompanyProfile?: () => void;
+  onApplySuggestedPvp?: () => void;
   onPublishPublicQuote?: (opts?: { silent?: boolean }) => Promise<string | null>;
   /** Already-published `/q/<token>` path for the active saved quote (Cloud Pro only). */
   existingPublicPath?: string | null;
@@ -85,6 +87,8 @@ export const Summary: React.FC<SummaryProps> = ({
   formatCurrency,
   entitlements,
   onOpenBilling,
+  onOpenCompanyProfile,
+  onApplySuggestedPvp,
   onPublishPublicQuote,
   existingPublicPath = null,
   onOpenPublicUrl,
@@ -132,12 +136,30 @@ export const Summary: React.FC<SummaryProps> = ({
     onOpenBilling?.();
   };
 
+  const validateClientSendReadiness = (): boolean => {
+    if (!draft.clientName.trim()) {
+      showToast(t('send_requires_client_name'), 'warning');
+      if (typeof document !== 'undefined') {
+        const el = document.getElementById('client_name');
+        el?.focus();
+      }
+      return false;
+    }
+    if (!companyProfile.name.trim()) {
+      showToast(t('send_requires_company_profile'), 'warning');
+      onOpenCompanyProfile?.();
+      return false;
+    }
+    return true;
+  };
+
   const handlePublishPublic = async () => {
     if (!publicPortalAllowed) {
       handleLockedFeature();
       return;
     }
     if (!onPublishPublicQuote) return;
+    if (!validateClientSendReadiness()) return;
     setPublishingPublic(true);
     try {
       const path = await onPublishPublicQuote();
@@ -156,6 +178,7 @@ export const Summary: React.FC<SummaryProps> = ({
     }
 
     if (reportType === 'client') {
+      if (!validateClientSendReadiness()) return;
       if (printingClient) return;
       setPrintingClient(true);
       try {
@@ -201,6 +224,7 @@ export const Summary: React.FC<SummaryProps> = ({
       handleLockedFeature();
       return;
     }
+    if (!validateClientSendReadiness()) return;
     const approvalUrl = await resolveApprovalUrl();
     const shareText = buildQuoteShareText({
       draft,
@@ -224,6 +248,7 @@ export const Summary: React.FC<SummaryProps> = ({
       handleLockedFeature();
       return;
     }
+    if (!validateClientSendReadiness()) return;
     if (sharingChannel) return;
     setSharingChannel(channel);
     try {
@@ -482,6 +507,23 @@ export const Summary: React.FC<SummaryProps> = ({
 
       {/* Right Summary Cards + PDF & Share Actions */}
       <div className="xl:col-span-1 space-y-5">
+        {result.totalCost > 0 && result.totalSalePrice === 0 && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2.5">
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+              {t('pvp_pending_notice')}
+            </p>
+            {onApplySuggestedPvp && (
+              <button
+                type="button"
+                onClick={onApplySuggestedPvp}
+                className="btn-success btn-sm text-xs w-full font-semibold"
+              >
+                {t('apply_suggested_price')}
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl p-5 card-shadow">
           <h3 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-3 border-b border-[var(--border-color)] pb-2 flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-emerald-500" />

@@ -56,7 +56,51 @@ export function formatCurrency(value: number, currency: CurrencyCode, lang: Lang
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+  if (currency === 'EUR' && (lang === 'pt' || lang === 'fr' || lang === 'es')) {
+    return `${sign}${formatted} ${symbol}`;
+  }
+  if (currency === 'BRL') {
+    return `${sign}${symbol} ${formatted}`;
+  }
   return `${sign}${symbol}${formatted}`;
+}
+
+export function formatPriceCompact(value: number, currency: CurrencyCode, lang: Language): string {
+  const safeVal = Number.isFinite(value) ? value : 0;
+  const symbol = CURRENCIES[currency]?.symbol ?? '€';
+  const sign = safeVal < 0 ? '-' : '';
+  const absVal = Math.abs(safeVal);
+  const isWhole = Math.abs(absVal - Math.round(absVal)) < 0.005;
+  const formatted = absVal.toLocaleString(getLocaleForLang(lang), {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  if (currency === 'EUR' && (lang === 'pt' || lang === 'fr' || lang === 'es')) {
+    return `${sign}${formatted} ${symbol}`;
+  }
+  if (currency === 'BRL') {
+    return `${sign}${symbol} ${formatted}`;
+  }
+  return `${sign}${symbol}${formatted}`;
+}
+
+export function formatLocalDate(rawIso: string | null | undefined, lang: Language): string {
+  const clean = String(rawIso ?? '').trim();
+  if (!clean) return '-';
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  const date = dateOnlyMatch
+    ? new Date(
+        Number.parseInt(dateOnlyMatch[1], 10),
+        Number.parseInt(dateOnlyMatch[2], 10) - 1,
+        Number.parseInt(dateOnlyMatch[3], 10)
+      )
+    : new Date(clean);
+  if (Number.isNaN(date.getTime())) return clean;
+  return date.toLocaleDateString(getLocaleForLang(lang), {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
 }
 
 export function createId(prefix = 'id'): string {

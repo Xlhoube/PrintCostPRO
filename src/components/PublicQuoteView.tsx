@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
-import { formatCurrency } from '@/engine/numbers';
+import { formatCurrency, formatLocalDate } from '@/engine/numbers';
 import {
   fetchPublicQuote,
   submitPublicQuoteDecision,
@@ -246,7 +246,7 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     {t('public_portal_approved_banner')}
                   </div>
                   <div className="text-xs text-emerald-700 dark:text-emerald-300">
-                    {record.approvedByName} • {record.decidedAt?.slice(0, 16).replace('T', ' ')}
+                    {record.approvedByName} • {formatLocalDate(record.decidedAt, lang)}
                   </div>
                   {record.clientComment && (
                     <div className="text-xs text-slate-700 dark:text-slate-300 italic pt-1">
@@ -265,7 +265,7 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     {t('public_portal_rejected_banner')}
                   </div>
                   <div className="text-xs text-rose-700 dark:text-rose-300">
-                    {record.approvedByName} • {record.decidedAt?.slice(0, 16).replace('T', ' ')}
+                    {record.approvedByName} • {formatLocalDate(record.decidedAt, lang)}
                   </div>
                   {record.clientComment && (
                     <div className="text-xs text-slate-700 dark:text-slate-300 italic pt-1">
@@ -314,11 +314,11 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                     {record.quoteNumber}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">
-                    {t('pdf_issue_date')}: {record.issuedAt}
+                    {t('pdf_issue_date')}: {formatLocalDate(record.issuedAt, lang)}
                   </div>
                   {record.validUntil && (
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {t('pdf_valid_until')}: {record.validUntil}
+                      {t('pdf_valid_until')}: {formatLocalDate(record.validUntil, lang)}
                     </div>
                   )}
                 </div>
@@ -341,8 +341,44 @@ export const PublicQuoteView: React.FC<PublicQuoteViewProps> = ({
                 </div>
               )}
 
-              {/* Line Items Table */}
-              <div className="overflow-x-auto">
+              {/* Mobile Line Items Cards (no clipped SUBTOTAL column) */}
+              <div className="sm:hidden space-y-3">
+                {record.items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 p-3.5 space-y-2"
+                  >
+                    <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                      {item.name}
+                    </div>
+                    {(item.substrateSummary || item.finishingsSummary.length > 0 || item.doubleSided) && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {[
+                          item.substrateSummary,
+                          item.doubleSided ? t('double_sided') : '',
+                          ...item.finishingsSummary,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </div>
+                    )}
+                    <div className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                      {item.dimensionsLabel} • {item.piecesSold} {t('pieces_short')}
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-xs tabular-nums">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t('pdf_unit_price_col')}: <strong className="font-mono text-slate-700 dark:text-slate-200">{fmt(item.unitSalePrice)}</strong>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {t('pdf_subtotal_col')}: <span className="font-mono">{fmt(item.totalSalePrice)}</span>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Line Items Table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="border-b-2 border-slate-200 dark:border-slate-700 text-xs uppercase text-slate-500">
                     <tr>

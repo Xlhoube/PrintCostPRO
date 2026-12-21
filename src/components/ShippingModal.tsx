@@ -206,6 +206,10 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
             {activeTab === 'shipping' ? t('help_shipping_intro') : t('help_packaging_intro')}
           </InfoBanner>
 
+          {optionsList.some((o) => o.id.startsWith('demo-')) && (
+            <InfoBanner>{t('demo_catalog_notice')}</InfoBanner>
+          )}
+
           <form
             onSubmit={handleSubmit}
             className="p-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl space-y-4"

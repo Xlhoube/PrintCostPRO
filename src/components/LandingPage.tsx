@@ -25,6 +25,9 @@ import {
 import { BrandLogo } from './BrandLogo';
 import type { TranslatorFn } from '../i18n';
 import { getCloudCyclePrice, getLocalizedPricing } from '../engine/plans';
+import { formatCurrency, formatPriceCompact, getLocaleForLang } from '../engine/numbers';
+import { convertMoneyAmount } from '../utils/localeDetect';
+import type { ToastType } from '../hooks/useToast';
 import { BILLING_CONFIG } from '../services/appwrite/config';
 import { DOWNLOAD_URLS } from '../utils/platform';
 import { APP_VERSION } from '../data/changelog';
@@ -50,6 +53,7 @@ interface LandingPageProps {
   isAuthenticated: boolean;
   initialSection?: 'pricing' | null;
   onOpenSupport?: () => void;
+  onShowToast?: (message: string, type?: ToastType) => void;
 }
 
 const DEMO_SCENARIOS = [
@@ -103,6 +107,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   isAuthenticated,
   initialSection = null,
   onOpenSupport,
+  onShowToast,
 }) => {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('annual');
   const [selectedDemoIdx, setSelectedDemoIdx] = useState<number>(0);
@@ -110,6 +115,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const pricing = getLocalizedPricing(currency);
   const demo = DEMO_SCENARIOS[selectedDemoIdx];
+  const locale = getLocaleForLang(lang);
+  const fmtDemoNum = (val: string) => {
+    const parsed = Number.parseFloat(val);
+    if (!Number.isFinite(parsed)) return val;
+    const isPct = val.endsWith('%');
+    const isMeter = val.endsWith(' m');
+    const formatted = parsed.toLocaleString(locale, {
+      minimumFractionDigits: isPct ? 1 : 2,
+      maximumFractionDigits: isPct ? 1 : 2,
+    });
+    if (isPct) return `${formatted}%`;
+    if (isMeter) return `${formatted} m`;
+    return formatted;
+  };
 
   useEffect(() => {
     if (initialSection === 'pricing') {
@@ -191,20 +210,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       {/* Sticky Navigation */}
       <header className="sticky top-0 z-40 backdrop-blur-md bg-white/85 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-2.5 text-left"
+            className="flex items-center gap-2 text-left shrink-0"
           >
-            <BrandLogo className="w-10 h-10 shrink-0 shadow-sm" />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-white">
-                  {t('app_name')}
-                </span>
-              </div>
-            </div>
+            <BrandLogo className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 shadow-sm" />
+            <span className="font-bold text-sm sm:text-lg tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+              {t('app_name')}
+            </span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -268,7 +283,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={() => navigate('/app')}
-              className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               {t('landing_nav_open_app')}
             </button>
@@ -277,7 +292,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-emerald-600 transition-colors"
+                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-emerald-600 transition-colors whitespace-nowrap shrink-0"
               >
                 {t('auth_login_btn')}
               </button>
@@ -286,7 +301,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={handlePlanCta}
-              className="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
+              className="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors whitespace-nowrap shrink-0"
             >
               {isAuthenticated ? t('landing_nav_open_app') : t('landing_nav_start_free')}
             </button>
@@ -383,7 +398,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="text-[11px] text-slate-400 mb-2 flex justify-between">
                   <span>{t(demo.labelKey)}</span>
                   <span className="font-mono text-emerald-400">
-                    {demo.linearMetersKey ? t(demo.linearMetersKey) : demo.linearMeters}
+                    {demo.linearMetersKey ? t(demo.linearMetersKey) : fmtDemoNum(demo.linearMeters)}
                   </span>
                 </div>
                 <div
@@ -405,22 +420,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="bg-slate-800/80 rounded-xl p-3">
-                  <div className="text-[11px] text-slate-400">{t('total_cost')}</div>
+                  <div className="text-[11px] text-slate-400">{t('unit_cost')}</div>
                   <div className="text-base font-bold text-slate-100 font-mono tabular-nums">
-                    {pricing.symbol}
-                    {demo.unitCost.toFixed(2)}
+                    {formatCurrency(convertMoneyAmount(demo.unitCost, 'EUR', currency, 2), currency, lang)}
                   </div>
                 </div>
                 <div className="bg-slate-800/80 rounded-xl p-3">
                   <div className="text-[11px] text-slate-400">{t('pdf_unit_price_col')}</div>
                   <div className="text-base font-bold text-emerald-400 font-mono tabular-nums">
-                    {pricing.symbol}
-                    {demo.unitPrice.toFixed(2)}
+                    {formatCurrency(convertMoneyAmount(demo.unitPrice, 'EUR', currency, 2), currency, lang)}
                   </div>
                 </div>
                 <div className="bg-slate-800/80 rounded-xl p-3">
                   <div className="text-[11px] text-slate-400">{t('kpi_avg_margin')}</div>
-                  <div className="text-base font-bold text-amber-300 font-mono tabular-nums">{demo.margin}</div>
+                  <div className="text-base font-bold text-amber-300 font-mono tabular-nums">
+                    {fmtDemoNum(demo.margin)}
+                  </div>
                 </div>
               </div>
             </div>
@@ -653,8 +668,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                     <div className="mt-6 flex items-baseline gap-2">
                       <span className="text-4xl font-extrabold tabular-nums text-slate-900 dark:text-white">
-                        {pricing.symbol}
-                        {pricing.localOneTime}
+                        {formatPriceCompact(pricing.localOneTime, currency, lang)}
                       </span>
                       <span className="text-sm font-medium text-slate-500">
                         {t('billing_one_time')}
@@ -691,7 +705,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       if (BILLING_CONFIG.localLifetimeUrl) {
                         window.open(BILLING_CONFIG.localLifetimeUrl, '_blank', 'noopener,noreferrer');
                       } else {
-                        navigate('/app');
+                        onShowToast?.(t('billing_checkout_not_configured'), 'info');
+                        navigate('/app?openBilling=1');
                       }
                     }}
                     className="mt-8 w-full py-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-sm transition-colors"
@@ -769,14 +784,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="mt-5">
                       <div className="flex items-baseline gap-1">
                         <span className="text-4xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
-                          {pricing.symbol}
-                          {cloudCycle.monthlyEquivalent.toFixed(2)}
+                          {formatCurrency(cloudCycle.monthlyEquivalent, currency, lang)}
                         </span>
                         <span className="text-sm text-slate-500">{t('billing_per_month')}</span>
                       </div>
-                      <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
+                      <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                         {t('billing_billed_cycle', {
-                          amount: `${pricing.symbol}${cloudCycle.total}`,
+                          amount: formatPriceCompact(cloudCycle.total, currency, lang),
                           period: cloudPeriodLabel,
                         })}
                       </div>
@@ -817,6 +831,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             );
           })()}
+
+          {/* Tax transparency note */}
+          <p className="mt-6 max-w-5xl mx-auto text-center text-xs text-slate-500 dark:text-slate-400">
+            {t('pricing_tax_note')}
+          </p>
 
           {/* Free Demo & 14-Day Cloud Trial Entry Strip */}
           <div className="mt-10 max-w-5xl mx-auto rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-emerald-700/40">

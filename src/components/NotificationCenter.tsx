@@ -160,14 +160,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               )}
             </div>
 
-            {/* Push status banner */}
+            {/* Push status banner (hidden cleanly when browser does not support Web Push) */}
+            {permission !== 'unsupported' && (
             <div className="px-3.5 py-2.5 bg-[var(--bg-tertiary)]/50 border-b border-[var(--border-color)]">
-              {permission === 'unsupported' ? (
-                <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-                  <BellOff className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t('notifications_push_unsupported')}</span>
-                </div>
-              ) : permission === 'denied' ? (
+              {permission === 'denied' ? (
                 <div className="flex items-center gap-2 text-[11px] text-amber-600 dark:text-amber-400 font-medium">
                   <BellOff className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('notifications_push_denied')}</span>
@@ -209,6 +205,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 </button>
               )}
             </div>
+            )}
 
             {/* Notification list */}
             <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-color)]/70">

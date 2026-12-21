@@ -20,7 +20,7 @@ import type {
 import type { TranslatorFn } from '@/i18n';
 import type { ToastType } from '@/hooks/useToast';
 import { UNITS } from '@/i18n/constants';
-import { formatCurrency, getLocaleForLang } from '@/engine/numbers';
+import { formatCurrency, formatLocalDate } from '@/engine/numbers';
 import { openPrintReport, type ReportType } from '@/utils/printReport';
 import { Card } from './Card';
 
@@ -75,13 +75,7 @@ export const QuoteDetailView: React.FC<QuoteDetailViewProps> = ({
   onUpgradeRequest,
   onShowToast,
 }) => {
-  const formatQuoteDate = (isoOrStr: string) => {
-    const parsed = new Date(isoOrStr);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toLocaleDateString(getLocaleForLang(lang));
-    }
-    return isoOrStr;
-  };
+  const formatQuoteDate = (isoOrStr: string) => formatLocalDate(isoOrStr, lang);
 
   const handlePrint = (reportType: ReportType) => {
     if (reportType === 'production' && !productionPdfAllowed) {

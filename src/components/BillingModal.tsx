@@ -20,6 +20,7 @@ import {
   getCloudCyclePrice,
   getLocalizedPricing,
 } from '../engine/plans';
+import { formatCurrency, formatPriceCompact } from '../engine/numbers';
 import { BILLING_CONFIG } from '../services/appwrite/config';
 import { maskLicenseKey } from '../services/licenseService';
 import type {
@@ -39,6 +40,7 @@ interface BillingModalProps {
   quotesThisMonth: number;
   clientsCount: number;
   currency: CurrencyCode;
+  lang?: import('../types').Language;
   userEmail?: string;
   userName?: string;
   isLocalDemo: boolean;
@@ -63,6 +65,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
   quotesThisMonth,
   clientsCount,
   currency,
+  lang = 'pt',
   userEmail,
   userName,
   isLocalDemo,
@@ -344,8 +347,7 @@ export const BillingModal: React.FC<BillingModalProps> = ({
 
                 <div className="mt-4 flex items-baseline gap-2">
                   <span className="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
-                    {pricing.symbol}
-                    {pricing.localOneTime}
+                    {formatPriceCompact(pricing.localOneTime, currency, lang)}
                   </span>
                   <span className="text-xs font-medium text-slate-500">
                     {t('billing_one_time')}
@@ -531,14 +533,13 @@ export const BillingModal: React.FC<BillingModalProps> = ({
                 <div className="mt-4">
                   <div className="flex items-baseline gap-1">
                     <span className="text-3xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
-                      {pricing.symbol}
-                      {cloudCycle.monthlyEquivalent.toFixed(2)}
+                      {formatCurrency(cloudCycle.monthlyEquivalent, currency, lang)}
                     </span>
                     <span className="text-xs text-slate-500">{t('billing_per_month')}</span>
                   </div>
                   <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                     {t('billing_billed_cycle', {
-                      amount: `${pricing.symbol}${cloudCycle.total}`,
+                      amount: formatPriceCompact(cloudCycle.total, currency, lang),
                       period: cloudPeriodLabel,
                     })}
                   </div>
@@ -577,6 +578,10 @@ export const BillingModal: React.FC<BillingModalProps> = ({
               </button>
             </div>
           </div>
+
+          <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+            {t('pricing_tax_note')}
+          </p>
         </div>
       </div>
     </div>

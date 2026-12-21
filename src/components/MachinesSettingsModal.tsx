@@ -458,6 +458,10 @@ export const MachinesSettingsModal: React.FC<MachinesSettingsModalProps> = ({
             </button>
           </div>
 
+          {activeTab === 'machines' && machines.some((m) => m.id.startsWith('demo-')) && (
+            <InfoBanner>{t('demo_catalog_notice')}</InfoBanner>
+          )}
+
           {activeTab === 'machines' ? (
             <>
               <InfoBanner>{t('help_machines_intro')}</InfoBanner>

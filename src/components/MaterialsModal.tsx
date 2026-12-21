@@ -422,6 +422,10 @@ export const MaterialsModal: React.FC<MaterialsModalProps> = ({
             ))}
           </div>
 
+          {itemsList.some((m) => m.id.startsWith('demo-')) && (
+            <InfoBanner>{t('demo_catalog_notice')}</InfoBanner>
+          )}
+
           <InfoBanner>{t(MATERIAL_HELP_KEYS[activeTab])}</InfoBanner>
 
           <form

@@ -440,7 +440,9 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
         )}
         {remainingPieces > 0 && (
           <div className="text-[11px] text-center text-[var(--text-muted)] font-medium mt-1">
-            {t('nesting_more_pieces', { n: remainingPieces })}
+            {remainingPieces === 1
+              ? t('nesting_more_piece_singular')
+              : t('nesting_more_pieces', { n: remainingPieces })}
           </div>
         )}
       </div>
@@ -459,13 +461,19 @@ export const RollNestingPreview: React.FC<RollNestingPreviewProps> = ({
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_efficiency')}</div>
           <div className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-            {nesting.efficiencyPercent.toFixed(1)}%
+            {nesting.efficiencyPercent.toLocaleString(getLocaleForLang(lang), {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            })}%
           </div>
         </div>
         <div className="p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]">
           <div className="text-[10px] text-[var(--text-muted)] uppercase">{t('nesting_waste')}</div>
           <div className="font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-            {nesting.wastePercent.toFixed(1)}% ({fmtDec(nesting.wasteAreaM2)} m²)
+            {nesting.wastePercent.toLocaleString(getLocaleForLang(lang), {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            })}% ({fmtDec(nesting.wasteAreaM2)} m²)
           </div>
         </div>
       </div>

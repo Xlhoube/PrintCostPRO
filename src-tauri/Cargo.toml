@@ -1,6 +1,6 @@
 [package]
 name = "printcost-pro"
-version = "4.2.0"
+version = "4.3.0"
 description = "PrintCost Pro — Print cost estimation, nesting, and quoting"
 authors = ["PrintCost Pro"]
 edition = "2021"

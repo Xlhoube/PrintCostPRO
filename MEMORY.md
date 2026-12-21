@@ -2,7 +2,7 @@
 
 ## Current Context
 - **Project:** PrintCost Pro
-- **Version:** `v4.2.4`
+- **Version:** `v4.3.0`
 - **Last Updated:** 2026-12-21
 - **Stack:** React 19, TypeScript (`strict: true`), Vite, Tailwind CSS v4, Appwrite (Auth / Databases / Teams / Storage / Functions), Lemon Squeezy, Vercel (web hosting), Tauri v2 (Windows desktop), Capacitor (Android).
 - **Local Verification Note:** This workspace sits inside Google Drive (`G:\`), where `npm ci` fails with `TAR_ENTRY_ERROR UNKNOWN: unknown error, write`. Automated verification (`npm ci`, `npm run typecheck`, `npm test`, `npm run build`, and Rule 17 post-build secret scan) was executed against an isolated NTFS scratch copy with all `.env*` files excluded.
@@ -53,6 +53,16 @@
   9. Verification: bumped to `v4.2.4` across `package.json`, `tauri.conf.json`, `changelog.ts`, and `pwa.test.ts`; added `watchdog.d.mts`; expanded tests (`102/102` passed across `24/24` files).
   | **Technical Debt (Intentionally Out of Scope):** `vitest` major bump (`3.x -> 5.x`, 0 prod advisories), oversized component refactors, manual Appwrite Cloud setup/redeploy, and live Chrome remote-debugging audit.
   | **Learning:** Always use `setUTCDate`/`getUTCDate` for billing expiry duration math so DST transitions never shift ISO expiry timestamps by 1 hour. And use `printf` instead of indented `<<'EOF'` heredocs inside YAML `run: |` blocks.
+
+- `2026-12-21` | **Commercial Checklist P0–P2, New Pricing & Geo-Locale (`v4.3.0`, local commit — awaiting explicit deploy order)** | Implemented all 13 items from `correcoes-prioritarias-21dez.md` while keeping `src/engine/calculator.ts` calculation math untouched:
+  1. New pricing & honest tax note (`plans.ts`, `LandingPage.tsx`, `BillingModal.tsx`): Local Lifetime `10 €` (`$10` USD, `£9` GBP, `R$ 55` BRL); Cloud Pro Trimestral `117 €` (`39 €/mês`), Semestral `204 €` (`34 €/mês`, `-13%`), Anual `360 €` (`30 €/mês`, `-23%`). Added `pricing_tax_note` explaining no VAT is charged or fiscal invoices issued directly by PrintCost Pro (local taxes/receipts handled at Lemon Squeezy checkout).
+  2. Geo detection & real FX conversion (`api/geo.ts`, `vercel.json`, `src/utils/localeDetect.ts`, `App.tsx`): Vercel `x-vercel-ip-country` serverless endpoint (with `/((?!api/).*)` rewrite exclusion) + timezone/browser fallback on first visit; real `convertWorkspaceMonetaryData` scaling across materials, logistics, machines, settings, and draft items when switching currency (`EUR`/`USD`/`GBP`/`BRL`).
+  3. Friendly checkout fallback & version alignment: replaced `.env` message in `billing_checkout_not_configured` with friendly `suporte@printcostpro.com` guidance; Landing Local CTA toasts and navigates to `/app?openBilling=1`; aligned `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `changelog.ts`, and `pwa.test.ts` to `4.3.0`.
+  4. Jargon removal & complete GDPR legal texts (`pt/en/es/fr.ts`): removed all customer-facing `Appwrite`, `Tauri v2`, `/q/token`, `workspace_billing`, `VITE_APPWRITE_*`, and `JSON` backup labels; rewrote Privacy & Terms with `[PREENCHER]` placeholders, `suporte@printcostpro.com`, retention, cookies, CNPD, renewal/cancellation, 14-day withdrawal/refunds, Portuguese law, and RAL.
+  5. Auto-PVP & pre-send validation (`App.tsx`, `Summary.tsx`): new UI drafts and items default to `priceSource: 'margin'` (`40%`) without modifying `calculator.ts`; added amber `pvp_pending_notice` + 1-click button when cost > 0 and sale = 0; client-facing PDF/share/copy/portal actions require `clientName` and `companyProfile.name`.
+  6. Mobile UX, formatting & polish: non-wrapping mobile landing header (`LandingPage.tsx`), coherent per-unit demo card (`unit_cost` + `pdf_unit_price_col` with FX conversion), responsive mobile card lists for `HistoryTable` & `PublicQuoteView`, CRM-specific search placeholder & tier filter (`ClientsView.tsx`), singular/plural fixes (`1 artigo`, `+1 peça`), PT-PT `14,92 €` and `dd/mm/aaaa` formatting (`numbers.ts`, `QuoteDetailView.tsx`), hidden unsupported push banner (`NotificationCenter.tsx`), collapsed advanced diagnostics `<details>` (`SupportModal.tsx`), and demo catalog warning banners (`MaterialsModal`, `MachinesSettingsModal`, `ShippingModal`).
+  7. Verification: `typecheck` exit 0, `vitest run` **`25/25` files, `107/107` tests passed** (incl. new `localeDetect.test.ts` + Cartaz/Lona reference tests in `calculator.test.ts`), `vite build` exit 0, strict Rule 17 scan **`0 matches`**.
+  | **Manual Actions Pending:** Configure `VITE_LEMONSQUEEZY_*` checkout URLs in Vercel; run GitHub Actions `Build Native Apps` to publish `v4.3.0` `.exe`/`.msi`/`.apk` release; fill `[PREENCHER]` fields in legal texts; finish Appwrite Cloud provisioning (`workspace_billing` + 3 functions redeploy).
 
 ## Open Issues (Backlog — Optional Future Work)
 - **Manual Cloud Actions (Appwrite Console):** Create `workspace_billing` (`permissions: []`), redeploy `accounting-bridge`, `billing-webhook`, and `public-quote-approval` (with `web-push`), and verify `ALLOWED_ORIGINS` + `WATCHDOG_SECRET`.
